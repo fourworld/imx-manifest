@@ -16,7 +16,7 @@
   <remote name="imx-support" fetch="https://github.com/nxp-imx-support"/>
 
   <!-- <remote name="myir"        fetch="https://github.com/MYiR-Dev"/> -->
-  <remote name="fourworld_dev"       fetch="https://github.com/fourworld"/>
+  <remote name="fourworld_dev"  fetch="https://github.com/fourworld"/>
 
   <project name="poky" remote="yp" path="sources/poky" revision="d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1" upstream="walnascar" />
   <project name="meta-openembedded" remote="oe" path="sources/meta-openembedded" revision="07330a98cf93806b7a4e0170a541b94962ff3960" upstream="walnascar" />
@@ -49,7 +49,7 @@
   <project name="meta-nxp-connectivity" remote="imx" path="sources/meta-nxp-connectivity" revision="refs/tags/rel_imx_6.12.49_2.2.0" upstream="imx_matter_2025_q3-post" />
   <project name="meta-nxp-demo-experience" remote="imx-support" path="sources/meta-nxp-demo-experience" revision="refs/tags/rel_imx_6.12.49_2.2.0" upstream="walnascar-6.12.49-2.2.0" />
 
-  <project name="meta-swupdate" remote="swupdate" path="sources/meta-swupdate" revision="4e78bedc00f59cf2e7c5a757f5638ea7fca9241e" upstream="walnascar" />	
+  <project name="meta-swupdate" remote="fourworld_dev" path="sources/meta-swupdate" revision="4e78bedc00f59cf2e7c5a757f5638ea7fca9241e" upstream="walnascar" />	
   <project name="meta-swupdate-imx" remote="fourworld_dev" path="sources/meta-swupdate-imx" revision="3482907f34dcab348a34e7b671d01343a53dfc4c" upstream="walnascar_6.12.49" />
   <project name="meta-hailo" remote="fourworld_dev" path="sources/meta-hailo" revision="04682ed799caa0b2f122f821bfab0fbf927b43a4" />
 
