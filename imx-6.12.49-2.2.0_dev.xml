@@ -51,6 +51,7 @@
 
   <project name="meta-swupdate" remote="fourworld_dev" path="sources/meta-swupdate" revision="4e78bedc00f59cf2e7c5a757f5638ea7fca9241e" upstream="walnascar" />	
   <project name="meta-swupdate-imx" remote="fourworld_dev" path="sources/meta-swupdate-imx" revision="3482907f34dcab348a34e7b671d01343a53dfc4c" upstream="walnascar_6.12.49" />
-  <project name="meta-hailo" remote="fourworld_dev" path="sources/meta-hailo" revision="04682ed799caa0b2f122f821bfab0fbf927b43a4" />
+  <!-- <project name="meta-hailo" remote="fourworld_dev" path="sources/meta-hailo" revision="04682ed799caa0b2f122f821bfab0fbf927b43a4" /> -->
+  <project name="meta-hailo" remote="fourworld_dev" path="sources/meta-hailo" upstream="hailo8-scarthgap-dev" />
 
 </manifest>
