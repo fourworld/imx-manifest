@@ -51,6 +51,5 @@
   <project name="meta-nxp-demo-experience" remote="imx-support" path="sources/meta-nxp-demo-experience" revision="refs/tags/rel_imx_6.12.49_2.2.0" upstream="walnascar-6.12.49-2.2.0" />
 
   <project name="meta-swupdate" remote="fourworld_dev" path="sources/meta-swupdate" revision="4e78bedc00f59cf2e7c5a757f5638ea7fca9241e" upstream="walnascar" />	
-  <project name="meta-swupdate-imx" remote="imx-support" path="sources/meta-swupdate-imx" revision="2744951f2a6438cb2c1102f587c345f053725e7b" upstream="walnascar_6.12.34" />
-  <!-- <project name="meta-swupdate-imx" remote="fourworld_dev" path="sources/meta-swupdate-imx" revision="3482907f34dcab348a34e7b671d01343a53dfc4c" upstream="walnascar_6.12.49" /> -->
+  <project name="meta-swupdate-imx" remote="imx-support" path="sources/meta-swupdate-imx" revision="420039ad64a8a6174452fd8d3853597a963705d6" upstream="walnascar_6.12.49" />
 </manifest>
