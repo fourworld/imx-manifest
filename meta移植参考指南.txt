@@ -1,0 +1,2852 @@
+===============================================================================
+                        meta 移植参考指南
+       以 MYIR i.MX93（myd-lmx9x-11x11）和 meta-myir 6.12.49-2.2.0 为例
+===============================================================================
+
+文档目的
+--------
+本文详细说明：
+
+1. NXP 官方 meta-imx 是怎么被 MYIR 改造成 meta-myir 的；
+2. MYIR 每一步参照了哪些官方 layer、machine、distro、image 和 recipe；
+3. 哪些改动属于“机械复制改名”，哪些属于“板级适配”，哪些属于“产品化”；
+4. 如何照着同样的方法写出自己的 meta layer；
+5. 后续维护、升级和排查时应该怎么看这些差异。
+
+本文只讲 meta layer、machine、distro、image、系统集成和 OTA/安全启动的
+组织方式。U-Boot 和 Kernel 源码内部的板级移植，见后续文档：
+
+    uboot与kernel移植参考指南.txt
+
+本文基于当前工作区：
+
+    /home/pp/project/imx/sources/meta-myir
+    meta-myir HEAD = 922e0f02a31ea47dc81743ee6e25f87294d26677
+    官方基线      = NXP rel_imx_6.12.49_2.2.0
+    manifest      = imx-6.12.49-2.2.0_dev.xml
+
+注意：meta-myir 的 machine 配置当前有一个未提交修改：
+
+    UBOOT_CONFIG ??= "sd_1g"  被改成了  "sd_2g"
+
+这个改动用于选择 2G 内存版本的 U-Boot defconfig，后文会解释。
+
+
+===============================================================================
+一、先建立正确的心智模型
+===============================================================================
+
+1.1 meta-myir 不是 meta-imx 的叠加层
+
+很多人第一次看到 manifest 里同时有 meta-imx 和 meta-myir，会以为：
+
+    meta-imx 提供 NXP 通用 BSP
+    meta-myir 在它上面追加 MYIR 板级配置
+
+实际不是。
+
+当前 build-lmx9x/conf/bblayers.conf 中只有：
+
+    sources/meta-myir/meta-myir-bsp
+    sources/meta-myir/meta-myir-sdk
+    sources/meta-myir/meta-myir-ml
+    sources/meta-myir/meta-myir-v2x
+
+没有：
+
+    sources/meta-imx/meta-imx-bsp
+    sources/meta-imx/meta-imx-sdk
+    sources/meta-imx/meta-imx-ml
+    sources/meta-imx/meta-imx-v2x
+
+所以：
+
+    meta-myir 是 NXP meta-imx 的整体 fork / 替代品，
+    不是叠加在 meta-imx 之上的独立板级 layer。
+
+官方 meta-imx 仍然被 repo 同步下来，主要作用是：
+
+    - 作为上游基线
+    - 作为 diff 对照
+    - 作为以后升级 NXP BSP 的参考
+    - 保留官方 README、LICENSE、SBOM、SCR 等资料
+
+不要同时把 meta-imx-bsp 和 meta-myir-bsp 加入 BBLAYERS。两者都声明了
+同名 BBFILE_COLLECTIONS（fsl-bsp-release），同时存在会发生 collection
+重复、recipe 覆盖顺序混乱甚至 bitbake 报错。
+
+1.2 正确的层次关系
+
+可以把整个构建理解成下面这样：
+
+    poky
+      |
+    meta-openembedded
+      |
+    meta-freescale
+      |  提供 i.MX 通用 machine include、imx-base.inc、tune 文件、
+      |  Freescale 通用 bbclass 和基础 recipe
+      |
+    meta-myir
+      |  提供 MYIR 板级 machine、MYIR 的 distro 副本、MYIR 镜像、
+      |  MYIR 私有 recipe、对 NXP recipe 的 bbappend
+      |
+    meta-swupdate
+    meta-swupdate-imx
+         提供 SWUpdate 和 OTA 相关 recipe
+
+meta-myir 内部又分成 5 个子 layer：
+
+    meta-myir-bsp      板级 BSP、machine、驱动相关 recipe、私有 recipe
+    meta-myir-sdk      distro 配置、镜像 recipe、SDK 相关
+    meta-myir-ml       机器学习相关 recipe
+    meta-myir-v2x      V2X 相关 recipe
+    meta-myir-cockpit  eCockpit 相关 recipe
+
+当前 myir-setup-release.sh 只把前四个挂进 BBLAYERS，cockpit 没有挂入。
+这和官方 imx-setup-release.sh 的行为一致。
+
+1.3 构建入口
+
+init.sh 中实际使用的命令是：
+
+    EULA=1 \
+    DISTRO=fsl-imx-xwayland \
+    MACHINE=myd-lmx9x-11x11 \
+    source ./myir-setup-release.sh -b build-lmx9x
+
+    bitbake myir-image-emmc
+
+三个变量分别决定：
+
+    MACHINE=myd-lmx9x-11x11
+        -> sources/meta-myir/meta-myir-bsp/conf/machine/myd-lmx9x-11x11.conf
+
+    DISTRO=fsl-imx-xwayland
+        -> sources/meta-myir/meta-myir-sdk/conf/distro/fsl-imx-xwayland.conf
+
+    myir-image-emmc
+        -> sources/meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-emmc.bb
+
+EULA=1 会被 base/setup-environment 读取，并写入 local.conf：
+
+    ACCEPT_FSL_EULA = "1"
+
+myir-setup-release.sh 还会把 FSL_EULA_FILE 指向：
+
+    sources/meta-myir/LICENSE.txt
+
+
+===============================================================================
+二、官方基线：meta-imx 由哪些部分组成
+===============================================================================
+
+2.1 官方 meta-imx 的子 layer
+
+NXP 的 meta-imx 不是单层，而是一个包含多个子层的仓库：
+
+    meta-imx-bsp
+        - NXP 板级 machine 配置
+        - U-Boot、Kernel、ATF、imx-boot、firmware 等 recipe
+        - 图形、多媒体、安全、连接性相关 recipe
+        - NXP 通用 BSP 的 bbclass
+
+    meta-imx-sdk
+        - fsl-imx-* distro 配置
+        - imx-image-core、imx-image-multimedia 等镜像
+        - SDK 相关动态 layer
+
+    meta-imx-ml
+        - TensorFlow Lite、ONNX Runtime、NNStreamer 等机器学习 recipe
+
+    meta-imx-v2x
+        - V2X 相关 recipe
+
+    meta-imx-cockpit
+        - eCockpit 相关 recipe 和 machine
+
+2.2 官方关键配置文件
+
+后续对照时最常用的是这些文件：
+
+    meta-freescale/conf/machine/include/imx-base.inc
+        i.MX 通用 machine 基础配置。定义 SOC 系列、默认 bootloader、
+        kernel、image 类型、firmware、MACHINEOVERRIDES 扩展等。
+
+    meta-freescale/conf/machine/include/imx93-evk.inc
+        i.MX93 EVK 的通用 machine include。MYIR 的
+        myir-lmx9x-evk.inc 就是以它为模板裁剪出来的。
+
+    meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf
+        NXP i.MX93 11x11 LPDDR4X EVK 的 machine 配置。
+        MYIR 的 myd-lmx9x-11x11.conf 结构上参照了它。
+
+    meta-freescale/conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
+        Cortex-A55 tune 配置。
+
+    meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+        imx-boot 打包 recipe。MYIR 在这里加入安全启动签名流程。
+
+    meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+        U-Boot 源码地址、分支、SRCREV 的公共 include。
+
+    meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+        Linux 内核 recipe。
+
+    meta-imx/meta-imx-sdk/conf/distro/fsl-imx-xwayland.conf
+        X11 + Wayland 的 NXP distro。
+
+    meta-imx/meta-imx-sdk/conf/distro/include/fsl-imx-base.inc
+        NXP distro 的公共基础配置。
+
+    meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-core.bb
+        NXP 的基础测试镜像。MYIR 的 myir-image-emmc 以它为模板。
+
+    meta-arm/meta-arm/recipes-security/optee/optee-examples.inc
+        OP-TEE examples 的公共 include。MYIR 增加了 4.8.0 版本 recipe。
+
+    meta-swupdate
+        SWUpdate 上游 layer。
+
+    meta-swupdate-imx
+        NXP 提供的 SWUpdate 集成 layer，包含 systemd 服务、Web 页面、
+        U-Boot 环境变量和 fw_env.config 等。
+
+2.3 官方 meta-imx 的 setup 脚本
+
+官方脚本：
+
+    meta-imx/tools/imx-setup-release.sh
+    meta-imx/tools/setup-utils.sh
+
+它们负责：
+
+    - 选择 MACHINE 和 DISTRO
+    - 设置 FSL_EULA_FILE
+    - 调用 sources/base/setup-environment
+    - 把 meta-imx-bsp、meta-imx-sdk、meta-imx-ml、meta-imx-v2x
+      挂到 bblayers.conf
+    - 挂入 meta-nxp-demo-experience、meta-nxp-connectivity 等
+    - 追加 package_deb 和 package-management 配置
+
+MYIR 的 myir-setup-release.sh 是在这个脚本上改路径得到的。
+
+
+===============================================================================
+三、MYIR 改造的总路线
+===============================================================================
+
+meta-myir 的 git 历史非常清楚地展示了改造顺序。第一条提交是：
+
+    b7ebc3e3bb INIT:copy meta-imx to meta-myir with imx/walnascar-6.12.49-2.2.
+
+也就是说，MYIR 不是从零写 layer，而是：
+
+    第 1 步：整体复制 NXP meta-imx
+    第 2 步：把子 layer 改名
+    第 3 步：改 setup 脚本和 layer 路径
+    第 4 步：删掉不需要的 NXP machine，增加 MYIR machine
+    第 5 步：复制 imx-image-core，改成 MYIR 镜像
+    第 6 步：增加 MYIR 私有 recipe
+    第 7 步：做系统集成（看门狗、NTP、触摸屏、自动挂载、logo）
+    第 8 步：加安全启动
+    第 9 步：加 SWUpdate / A-B OTA
+    第 10 步：把 U-Boot/Kernel 源切到 MYIR 仓库
+
+可以用下面的命令看完整历史：
+
+    cd /home/pp/project/imx/sources
+    git -C meta-myir log --reverse --oneline
+
+    git -C meta-myir log --reverse --format='COMMIT %h %s' --name-status
+
+主要提交和目的：
+
+    b7ebc3e3bb  INIT：整体复制官方 meta-imx
+    6061194346  FEAT：增加 myd-lmx9x machine
+    dc3062a4d9  FEAT：增加 myd-lmx9x-11x11 machine
+    0ab6860308  FEAT：增加 myir-image-core
+    ae1f7cba65  FIX：移除 connman
+    d6ded9302e  FEAT：增加 libubootenv，支持 fw_setenv/fw_printenv
+    517ccece96  FEAT：psplash 换成 MYIR logo
+    46baff4da5  FEAT：时区改为 Asia/Shanghai
+    55da5976e3  FEAT：myir-image-core 改名为 myir-image-emmc
+    90cc72ff5f  FEAT：触摸屏创建 /dev/input/touchscreen0
+    0f2bc6d5ff  FEAT：看门狗参数
+    a63ff6e580  FEAT：增加 tslib、iperf3、alsa、serialcheck、libdrm-tests、sqlite3
+    2829900627  FEAT：增加 ppp 和 ppp-quectel
+    1371ccb530  FEAT：设置网络 metric
+    0a2252ecef  FEAT：增加 ifup_wifi_sta / ifup_wifi_ap
+    7c900e172e  FEAT：增加开机启动服务
+    2950ed887a  FEAT：增加 NTP 服务
+    03837e82a1  FEAT：增加 ppp 相关配置
+    9eac16b3ab  FEAT：增加 myir-test-function
+    3205e85461  FEAT：增加 myir-image-burn
+    eb10420cd5  FEAT：增加 HDMI DTB
+    1bd36c6e44  FIX：psplash 背景改黑
+    59cdc86de3  FIX：burn 镜像增加 mmc-utils，调整分区
+    8c22911f8a  FEAT：myir-image-emmc 增加 SWUpdate
+    db3cb7b1c5  FEAT：SWU 包签名校验
+    ee83d9bbfe  FEAT：增加 secure-boot distro feature 和 ext4
+    e115137304  FIX：UBOOT_SIGN_ENABLE 控制编译依赖
+    b7de25d6c5  FEAT：增加 myir_lvgl demo
+    39457ea7f7  FEAT：增加 myir-tools
+    de0d81c955  FIX：默认关闭 secure-boot
+    33dd334c27  FEAT：更新 kernel 和 uboot 的 SRC_URI
+    b099f9ef62  FIX：修复 srktools 编译错误
+    f0b711ad11  FIX：增加 SIGALG_RAWRSA 和 DOWNLOAD_SSL
+    6306e66387  FEAT：增加 board-info，检查 fw_env.config
+    e7c63ecf70  FEAT：根据 bootslot 控制 eMMC 分区自动挂载
+    7ae0dfb139  FIX：使用 MYIR 公钥，支持 HTTP OTA
+    78ba402379  FEAT：更新 kernel commit，支持 DM crypto
+    922e0f02a3  FIX：修正公钥、私钥、配置文件的替换方式
+
+从这些提交可以看出，MYIR 的改造不是一次性大改，而是按“先能启动、再能烧录、
+再能联网、再加 OTA、再加安全启动”的顺序逐步叠加。
+
+
+===============================================================================
+四、第 1 步：复制官方 meta-imx 并改名
+===============================================================================
+
+4.1 目录层面的复制
+
+MYIR 实际仓库的历史相当于：
+
+    cp -a meta-imx meta-myir
+
+然后把子目录改名：
+
+    meta-imx-bsp      -> meta-myir-bsp
+    meta-imx-cockpit  -> meta-myir-cockpit
+    meta-imx-ml       -> meta-myir-ml
+    meta-imx-sdk      -> meta-myir-sdk
+    meta-imx-v2x      -> meta-myir-v2x
+
+这样做的优点：
+
+    - 保留 NXP 全部 recipe 和 bbclass
+    - 保留 NXP 的编译逻辑
+    - 后续只需要改少量文件
+    - 可以拿官方 meta-imx 直接做 diff
+
+缺点：
+
+    - 仓库体积大
+    - 升级 NXP 版本时要整体迁移
+    - 和官方 layer 不能同时加入 BBLAYERS
+    - 很多文件其实完全没改，维护时容易看花眼
+
+4.2 layer.conf 的改名策略
+
+MYIR 没有把所有 BBFILE_COLLECTIONS 都改掉，而是有选择地保留：
+
+    meta-myir-bsp/conf/layer.conf
+        BBFILE_COLLECTIONS += "fsl-bsp-release"
+        BBFILE_PRIORITY_fsl-bsp-release = "8"
+
+    meta-myir-sdk/conf/layer.conf
+        BBFILE_COLLECTIONS += "fsl-sdk-release"
+        BBFILE_PRIORITY_fsl-sdk-release = "8"
+
+    meta-myir-ml/conf/layer.conf
+        BBFILE_COLLECTIONS += "imx-machine-learning"
+        BBFILE_PRIORITY_imx-machine-learning = "9"
+
+    meta-myir-v2x/conf/layer.conf
+        BBFILE_COLLECTIONS += "v2x-imx"
+        BBFILE_PRIORITY_v2x-imx = "9"
+
+    meta-myir-cockpit/conf/layer.conf
+        BBFILE_COLLECTIONS += "meta-myir-cockpit"
+        BBFILE_PRIORITY_meta-myir-cockpit = "8"
+
+为什么 bsp/sdk/ml/v2x 保留原名？
+
+因为 BBFILE_COLLECTIONS 是 Yocto 的全局 layer 标识，很多变量和
+BBFILES_DYNAMIC 会引用它。保留原名可以让 recipe、bbappend、动态 layer
+的匹配关系尽量和 NXP 原版一致，减少迁移工作量。
+
+为什么 cockpit 改了名？
+
+因为 cockpit 没有挂进当前 BBLAYERS，改名不影响构建；同时可以避免和
+meta-imx-cockpit 同名。
+
+重要结论：
+
+    BBFILE_COLLECTIONS 必须全局唯一。
+    如果两个 layer 都声明 fsl-bsp-release，就不能同时加入 BBLAYERS。
+
+4.3 layer.conf 里还需要保留什么
+
+meta-myir-bsp/conf/layer.conf 中除了 collection 和 priority，还保留了：
+
+    BBPATH .= ":${LAYERDIR}"
+
+    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
+                ${LAYERDIR}/recipes-*/*/*.bbappend"
+
+    LAYERSERIES_COMPAT_fsl-bsp-release = "mickledore nanbield scarthgap styhead walnascar"
+
+    LAYERDEPENDS_fsl-bsp-release = "freescale-layer"
+
+    MIRRORS += "http://sourceforge.net/.* http://www.nxp.com/lgfiles/updates/other"
+
+    FSL_EULA_FILE_MD5SUM_LA_OPT_NXP_SOFTWARE_LICENSE_V60/V62/V63
+    FSL_EULA_FILE_MD5SUMS:append
+    FSL_EULA_FILE = "${LAYERDIR}/../LICENSE.txt"
+    FSL_EULA_FILE_MD5SUM = "..."
+
+    HOSTTOOLS_NONFATAL:append = " xxd cert-to-efi-sig-list"
+
+    MACHINE_USES_VIVANTE_KERNEL_DRIVER_MODULE ?= "0"
+
+    SRC_URI:remove:pn-cryptodev-module = "file://fix-build-for-Linux-6.7-rc1.patch"
+
+    IMX_USE_LINUX_FIRMWARE_SDMA = "0"
+
+    UBOOT_MAKE_TARGET / UBOOT_SUFFIX 的 mx6/mx7/mx8 覆盖
+
+    MACHINE_FIRMWARE 的各种 mx6/mx7/mx8/mx9 追加和删除
+
+    MACHINE_EXTRA_RRECOMMENDS 的 M33/M4/M7 demo 配置
+
+    MACHINE_GSTREAMER_1_0_PLUGIN
+
+    OPTEE_BOOT_IMAGE
+
+    IMAGE_INSTALL:append 中 jailhouse/optee/xen 的条件安装
+
+    MACHINE_FEATURES_IMX_REMOVALS
+
+    IMXBOOT_TARGETS:append:mx8m-nxp-bsp / mx93-nxp-bsp / mx95-nxp-bsp
+
+    各个官方 machine 的 overrides 配置
+
+    BBFILES_DYNAMIC
+
+这些内容大部分是 NXP 原样保留的。理解 layer.conf 时不要只看开头几行，
+它实际上包含了很多 i.MX 系列的全局默认值。
+
+4.4 README、SCR、SBOM 的改名
+
+MYIR 还修改了：
+
+    README.md
+        meta-imx 的说明文字改成 meta-myir
+
+    SCR-6.12.49-2.2.0.txt
+        Patch Location 中的 meta-imx-bsp 改成 meta-myir-bsp
+
+    SBOM-NXP.spdx.json
+        保留 NXP 的 SBOM 基础内容
+
+这些文件不影响编译，但对发布、合规和溯源很重要。自己写 meta 时也应保留
+LICENSE、SBOM、SCR 等资料，不要只复制 recipe。
+
+
+===============================================================================
+五、第 2 步：改造 setup 脚本和 EULA
+===============================================================================
+
+5.1 myir-setup-release.sh 与官方脚本的差异
+
+官方：
+
+    meta-imx/tools/imx-setup-release.sh
+
+MYIR：
+
+    meta-myir/tools/myir-setup-release.sh
+
+两者的 diff 主要是路径替换：
+
+    - . sources/meta-imx/tools/setup-utils.sh
+    + . sources/meta-myir/tools/setup-utils.sh
+
+    - FSL_EULA_FILE=$CWD/sources/meta-imx/LICENSE.txt
+    + FSL_EULA_FILE=$CWD/sources/meta-myir/LICENSE.txt
+
+    - META_FSL_BSP_RELEASE="${CWD}/sources/meta-imx/meta-imx-bsp"
+    + META_FSL_BSP_RELEASE="${CWD}/sources/meta-myir/meta-myir-bsp"
+
+    - hook_in_layer meta-imx/meta-imx-bsp
+    - hook_in_layer meta-imx/meta-imx-sdk
+    - hook_in_layer meta-imx/meta-imx-ml
+    - hook_in_layer meta-imx/meta-imx-v2x
+    + hook_in_layer meta-myir/meta-myir-bsp
+    + hook_in_layer meta-myir/meta-myir-sdk
+    + hook_in_layer meta-myir/meta-myir-ml
+    + hook_in_layer meta-myir/meta-myir-v2x
+
+并新增：
+
+    if [ -d ../sources/meta-swupdate-imx ]; then
+        echo "BBLAYERS += \"\${BSPDIR}/sources/meta-swupdate-imx\"" >> conf/bblayers.conf
+    fi
+    if [ -d ../sources/meta-swupdate ]; then
+        echo "BBLAYERS += \"\${BSPDIR}/sources/meta-swupdate\"" >> conf/bblayers.conf
+    fi
+
+也就是说，MYIR 在官方 setup 流程上增加了 SWUpdate 两个 layer。
+
+5.2 setup-utils.sh 的 hook_in_layer 机制
+
+meta-myir/tools/setup-utils.sh 和官方基本一致，只改了注释中的示例路径。
+核心函数是：
+
+    hook_in_layer LAYER-NAME [UPSTREAM-LAYER-NAME]...
+
+它的行为是：
+
+    1. 把 layer 追加到 conf/bblayers.conf；
+    2. 如果指定了 upstream layer，就删除 upstream layer 中与当前 layer
+       同名的 machine 文件和 bbclass 文件。
+
+如果不指定 upstream layer，默认使用 meta-freescale：
+
+    upstream_layers="meta-freescale"
+
+所以：
+
+    hook_in_layer meta-myir/meta-myir-bsp
+
+会做两件事：
+
+    - 把 meta-myir/meta-myir-bsp 加入 BBLAYERS
+    - 删除 meta-freescale 中与 meta-myir-bsp 同名的 machine 文件和
+      bbclass 文件（如果有）
+
+脚本会打印警告：
+
+    WARNING: The file ... is replacing the upstream file ...
+    Overrides by file replacement are error-prone and discouraged.
+
+这是 NXP 官方脚本本来的机制，不是 MYIR 新发明的。它的目的是避免
+同名 machine/bbclass 同时存在导致冲突，但代价是会修改上游 layer 文件。
+repo sync 可以恢复这些文件。
+
+自己写 setup 脚本时，建议：
+
+    - 尽量用 bbappend、machine include、PREFERRED_PROVIDER 等元数据方式覆盖；
+    - 不要把“删除上游文件”作为主要覆盖手段；
+    - 如果必须用 hook_in_layer，要清楚它会改哪些文件。
+
+5.3 EULA=1 的作用
+
+base/setup-environment 会检查 local.conf 中是否已有：
+
+    ACCEPT_FSL_EULA = "1"
+
+如果没有，并且环境变量 EULA 非空，就写入：
+
+    ACCEPT_FSL_EULA = "$EULA"
+
+所以 init.sh 中的：
+
+    EULA=1 ... source ./myir-setup-release.sh -b build-lmx9x
+
+会让 local.conf 得到：
+
+    ACCEPT_FSL_EULA = "1"
+
+同时 myir-setup-release.sh 设置：
+
+    FSL_EULA_FILE=$CWD/sources/meta-myir/LICENSE.txt
+
+两者配合，构建系统才会接受 NXP 的二进制 EULA。
+
+5.4 local.conf 和 bblayers.conf 会被重置
+
+myir-setup-release.sh 中有：
+
+    if [ ! -e $BUILD_DIR/conf/local.conf.org ]; then
+        cp $BUILD_DIR/conf/local.conf $BUILD_DIR/conf/local.conf.org
+    else
+        cp $BUILD_DIR/conf/local.conf.org $BUILD_DIR/conf/local.conf
+    fi
+
+    if [ ! -e $BUILD_DIR/conf/bblayers.conf.org ]; then
+        cp $BUILD_DIR/conf/bblayers.conf $BUILD_DIR/conf/bblayers.conf.org
+    else
+        cp $BUILD_DIR/conf/bblayers.conf.org $BUILD_DIR/conf/bblayers.conf
+    fi
+
+这意味着：
+
+    第一次 source 脚本时，会生成 local.conf.org 和 bblayers.conf.org；
+    以后再 source 脚本时，会先用 .org 覆盖当前 conf，再追加脚本内容。
+
+所以如果你直接手改：
+
+    build-lmx9x/conf/local.conf
+    build-lmx9x/conf/bblayers.conf
+
+再次 source myir-setup-release.sh 时，这些手改可能丢失。
+
+正确做法：
+
+    1. 把长期配置写进自己的 layer 的 distro/machine conf；
+    2. 或者写进 local.conf.org / bblayers.conf.org；
+    3. 或者使用单独的 site.conf；
+    4. 不要只改当前 local.conf 就认为永久生效。
+
+例如 init.sh 里追加的：
+
+    BB_NUMBER_THREADS = "6"
+    PARALLEL_MAKE = "-j 6"
+
+如果只写在 build-lmx9x/conf/local.conf 末尾，下次 source 脚本会被覆盖。
+应同步写进 local.conf.org，或放到自定义 distro conf 中。
+
+
+===============================================================================
+六、第 3 步：machine 配置移植
+===============================================================================
+
+6.1 MYIR machine 的参照对象
+
+MYIR 新增了两个文件：
+
+    meta-myir/meta-myir-bsp/conf/machine/myd-lmx9x-11x11.conf
+    meta-myir/meta-myir-bsp/conf/machine/include/myir-lmx9x-evk.inc
+
+它们主要参照：
+
+    meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf
+    meta-freescale/conf/machine/include/imx93-evk.inc
+    meta-freescale/conf/machine/include/imx-base.inc
+    meta-freescale/conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
+
+注意：NXP 官方专门板级 machine 在 meta-freescale 中，而 meta-imx-bsp 中
+还有一个 consolidated 的 imx93evk.conf。MYIR 参照的是前者。
+
+6.2 myd-lmx9x-11x11.conf 的结构
+
+当前内容（节选）：
+
+    require include/myir-lmx9x-evk.inc
+
+    KERNEL_DEVICETREE_BASENAME = "myd-lmx9x-11x11"
+    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+    KERNEL_DEVICETREE:append:use-nxp-bsp = " \
+        myir/${KERNEL_DEVICETREE_BASENAME}.dtb \
+        myir/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
+        myir/${KERNEL_DEVICETREE_BASENAME}-lvds.dtb \
+        myir/${KERNEL_DEVICETREE_BASENAME}-rgb.dtb \
+    "
+
+    UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+    UBOOT_CONFIG ??= "sd_2g"
+
+    UBOOT_CONFIG[sd_1g] = "${KERNEL_DEVICETREE_BASENAME}_1g_defconfig,sdcard"
+    UBOOT_CONFIG[sd_2g] = "${KERNEL_DEVICETREE_BASENAME}_2g_defconfig,sdcard"
+
+    DDR_FIRMWARE_NAME = " \
+        lpddr4_dmem_1d_v202201.bin \
+        lpddr4_dmem_2d_v202201.bin \
+        lpddr4_imem_1d_v202201.bin \
+        lpddr4_imem_2d_v202201.bin \
+    "
+
+    WKS_FILE_DEPENDS:append:imx-nxp-bsp = " imx-m33-demos"
+
+    IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+        mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_pingpong_rtos_linux_remote.bin \
+        mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_str_echo_rtos.bin \
+        mcore-demos/imx93-11x11-evk_m33_TCM_sai_low_power_audio.bin \
+    "
+
+    DEFAULT_TIMEZONE = "Asia/Shanghai"
+
+    IMAGE_FSTYPES:append = " ext4"
+
+    #DISTRO_FEATURES:append = " secure-boot"
+
+    UBOOT_SIGN_ENABLE = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+    KERNEL_CONTAINER_TARGETS = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+
+    SECURE_BOOT_FILES = " \
+        os_cntr_signed.bin \
+        os_cntr_signed_lvds.bin \
+        os_cntr_signed_rgb.bin \
+        os_cntr_signed_hdmi.bin \
+    "
+
+    IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+        ${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '${SECURE_BOOT_FILES}', '', d)} \
+    "
+
+逐项理解：
+
+1) KERNEL_DEVICETREE_BASENAME
+   定义板级设备树的基础名。MYIR 的 DTS 在内核仓库中是：
+       arch/arm64/boot/dts/freescale/myir/myd-lmx9x-11x11*.dts
+   所以这里写成 myir/ 前缀。
+
+2) IMX_KERNEL_CONFIG_AARCH64
+   指定内核 defconfig 为：
+       myd-lmx9x-11x11_defconfig
+   为了让 machine 能覆盖它，MYIR 把 linux-imx_6.12.bb 中的：
+       IMX_KERNEL_CONFIG_AARCH64 = "imx_v8_defconfig"
+   改成了：
+       IMX_KERNEL_CONFIG_AARCH64 ?= "imx_v8_defconfig"
+   否则 recipe 中的强赋值会覆盖 machine 配置。
+
+3) UBOOT_CONFIG
+   定义两种板级配置：
+       sd_1g：1G 内存版本
+       sd_2g：2G 内存版本
+   每种都指定 U-Boot defconfig 和启动介质 sdcard。
+   当前默认是 sd_2g，这就是工作区未提交修改的内容。
+
+   如果你要切换回 1G：
+       UBOOT_CONFIG ??= "sd_1g"
+
+   也可以在 local.conf 或自定义 layer 中覆盖：
+       UBOOT_CONFIG = "sd_1g"
+
+4) DDR_FIRMWARE_NAME
+   指定 imx-boot 打包时需要的 LPDDR4 训练固件。
+
+5) WKS_FILE_DEPENDS / IMAGE_BOOT_FILES
+   把 NXP i.MX93 的 M33 demo 二进制放进 boot 分区。
+   这些 demo 仍来自 NXP 的 imx-m33-demos recipe。
+
+6) DEFAULT_TIMEZONE
+   默认时区改为中国时区。
+
+7) IMAGE_FSTYPES:append = " ext4"
+   确保生成 ext4 rootfs，供 myir-fac-burn 烧录使用。
+
+8) secure-boot 变量
+   UBOOT_SIGN_ENABLE 和 KERNEL_CONTAINER_TARGETS 都由 distro feature
+   secure-boot 控制。默认 secure-boot 被注释掉，所以值为 0。
+
+6.3 myir-lmx9x-evk.inc 与官方 imx93-evk.inc 的差异
+
+MYIR 的 include 基本是官方 imx93-evk.inc 的裁剪版：
+
+    MACHINEOVERRIDES =. "mx93:"
+    require conf/machine/include/imx-base.inc
+    require conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
+
+    MACHINE_FEATURES += "pci wifi "
+    MACHINE_FEATURES:append:use-nxp-bsp = " optee jailhouse  dpdk "
+
+    MACHINE_FIRMWARE:append:use-nxp-bsp = " "
+
+    IMX_DEFAULT_BOOTLOADER:use-nxp-bsp = "u-boot-imx"
+    IMX_DEFAULT_BOOTLOADER:use-mainline-bsp = "u-boot-fslc"
+
+    LOADADDR = ""
+    UBOOT_SUFFIX = "bin"
+    UBOOT_MAKE_TARGET = ""
+    SPL_BINARY = "spl/u-boot-spl.bin"
+
+    ATF_PLATFORM = "imx93"
+
+    IMXBOOT_TARGETS = ...
+    IMXBOOT_TARGETS_SD = "flash_singleboot flash_singleboot_gdet flash_singleboot_gdet_auto"
+    IMXBOOT_TARGETS_ECC = "flash_singleboot"
+    IMXBOOT_TARGETS_FSPI = "flash_singleboot_flexspi"
+
+    IMX_BOOT_SOC_TARGET = "iMX9"
+    IMX_BOOT_SEEK = "32"
+
+    SERIAL_CONSOLES = "115200;ttyLP0"
+
+    IMX_DEFAULT_BSP = "nxp"
+
+和官方 imx93-evk.inc 相比，主要删掉了：
+
+    - bluetooth
+    - nxpiw612-sdio
+    - nxpwifi-all-sdio
+    - ethos-u-firmware
+    - 官方默认的 KERNEL_DEVICETREE
+    - 官方 UBOOT_CONFIG[sd]/[ecc]/[fspi]
+
+改成：
+
+    - 只保留 pci wifi optee jailhouse dpdk
+    - UBOOT_CONFIG 改为 sd_1g/sd_2g
+    - IMXBOOT_TARGETS 的条件判断改为识别 sd_1g/sd_2g
+    - 设备树由 myd-lmx9x-11x11.conf 自己定义
+
+理解方式：
+
+    官方 imx93-evk.inc 是 NXP EVK 的通用配置；
+    MYIR 在自己的 include 中只保留 i.MX93 SoC 必需部分，
+    把板级差异（DDR 容量、DTB、U-Boot defconfig）放到 machine conf。
+
+6.4 写自己的 machine 时推荐的结构
+
+建议拆成两个文件：
+
+    meta-mine/conf/machine/include/myboard-evk.inc
+    meta-mine/conf/machine/myboard.conf
+
+include 文件负责 SoC 级公共配置：
+
+    MACHINEOVERRIDES =. "mx93:"
+
+    require conf/machine/include/imx-base.inc
+    require conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
+
+    MACHINE_FEATURES += "pci wifi"
+    MACHINE_FEATURES:append:use-nxp-bsp = " optee"
+
+    IMX_DEFAULT_BOOTLOADER:use-nxp-bsp = "u-boot-imx"
+    IMX_DEFAULT_BOOTLOADER:use-mainline-bsp = "u-boot-fslc"
+
+    LOADADDR = ""
+    UBOOT_SUFFIX = "bin"
+    UBOOT_MAKE_TARGET = ""
+    SPL_BINARY = "spl/u-boot-spl.bin"
+
+    ATF_PLATFORM = "imx93"
+    IMX_BOOT_SOC_TARGET = "iMX9"
+    IMX_BOOT_SEEK = "32"
+
+    IMXBOOT_TARGETS_SD = "flash_singleboot flash_singleboot_gdet flash_singleboot_gdet_auto"
+    IMXBOOT_TARGETS_ECC = "flash_singleboot"
+    IMXBOOT_TARGETS_FSPI = "flash_singleboot_flexspi"
+
+    SERIAL_CONSOLES = "115200;ttyLP0"
+    IMX_DEFAULT_BSP = "nxp"
+
+machine 文件负责板级差异：
+
+    require include/myboard-evk.inc
+
+    KERNEL_DEVICETREE_BASENAME = "myboard"
+    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+    KERNEL_DEVICETREE:append:use-nxp-bsp = " \
+        myir/${KERNEL_DEVICETREE_BASENAME}.dtb \
+        myir/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
+    "
+
+    UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+    UBOOT_CONFIG ??= "sd_2g"
+    UBOOT_CONFIG[sd_1g] = "${KERNEL_DEVICETREE_BASENAME}_1g_defconfig,sdcard"
+    UBOOT_CONFIG[sd_2g] = "${KERNEL_DEVICETREE_BASENAME}_2g_defconfig,sdcard"
+
+    DDR_FIRMWARE_NAME = " \
+        lpddr4_dmem_1d_v202201.bin \
+        lpddr4_dmem_2d_v202201.bin \
+        lpddr4_imem_1d_v202201.bin \
+        lpddr4_imem_2d_v202201.bin \
+    "
+
+    DEFAULT_TIMEZONE = "Asia/Shanghai"
+    IMAGE_FSTYPES:append = " ext4"
+
+注意：
+
+    - `MACHINEOVERRIDES =. "mx93:"` 会让 mx93 相关 overrides 生效；
+    - `use-nxp-bsp` 由 IMX_DEFAULT_BSP="nxp" 产生；
+    - 如果你的板子不是 i.MX93，要替换 tune、ATF_PLATFORM、IMX_BOOT_SOC_TARGET；
+    - `UBOOT_CONFIG` 的 key 必须和 IMXBOOT_TARGETS 的条件判断一致；
+    - 设备树路径必须和内核仓库中的实际路径一致。
+
+
+===============================================================================
+七、第 4 步：U-Boot 和 Kernel 源码切换（概览）
+===============================================================================
+
+这一部分只讲 layer 层面怎么接，具体驱动和 DTS 移植见后续文档。
+
+7.1 U-Boot
+
+官方：
+
+    meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+
+    UBOOT_SRC ?= "git://github.com/nxp-imx/uboot-imx.git;protocol=https"
+    SRCBRANCH = "lf_v2025.04"
+    SRCREV = "4ddbad60eff308a5b356fb9ab8734ac382ddd692"
+
+MYIR：
+
+    UBOOT_SRC ?= "git://github.com/MYiR-Dev/myir-imx-uboot.git;protocol=https"
+    SRCBRANCH = "develop_v2025.04"
+    SRCREV = "fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee"
+
+理解：
+
+    - recipe 逻辑仍然是 NXP 的；
+    - 源码仓库换成 MYIR fork；
+    - 板级 defconfig、DTS、驱动改动在 MYIR 的 U-Boot 仓库里；
+    - SRCREV 固定，保证可复现；
+    - 注释掉的 AUTOREV 不建议在生产中使用。
+
+7.2 Kernel
+
+官方：
+
+    meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+
+    LINUX_IMX_SRC ?= "git://github.com/nxp-imx/linux-imx.git;protocol=https;branch=${SRCBRANCH}"
+    SRCBRANCH = "lf-6.12.y"
+    SRCREV = "df24f9428e38740256a410b983003a478e72a7c0"
+
+MYIR：
+
+    LINUX_IMX_SRC ?= "git://github.com/MYiR-Dev/myir-imx-linux.git;protocol=https;branch=${SRCBRANCH}"
+    SRCBRANCH = "develop_6.12.49"
+    SRCREV = "6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a"
+
+同时把：
+
+    IMX_KERNEL_CONFIG_AARCH32 = "imx_v7_defconfig"
+    IMX_KERNEL_CONFIG_AARCH64 = "imx_v8_defconfig"
+
+改成：
+
+    IMX_KERNEL_CONFIG_AARCH32 ?= "imx_v7_defconfig"
+    IMX_KERNEL_CONFIG_AARCH64 ?= "imx_v8_defconfig"
+
+这样 machine 中的：
+
+    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+才能生效。
+
+7.3 为什么这一步不放在 meta 指南里展开
+
+因为 U-Boot/Kernel 移植涉及：
+
+    - defconfig 配置项
+    - DTS/DTSI 文件
+    - DDR 训练参数
+    - PMIC、时钟、引脚复用
+    - 显示、网络、Wi-Fi、USB、PCIe 等驱动
+    - ATF、OP-TEE、imx-boot 打包关系
+    - 安全启动和签名
+
+这些内容应该单独写在：
+
+    uboot与kernel移植参考指南.txt
+
+
+===============================================================================
+八、第 5 步：镜像 recipe 移植
+===============================================================================
+
+8.1 官方基础镜像
+
+NXP 的：
+
+    meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-core.bb
+
+是一个“基础核心镜像 + 最小测试”的模板，包含：
+
+    inherit core-image
+
+    IMAGE_FEATURES += " \
+        tools-profile \
+        tools-sdk \
+        package-management \
+        splash \
+        nfs-client \
+        tools-debug \
+        ssh-server-openssh \
+        hwcodecs \
+        allow-empty-password \
+        allow-root-login \
+        empty-root-password \
+        post-install-logging \
+        ${@bb.utils.contains('DISTRO_FEATURES', 'wayland', 'weston','', d)} \
+    "
+
+    IMAGE_INSTALL += " \
+        ...
+        imx-test \
+        firmwared \
+        packagegroup-imx-core-tools \
+        packagegroup-imx-security \
+        curl \
+        ${CLINFO} \
+        ${DOCKER} \
+    "
+
+    export IMAGE_BASENAME = "imx-image-core"
+
+8.2 myir-image-emmc 的来源
+
+MYIR 的：
+
+    meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-emmc.bb
+
+基本就是复制 imx-image-core.bb 后修改：
+
+    - Copyright 改为 MYIR
+    - 去掉 IMAGE_FEATURES 中的 package-management
+    - 增加 tools-testapps
+    - 去掉 imx-test
+    - 去掉 ${DOCKER}
+    - 增加大量 MYIR 需要的包
+    - 增加 SWUPDATE 和 OPTEE_TEST 变量
+    - IMAGE_BASENAME 改为 myir-image-emmc
+
+新增的包大致分几类：
+
+    启动/环境：
+        u-boot-imx-env
+        libubootenv
+        libubootenv-bin
+        uboot-env
+
+    调试/测试：
+        v4l-utils
+        tcpdump
+        iperf3
+        alsa-utils
+        serialcheck
+        libdrm-tests
+        sqlite3
+        tslib / tslib-calibrate / tslib-conf / tslib-uinput / tslib-tests
+
+    网络/无线：
+        auto-wifi
+        hostapd
+        ppp
+        ppp-quectel
+
+    MYIR 私有：
+        autorun-script
+        myir-test-function
+        myir-lvgl
+        myir-tools
+        board-info
+
+    OTA/安全：
+        ${SWUPDATE}
+        ${OPTEE_TEST}
+
+其中：
+
+    SWUPDATE ?= ""
+    SWUPDATE:mx9-nxp-bsp = "lua swupdate swupdate-www swupdate-progress \
+        swupdate-client swupdate-tools-ipc systemd-swusys json-c"
+
+    OPTEE_TEST ?= ""
+    OPTEE_TEST:mx9-nxp-bsp = "lvm2 optee-test python3-cryptography \
+        optee-examples openssl"
+
+注意：image recipe 中去掉了 package-management，但 myir-setup-release.sh 会向
+local.conf 追加：
+
+    EXTRA_IMAGE_FEATURES += "package-management"
+
+所以最终镜像仍然带包管理功能。
+
+8.3 myir-image-burn 的来源
+
+    meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-burn.bb
+
+也是从 imx-image-core 复制后裁剪：
+
+    - 去掉 wayland/weston/x11 相关
+    - 去掉 imx-test、firmwared、packagegroup 等
+    - 增加 myir-fac-burn、mmc-utils、board-info
+    - IMAGE_INSTALL:remove = "udev-extraconf"
+    - IMAGE_BASENAME = "myir-image-burn"
+
+为什么移除 udev-extraconf？
+
+因为 burn 镜像启动后要自动执行烧录脚本，不希望 udev 自动挂载 eMMC 分区
+干扰烧录流程。
+
+8.4 myir-fac-burn 的依赖关系
+
+myir-fac-burn.bb 关键内容：
+
+    inherit systemd
+
+    DUAL_ROOTFS ?= ""
+    BURN_SCRIPT = "burn_emmc_${MACHINE}${DUAL_ROOTFS}.sh"
+    ROOTFS_IMAGE ?= "myir-image-emmc"
+
+    do_install[depends] += "${ROOTFS_IMAGE}:do_image_complete"
+    do_install[depends] += "virtual/kernel:do_deploy"
+
+    do_install() {
+        install -d ${D}${ROOT_HOME}/mfgimage/kernel_dtb
+
+        install -m 0644 ${DEPLOY_DIR_IMAGE}/imx-boot \
+            ${D}${ROOT_HOME}/mfgimage/
+
+        for i in ${IMAGE_BOOT_FILES}; do
+            install -m 0644 ${DEPLOY_DIR_IMAGE}/${i} \
+                ${D}${ROOT_HOME}/mfgimage/kernel_dtb/
+        done
+
+        install -m 0644 \
+            ${DEPLOY_DIR_IMAGE}/${ROOTFS_IMAGE}-${MACHINE}.rootfs.ext4 \
+            ${D}${ROOT_HOME}/mfgimage/rootfs-full.ext4
+    }
+
+    SYSTEMD_SERVICE:${PN} = "fac-burn-emmc.service"
+    SYSTEMD_AUTO_ENABLE = "enable"
+
+也就是说：
+
+    构建 myir-image-burn 时，会依赖 myir-image-emmc 的 rootfs；
+    然后把 imx-boot、kernel/dtb、rootfs-full.ext4 打包进 burn 镜像；
+    开机后 fac-burn-emmc.service 执行 burn_emmc.sh。
+
+8.5 单分区和双分区烧录
+
+单分区脚本：
+
+    myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11.sh
+
+分区布局：
+
+    p1: 10M 起始，200M，FAT，放 kernel/dtb
+    p2: 剩余空间，ext4，rootfs
+    U-Boot: 写入 eMMC boot0 硬件分区
+
+双分区脚本：
+
+    myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11_dual.sh
+
+分区布局：
+
+    p1: 10M 起始，200M，FAT，bootA
+    p2: 一半空间，ext4，rootfsA
+    p3: 200M，FAT，bootB
+    p4: 一半空间，ext4，rootfsB
+    U-Boot: 写入 eMMC boot0
+
+双分区脚本会计算 eMMC 总容量，把剩余空间平均分给 A/B 两个 rootfs。
+最后执行：
+
+    mmc bootpart enable 1 1 /dev/mmcblk0
+
+启用 eMMC boot 分区。
+
+8.6 DUAL_ROOTFS 变量
+
+DUAL_ROOTFS 不是 Yocto 核心变量，而是 myir-fac-burn.bb 自己定义的：
+
+    DUAL_ROOTFS ?= ""
+
+它用于选择烧录脚本：
+
+    DUAL_ROOTFS=""      -> burn_emmc_${MACHINE}.sh
+    DUAL_ROOTFS="_dual" -> burn_emmc_${MACHINE}_dual.sh
+
+init.sh 注释中提到：
+
+    DUAL_ROOTFS="_dual"
+
+添加后编译生成的 burn 镜像会使用 A/B 双分区布局，用于 OTA 升级。
+
+注意：这个变量要放在能被 myir-fac-burn recipe 看到的地方，例如 local.conf、
+distro conf 或自定义 layer 的配置中。
+
+
+===============================================================================
+九、第 6 步：MYIR 私有 recipe 的组织
+===============================================================================
+
+MYIR 把所有私有 recipe 放在：
+
+    meta-myir/meta-myir-bsp/recipes-myir/
+
+这是一个自定义目录名。Yocto 的 layer.conf 使用：
+
+    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
+                ${LAYERDIR}/recipes-*/*/*.bbappend"
+
+所以 `recipes-myir` 会被自动匹配，不需要额外声明。
+
+当前私有 recipe：
+
+    autorun-script/autorun-script.bb
+    auto-wifi/auto-wifi.bb
+    board-info/board-info.bb
+    cst-signing-tools/cst-signing-tools.bb
+    myir-fac-burn/myir-fac-burn.bb
+    myir-lvgl/myir-lvgl_1.0.bb
+    myir-test-function/myir-test-function_1.0.bb
+    myir-tools/myir-tools.bb
+    ppp-quectel/ppp-quectel.bb
+    swupdate/swupdate_%.bbappend
+
+9.1 autorun-script
+
+作用：
+
+    开机执行 /usr/bin/autorun.sh。
+
+实现：
+
+    inherit systemd
+    SYSTEMD_SERVICE:${PN} = "autorun.service"
+    SYSTEMD_AUTO_ENABLE = "enable"
+
+    autorun.service:
+        After=psplash-quit.service
+        ExecStart=/usr/bin/autorun.sh
+
+这是典型的 systemd oneshot 服务。
+
+9.2 auto-wifi
+
+作用：
+
+    提供 ifup_wifi_sta、ifup_wifi_ap 脚本和 hostapd/udhcpd 配置。
+
+实现：
+
+    PACKAGE_ARCH = "${MACHINE_ARCH}"
+    do_install 安装脚本和配置
+    FILES:${PN} += "/usr/bin/ifup_wifi_ap /usr/bin/ifup_wifi_sta ..."
+
+这是板级用户态脚本，不涉及驱动编译。
+
+9.3 board-info
+
+作用：
+
+    提供板级分区信息、硬件版本、软件版本和 SWUpdate 启动脚本。
+
+安装内容：
+
+    /etc/board_part_info.conf
+    /etc/hwrevision
+    /etc/sw-versions
+    /etc/myir-swupdate.sh
+    /lib/systemd/system/myir-swupdate.service
+
+board_part_info.conf 当前内容：
+
+    EMMC_DEV=2
+    SD_DEV=1
+    ROOTFS_A_PART=2
+    ROOTFS_B_PART=4
+
+sw-versions 当前内容：
+
+    bootloader 1.0
+    rootfs 1.0
+    imx-boot 1.0
+
+myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
+
+9.4 cst-signing-tools
+
+作用：
+
+    提供 NXP CST 签名工具、证书、密钥和 CSF 配置文件。
+
+实现：
+
+    inherit deploy
+    do_compile[noexec] = "1"
+    do_install[noexec] = "1"
+
+    do_deploy() {
+        install -d ${DEPLOYDIR}/cst-signing
+        cp -r ${S}/keys ${DEPLOYDIR}/cst-signing/
+        cp -r ${S}/crts ${DEPLOYDIR}/cst-signing/
+        cp -r ${S}/linux64 ${DEPLOYDIR}/cst-signing/
+        for f in ${THISDIR}/files/*.txt; do
+            install -m 0644 "$f" ${DEPLOYDIR}/cst-signing/
+        done
+    }
+
+    addtask deploy after do_unpack before do_build
+
+它不做编译，只把签名材料部署到 DEPLOY_DIR_IMAGE，供 imx-boot 使用。
+
+9.5 myir-fac-burn
+
+见第 8 章。它把烧录脚本、imx-boot、kernel/dtb、rootfs 打包进 burn 镜像。
+
+9.6 myir-lvgl
+
+作用：
+
+    编译 MYIR 的 MEasyLVGL demo。
+
+实现：
+
+    SRC_URI = "gitsm://github.com/MYiR-Dev/MEasyLVGL.git;protocol=https;branch=lf-6.12.y-myd-lmx9x-11x11"
+    SRCREV = "95ddc7da6a83eebe90ece565d307a59bd5f55f81"
+    inherit cmake
+
+    do_install 安装 myir_lvgl 和 lv_demos 资源
+
+这是外部 git 源码 recipe，使用固定 SRCREV。
+
+9.7 myir-test-function
+
+作用：
+
+    编译 uart_test 和 watchdog_test。
+
+实现：
+
+    SRC_URI = "file://uart_test.c file://watchdog.c file://Makefile"
+    do_compile() { oe_runmake }
+    do_install 安装到 ${bindir}
+
+9.8 myir-tools
+
+作用：
+
+    安装音频/摄像头测试脚本和示例媒体。
+
+实现：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files/${MACHINE}:"
+    SRC_URI 使用 file://etc/myir_test/... 和 file://usr/share/myir/...
+    do_install 安装到 /etc/myir_test 和 /usr/share/myir/Music
+
+注意它使用了 `${MACHINE}` 子目录，所以不同板子可以放不同资源。
+
+9.9 ppp-quectel
+
+作用：
+
+    提供 Quectel EC20 4G 模块的 PPP 拨号脚本。
+
+实现：
+
+    RDEPENDS:${PN} = "ppp"
+    安装到 /etc/ppp/peers 和 /etc/ppp/chatscripts
+
+9.10 swupdate_%.bbappend
+
+作用：
+
+    给上游 swupdate recipe 追加 MYIR 配置。
+
+实现：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
+    SRC_URI += "file://defconfig"
+    SRC_URI += "file://swu_public.pem"
+    SRC_URI += "file://swupdate.cfg"
+    DEPENDS:append = " gpgme"
+
+这是典型的 bbappend：不复制整个 swupdate recipe，只追加配置和依赖。
+
+9.11 私有 recipe 的编写套路
+
+自己写私有 recipe 时，可以按下面的模板：
+
+    SUMMARY = "..."
+    DESCRIPTION = "..."
+    LICENSE = "MIT"
+    LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SRC_URI = " \
+        file://myapp.service;subdir=${BP} \
+        file://myapp.sh;subdir=${BP} \
+    "
+
+    S = "${WORKDIR}/${BP}"
+
+    inherit systemd
+
+    do_install() {
+        install -d ${D}${bindir}
+        install -d ${D}${systemd_system_unitdir}
+
+        install -m 0755 ${S}/myapp.sh ${D}${bindir}/
+        install -m 0644 ${S}/myapp.service ${D}${systemd_system_unitdir}/
+    }
+
+    SYSTEMD_SERVICE:${PN} = "myapp.service"
+    SYSTEMD_AUTO_ENABLE = "enable"
+
+    FILES:${PN} += " \
+        ${bindir}/myapp.sh \
+        ${systemd_system_unitdir}/myapp.service \
+    "
+
+注意：
+
+    - 本地文件用 file://，并加 subdir=${BP}；
+    - 安装目录必须先 install -d；
+    - systemd 服务要 inherit systemd 并设置 SYSTEMD_SERVICE；
+    - 如果 recipe 是机器相关，设置 PACKAGE_ARCH = "${MACHINE_ARCH}"；
+    - LICENSE 和 LIC_FILES_CHKSUM 不能省；
+    - 不要忘记 FILES:${PN}，否则会报 installed-vs-shipped。
+
+
+===============================================================================
+十、第 7 步：系统集成修改
+===============================================================================
+
+10.1 systemd：看门狗、触摸屏、NTP
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-core/systemd/systemd_%.bbappend
+
+内容要点：
+
+    WATCHDOG_RUNTIME_SEC ??= "30"
+
+    do_install:append () {
+        # 打开 systemd 硬件看门狗
+        sed -i -e 's/#RuntimeWatchdogSec=off/RuntimeWatchdogSec=${WATCHDOG_RUNTIME_SEC}/' \
+            ${D}${sysconfdir}/systemd/system.conf
+
+        # 触摸屏创建固定软链接
+        cat <<EOF >> ${D}${sysconfdir}/udev/rules.d/touchscreen.rules
+    SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_TOUCHSCREEN}=="1", SYMLINK+="input/touchscreen0"
+    EOF
+
+        # NTP 服务器
+        echo "NTP=ntp.ntsc.ac.cn cn.ntp.org.cn" >> ${D}${sysconfdir}/systemd/timesyncd.conf
+    }
+
+理解：
+
+    - 看门狗由 systemd 统一喂狗，应用层不需要自己 open /dev/watchdog；
+    - 触摸屏固定为 /dev/input/touchscreen0，方便 Qt/ LVGL/应用固定设备路径；
+    - NTP 改成国内服务器，适合中国网络环境。
+
+注意：这是直接修改 systemd 的安装结果，属于侵入式修改。升级 systemd 时要
+检查 sed 匹配是否仍然有效。
+
+10.2 udev：按 bootslot 控制 eMMC 自动挂载
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-core/udev/udev-extraconf_%.bbappend
+    meta-myir/meta-myir-bsp/recipes-core/udev/udev-extraconf/mount.sh
+
+bbappend 增加：
+
+    SRC_URI += "file://mount.sh"
+
+mount.sh 在官方 udev-extraconf 自动挂载脚本基础上增加了：
+
+    should_ignore_mmcblk0_partition()
+
+逻辑：
+
+    if [ -x fw_printenv ]; then
+        bootslot=$(fw_printenv bootslot | cut -d '=' -f2)
+    fi
+
+    case "$bootslot" in
+        dualA)
+            # 忽略 p3、p4（B 槽 boot/rootfs）
+            ;;
+        dualB)
+            # 忽略 p1、p2（A 槽 boot/rootfs）
+            ;;
+    esac
+
+为什么需要？
+
+A/B 双分区系统中，当前系统只应该使用当前 bootslot 对应的 boot/rootfs。
+如果不忽略另一个槽的分区，udev 会自动把非当前 rootfs 挂到 /run/media，
+既浪费空间，也可能导致误操作。
+
+10.3 libubootenv：默认环境文件改名
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-bsp/libubootenv/libubootenv_%.bbappend
+    meta-myir/meta-myir-bsp/recipes-bsp/libubootenv/files/0001-FEAT-change-default-env-file-to-etc-u-boot-imx-initi.patch
+
+补丁内容：
+
+    -#define DEFAULT_ENV_FILE "/etc/u-boot-initial-env"
+    +#define DEFAULT_ENV_FILE "/etc/u-boot-imx-initial-env"
+
+原因：
+
+    MYIR 的 U-Boot 生成的环境文件叫 u-boot-imx-initial-env，
+    而 libubootenv 默认找 u-boot-initial-env。
+    不改的话 fw_printenv 可能找不到默认环境。
+
+10.4 uboot-env：安装 fw_env.config
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/uboot-env.bb
+    meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/files/fw_env.config.myd-lmx9x-11x11
+
+内容：
+
+    /dev/mmcblk0    0x700000    0x4000
+    /dev/mmcblk0    0x704000    0x4000
+
+作用：
+
+    告诉 fw_printenv/fw_setenv 去哪里读写 U-Boot 环境变量。
+    eMMC 上使用两个 0x4000 大小的环境变量备份区。
+
+recipe 安装：
+
+    install -m 0644 ${S}/fw_env.config.${MACHINE} ${D}${sysconfdir}/fw_env.config
+
+注意文件名带 MACHINE，所以不同板子可以有不同的偏移。
+
+10.5 psplash：MYIR logo 和黑色背景
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-core/psplash/psplash_git.bbappend
+    meta-myir/meta-myir-bsp/recipes-core/psplash/files/myir_logo.png
+    meta-myir/meta-myir-bsp/recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch
+
+bbappend 增加：
+
+    SPLASH_IMAGES = "file://myir_logo.png;outsuffix=default"
+    SRC_URI += "file://0001-FEAT-set-psplash-backgroup-black.patch"
+
+补丁把：
+
+    PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1
+
+改成：
+
+    PSPLASH_BACKGROUND_COLOR 0x0,0x0,0x0
+
+这是纯品牌化修改。
+
+10.6 connman 移除
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
+
+内容：
+
+    RDEPENDS:${PN}:remove = "connman connman-tools connman-tests connman-client"
+
+原因：
+
+    MYIR 使用自己的 auto-wifi / systemd-networkd / 其他网络管理方式，
+    不需要 connman，避免网络管理冲突。
+
+10.7 busybox ftpget 配置
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-core/busybox/busybox_%.bbappend
+    meta-myir/meta-myir-bsp/recipes-core/busybox/busybox/ftpget.cfg
+
+增加：
+
+    CONFIG_FTPGET=y
+    CONFIG_FEATURE_FTPGETPUT_LONG_OPTIONS=y
+    CONFIG_FEATURE_DD_IBS_OBS=y
+    CONFIG_FEATURE_HEXDUMP_REVERSE=y
+
+这是为了支持 ftpget 和 dd 的一些选项，方便现场调试/升级。
+
+10.8 optee-examples
+
+文件：
+
+    meta-myir/meta-myir-bsp/dynamic-layers/meta-arm/recipes-security/optee/optee-examples_4.8.0.bb
+
+内容：
+
+    require recipes-security/optee/optee-examples.inc
+    COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
+    SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
+
+原因：
+
+    meta-arm 中只有 4.3/4.4 的 optee-examples；
+    MYIR 的 OP-TEE 是 4.8.0，需要补一个匹配版本的 recipe。
+    COMPATIBLE_MACHINE 限定为 mx93-nxp-bsp。
+
+10.9 只是注释改名的文件
+
+以下文件虽然有 diff，但没有功能变化：
+
+    recipes-bsp/imx-seco/imx-seco-libs/0001-add-v2x_test-to-the-installed-binaries.patch
+        只改注释中的 meta-imx -> meta-myir
+
+    recipes-graphics/imx-gpu-viv/imx-gpu-viv-6-overrides.inc
+        只改注释中的 meta-imx -> meta-myir
+
+看 diff 时不要把这类改动误认为功能修改。
+
+
+===============================================================================
+十一、第 8 步：安全启动
+===============================================================================
+
+11.1 总体流程
+
+安全启动相关变量在 machine 中：
+
+    #DISTRO_FEATURES:append = " secure-boot"
+
+    UBOOT_SIGN_ENABLE = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+    KERNEL_CONTAINER_TARGETS = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+
+    SECURE_BOOT_FILES = " \
+        os_cntr_signed.bin \
+        os_cntr_signed_lvds.bin \
+        os_cntr_signed_rgb.bin \
+        os_cntr_signed_hdmi.bin \
+    "
+
+    IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+        ${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '${SECURE_BOOT_FILES}', '', d)} \
+    "
+
+默认 secure-boot 被注释掉，所以：
+
+    UBOOT_SIGN_ENABLE = 0
+    KERNEL_CONTAINER_TARGETS = 0
+    SECURE_BOOT_FILES 不会加入 IMAGE_BOOT_FILES
+
+启用后：
+
+    UBOOT_SIGN_ENABLE = 1
+    KERNEL_CONTAINER_TARGETS = 1
+
+会触发 imx-boot 的签名流程。
+
+11.2 cst-signing-tools
+
+recipe：
+
+    meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/cst-signing-tools.bb
+
+它部署：
+
+    ${DEPLOYDIR}/cst-signing/keys
+    ${DEPLOYDIR}/cst-signing/crts
+    ${DEPLOYDIR}/cst-signing/linux64/bin/cst
+    ${DEPLOYDIR}/cst-signing/csf_boot_image.txt
+    ${DEPLOYDIR}/cst-signing/csf_uboot_atf.txt
+    ${DEPLOYDIR}/cst-signing/csf_linux_img.txt
+    ${DEPLOYDIR}/cst-signing/csf_linux_hdmi_img.txt
+    ${DEPLOYDIR}/cst-signing/csf_linux_lvds_img.txt
+    ${DEPLOYDIR}/cst-signing/csf_linux_rgb_img.txt
+
+这些是 NXP CST 工具、证书、密钥和 CSF 描述文件。
+
+11.3 U-Boot 的 AHAB 配置
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-bsp/u-boot/u-boot-imx_%.bbappend
+    meta-myir/meta-myir-bsp/recipes-bsp/u-boot/files/ahab.cfg
+
+bbappend：
+
+    SRC_URI += "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', 'file://ahab.cfg', '', d)}"
+    UBOOT_CONFIG_FRAGMENT:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' ahab.cfg', '', d)}"
+
+ahab.cfg：
+
+    CONFIG_AHAB_BOOT=y
+
+作用：
+
+    让 U-Boot 启用 AHAB 安全启动支持。
+
+11.4 imx-boot 的签名流程
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+
+新增依赖：
+
+    do_compile[depends] += "${@bb.utils.contains('UBOOT_SIGN_ENABLE', '1', 'cst-signing-tools:do_deploy', '', d)}"
+    do_compile[depends] += "${@bb.utils.contains('KERNEL_CONTAINER_TARGETS', '1', 'virtual/kernel:do_deploy', '', d)}"
+
+在 do_compile 中增加：
+
+    1. 复制 Image 到 BOOT_STAGING；
+    2. 对每个 DTB 生成 kernel container；
+    3. 用 CST 对 u-boot-atf-container.img 签名；
+    4. 重新生成 flash.bin；
+    5. 用 CST 对 flash.bin 签名；
+    6. 把 os_cntr_signed*.bin 安装到 DEPLOYDIR。
+
+伪代码：
+
+    if [ "${UBOOT_SIGN_ENABLE}" = "1" ]; then
+        cp ${DEPLOY_DIR_IMAGE}/Image ${BOOT_STAGING}
+
+        for dtb in ${KERNEL_DEVICETREE}; do
+            cp ${DEPLOY_DIR_IMAGE}/$dtb ${BOOT_STAGING}/imx93-11x11-evk.dtb
+            make SOC=${IMX_BOOT_SOC_TARGET} dtbs=imx93-11x11-evk.dtb flash_kernel
+            mv ${BOOT_STAGING}/flash.bin ${BOOT_STAGING}/flash_os*.bin
+
+            ${CST} -i ${CSF_PATH} -o ${S}/os_cntr_signed*.bin
+        done
+
+        ${CST} -i ${CSF_UBOOT_ATF} -o signed-u-boot-atf-container.img
+        make ... flash_linux_m4
+        ${CST} -i ${CSF_BOOT} -o signed-flash.bin
+    fi
+
+11.5 需要注意的地方
+
+1) 硬编码 DTB 名称
+
+当前脚本中有：
+
+    cp ${DEPLOY_DIR_IMAGE}/$dtb_name ${BOOT_STAGING}/imx93-11x11-evk.dtb
+    make ... dtbs=imx93-11x11-evk.dtb flash_kernel
+
+这是为了适配 imx-mkimage 的 flash_kernel 目标，但名字是 NXP EVK 的。
+如果以后更换 SoC 或 DTB 命名规则，需要修改。
+
+2) 演示密钥
+
+cst-signing-tools 中的 keys/crts 是 MYIR 提供的演示/测试材料。
+量产必须替换成自己的密钥和证书，并妥善保管私钥。
+
+3) 默认关闭
+
+提交 de0d81c955 明确把 secure-boot 默认关闭，避免普通用户编译时被
+签名流程阻塞。
+
+4) 与 OTA 的关系
+
+安全启动要求 U-Boot、kernel container、flash.bin 都被正确签名；
+OTA 包也需要签名校验（见下一章）。两者要一起规划。
+
+
+===============================================================================
+十二、第 9 步：SWUpdate 和 A/B OTA
+===============================================================================
+
+12.1 manifest 中新增的 layer
+
+imx-6.12.49-2.2.0_dev.xml 新增：
+
+    <project name="meta-swupdate"
+             remote="fourworld_dev"
+             path="sources/meta-swupdate"
+             revision="4e78bedc00f59cf2e7c5a757f5638ea7fca9241e"
+             upstream="walnascar" />
+
+    <project name="meta-swupdate-imx"
+             remote="imx-support"
+             path="sources/meta-swupdate-imx"
+             revision="420039ad64a8a6174452fd8d3853597a963705d6"
+             upstream="walnascar_6.12.49" />
+
+myir-setup-release.sh 在目录存在时把它们加入 BBLAYERS。
+
+12.2 meta-swupdate 和 meta-swupdate-imx 的分工
+
+meta-swupdate：
+
+    - SWUpdate 上游 recipe
+    - 提供 swupdate、swupdate-www 等包
+
+meta-swupdate-imx：
+
+    - NXP 的 SWUpdate 集成
+    - systemd-swusys
+    - swupdate 配置、公钥、Web 页面
+    - U-Boot 环境变量相关补丁
+    - fw_env.config 和 hwrevision 部署
+
+layer collection：
+
+    meta-swupdate/conf/layer.conf
+        BBFILE_COLLECTIONS += "swupdate"
+        BBFILE_PRIORITY_swupdate = "6"
+
+    meta-swupdate-imx/conf/layer.conf
+        BBFILE_COLLECTIONS += "meta-swupdate-ad"
+        BBFILE_PRIORITY_meta-swupdate-ad = "7"
+
+12.3 MYIR 的 swupdate 配置
+
+文件：
+
+    meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate_%.bbappend
+    meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/defconfig
+    meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/swupdate.cfg
+    meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/swu_public.pem
+
+swupdate.cfg：
+
+    globals :
+    {
+        public-key-file = "/etc/swu_public.pem";
+        loglevel = 4;
+        syslog = true;
+        no-reinstalling = "1.0";
+    };
+
+defconfig 关键项：
+
+    CONFIG_UBOOT=y
+    CONFIG_UBOOT_FWENV="/etc/fw_env.config"
+    CONFIG_UBOOT_DEFAULTENV="/etc/u-boot-imx-initial-env"
+    CONFIG_SIGNED_IMAGES=y
+    CONFIG_ENCRYPTED_IMAGES=y
+    CONFIG_SIGALG_RAWRSA=y
+    CONFIG_DOWNLOAD_SSL=y
+    CONFIG_WEBSERVER=y
+    CONFIG_MONGOOSE=y
+
+理解：
+
+    - SWUpdate 使用 /etc/fw_env.config 访问 U-Boot 环境；
+    - 使用 /etc/swu_public.pem 校验签名；
+    - 支持 HTTPS 下载；
+    - 支持 raw RSA 签名；
+    - 打开 Web 服务器和 mongoose。
+
+12.4 board-info 与 OTA 状态
+
+board-info 安装：
+
+    /etc/board_part_info.conf
+    /etc/hwrevision
+    /etc/sw-versions
+    /etc/myir-swupdate.sh
+    /lib/systemd/system/myir-swupdate.service
+
+myir-swupdate.sh 做三件事：
+
+    1. 从 /proc/cmdline 解析当前 rootfs 分区；
+    2. 根据当前 rootfs 设备修正 /etc/fw_env.config；
+    3. 根据当前 rootfs 是 A 还是 B，生成
+       /etc/swupdate/conf.d/99-myir-swupdate.conf。
+
+伪代码：
+
+    current_rootfs=$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline)
+
+    if current_rootfs 是 /dev/mmcblkXpN:
+        bootdev=/dev/mmcblkX
+        修正 /etc/fw_env.config
+
+    if part_num == ROOTFS_A_PART:
+        SWUPDATE_ARGS="... -e stable,dualA_to_dualB"
+    elif part_num == ROOTFS_B_PART:
+        SWUPDATE_ARGS="... -e stable,dualB_to_dualA"
+
+当前脚本中的 URL 是硬编码的示例：
+
+    http://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu
+
+实际项目必须改成自己的服务器地址、镜像名和版本。
+
+12.5 A/B 分区与 mount.sh 的配合
+
+board_part_info.conf：
+
+    ROOTFS_A_PART=2
+    ROOTFS_B_PART=4
+
+分区布局：
+
+    p1 bootA
+    p2 rootfsA
+    p3 bootB
+    p4 rootfsB
+
+U-Boot 环境变量 bootslot：
+
+    dualA：当前从 A 槽启动
+    dualB：当前从 B 槽启动
+
+mount.sh：
+
+    dualA 时忽略 p3、p4
+    dualB 时忽略 p1、p2
+
+这样 udev 不会把非当前槽的分区自动挂载。
+
+12.6 fw_env.config 的偏移
+
+    /dev/mmcblk0    0x700000    0x4000
+    /dev/mmcblk0    0x704000    0x4000
+
+两个环境变量备份区，大小各 0x4000。
+
+注意：
+
+    - 这些偏移必须和 U-Boot 的 ENV_OFFSET/ENV_SIZE 一致；
+    - 如果分区表或 U-Boot 配置变了，这里也要改；
+    - myir-swupdate.sh 会根据当前 rootfs 设备把 /dev/mmcblkX 改成正确的设备。
+
+12.7 SWUpdate 镜像
+
+meta-swupdate-imx 还提供：
+
+    swupdate-image%.bbappend
+
+它设置：
+
+    IMAGE_INSTALL = "base-files base-passwd busybox mtd-utils ... swupdate swupdate-www ..."
+    IMAGE_FSTYPES = "ext4.gz.u-boot ext4 cpio.gz.u-boot"
+
+这是 SWUpdate 恢复镜像/升级镜像的模板，不是主 rootfs。
+
+12.8 OTA 注意事项
+
+    - swu_public.pem 是公钥，私钥不能放进镜像；
+    - SWUpdate 的签名算法要和打包脚本一致；
+    - A/B 切换依赖 U-Boot 的 bootslot、bootcount、upgrade_available 等变量；
+    - mount.sh 只解决自动挂载问题，不负责切换 bootslot；
+    - 固定 IP 和镜像名只是示例，必须参数化；
+    - 量产后要处理回滚、电源掉电、升级失败重试。
+
+
+===============================================================================
+十三、第 10 步：编译和验证
+===============================================================================
+
+13.1 初始化环境
+
+    cd /home/pp/project/imx
+
+    EULA=1 \
+    DISTRO=fsl-imx-xwayland \
+    MACHINE=myd-lmx9x-11x11 \
+    source ./myir-setup-release.sh -b build-lmx9x
+
+13.2 查看 layer 和 recipe
+
+    bitbake-layers show-layers
+    bitbake-layers show-recipes | grep -E "myir|imx-image|swupdate"
+    bitbake-layers show-appends | grep -E "systemd|udev|psplash|swupdate"
+
+13.3 查看变量
+
+    bitbake -e myir-image-emmc | grep -E "^MACHINE=|^DISTRO=|^IMAGE_INSTALL=|^IMAGE_FEATURES="
+    bitbake -e virtual/kernel | grep -E "^SRC_URI=|^SRCREV=|^KERNEL_DEVICETREE="
+    bitbake -e u-boot-imx | grep -E "^SRC_URI=|^SRCREV=|^UBOOT_CONFIG="
+
+13.4 编译
+
+    bitbake myir-image-emmc
+
+    # 只编译 bootloader
+    bitbake imx-boot
+
+    # 只编译内核
+    bitbake virtual/kernel
+
+    # 编译 burn 镜像
+    bitbake myir-image-burn
+
+13.5 查看产物
+
+    ls -l tmp/deploy/images/myd-lmx9x-11x11/
+
+重点文件：
+
+    imx-boot
+    myir-image-emmc-myd-lmx9x-11x11.rootfs.ext4
+    myir-image-emmc-myd-lmx9x-11x11.rootfs.tar.bz2
+    myir-image-burn-myd-lmx9x-11x11.rootfs.ext4
+    myd-lmx9x-11x11*.dtb
+    Image
+
+13.6 上板检查
+
+    # 查看机器型号
+    cat /proc/device-tree/model
+
+    # 查看分区
+    lsblk
+    cat /proc/cmdline
+
+    # 查看 U-Boot 环境
+    fw_printenv
+    fw_printenv bootslot
+
+    # 查看 systemd 看门狗
+    systemctl show | grep -i watchdog
+
+    # 查看 NTP
+    timedatectl
+    cat /etc/systemd/timesyncd.conf
+
+    # 查看触摸屏
+    ls -l /dev/input/touchscreen0
+
+    # 查看 SWUpdate
+    systemctl status myir-swupdate.service
+    cat /etc/swupdate/conf.d/99-myir-swupdate.conf
+
+13.7 常见问题
+
+问题：bitbake 报 BBFILE_COLLECTIONS 重复
+原因：同时加入了 meta-imx 和 meta-myir。
+处理：只保留一套。
+
+问题：MACHINE 找不到
+原因：machine conf 不在已加入的 layer 中，或文件名拼错。
+处理：bitbake-layers show-layers 检查路径。
+
+问题：KERNEL_DEVICETREE 找不到
+原因：kernel 仓库中没有对应 DTB，或路径前缀不对。
+处理：检查 kernel 源码 arch/arm64/boot/dts/freescale/myir/。
+
+问题：fw_printenv 找不到环境
+原因：fw_env.config 偏移不对，或 libubootenv 默认环境文件不匹配。
+处理：检查 /etc/fw_env.config 和 u-boot-imx-initial-env。
+
+问题：secure-boot 打开后编译失败
+原因：CST 工具、密钥、CSF 文件或 kernel container 依赖不完整。
+处理：先 bitbake cst-signing-tools，再 bitbake imx-boot -c cleansstate。
+
+问题：source setup 脚本后 local.conf 改动丢失
+原因：脚本从 local.conf.org 恢复。
+处理：改 local.conf.org 或使用自定义 layer。
+
+
+===============================================================================
+十四、如何写自己的 meta layer
+===============================================================================
+
+14.1 先决定：fork 还是 overlay
+
+有两种路线：
+
+路线 A：整体 fork 厂商 BSP
+
+    适合：
+        - 你要深度修改 BSP
+        - 你要维护自己的发行版
+        - 你不打算频繁跟随 NXP 升级
+
+    做法：
+        cp -a meta-myir meta-mine
+        改 layer 名、collection 名、setup 脚本、machine、image
+
+    缺点：
+        - 仓库大
+        - 升级困难
+        - 和上游 diff 噪音大
+
+路线 B：独立 overlay layer（推荐）
+
+    适合：
+        - 只做板级适配和产品功能
+        - 想跟随 NXP/MYIR 升级
+        - 想让改动清晰可维护
+
+    做法：
+        新建 meta-mine
+        通过 bbappend、machine include、distro include、image append 覆盖
+        BBLAYERS 中保持 meta-myir 在前，meta-mine 在后（优先级更高）
+
+本文建议：学习阶段可以 fork；真正产品开发优先 overlay。
+
+14.2 overlay layer 目录结构
+
+    meta-mine/
+        COPYING.MIT
+        README.md
+        conf/
+            layer.conf
+            machine/
+                myboard.conf
+                include/
+                    myboard-evk.inc
+            distro/
+                mydistro.conf
+        recipes-bsp/
+            u-boot/
+                u-boot-imx_%.bbappend
+        recipes-core/
+            systemd/
+                systemd_%.bbappend
+            images/
+                my-image.bb
+        recipes-myapp/
+            myapp/
+                myapp_1.0.bb
+                files/
+                    myapp.service
+                    myapp.sh
+
+14.3 layer.conf 模板
+
+    # We have a conf and classes directory, add to BBPATH
+    BBPATH .= ":${LAYERDIR}"
+
+    # We have a recipes directory, add to BBFILES
+    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
+                ${LAYERDIR}/recipes-*/*/*.bbappend"
+
+    BBFILE_COLLECTIONS += "meta-mine"
+    BBFILE_PATTERN_meta-mine := "^${LAYERDIR}/"
+    BBFILE_PRIORITY_meta-mine = "10"
+
+    LAYERSERIES_COMPAT_meta-mine = "walnascar"
+
+    LAYERDEPENDS_meta-mine = "core freescale-layer fsl-bsp-release"
+
+注意：
+
+    - BBFILE_COLLECTIONS 必须唯一；
+    - 优先级要高于 meta-myir-bsp（8），建议 10 或更高；
+    - LAYERDEPENDS 要写清楚依赖的 layer collection；
+    - LAYERSERIES_COMPAT 要和 poky 版本一致；
+    - 如果 layer 中有动态 layer，使用 BBFILES_DYNAMIC。
+
+14.4 machine 模板
+
+    # meta-mine/conf/machine/myboard.conf
+
+    require include/myboard-evk.inc
+
+    KERNEL_DEVICETREE_BASENAME = "myboard"
+    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+    KERNEL_DEVICETREE:append:use-nxp-bsp = " \
+        myir/${KERNEL_DEVICETREE_BASENAME}.dtb \
+        myir/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
+    "
+
+    UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+    UBOOT_CONFIG ??= "sd_2g"
+    UBOOT_CONFIG[sd_1g] = "${KERNEL_DEVICETREE_BASENAME}_1g_defconfig,sdcard"
+    UBOOT_CONFIG[sd_2g] = "${KERNEL_DEVICETREE_BASENAME}_2g_defconfig,sdcard"
+
+    DDR_FIRMWARE_NAME = " \
+        lpddr4_dmem_1d_v202201.bin \
+        lpddr4_dmem_2d_v202201.bin \
+        lpddr4_imem_1d_v202201.bin \
+        lpddr4_imem_2d_v202201.bin \
+    "
+
+    DEFAULT_TIMEZONE = "Asia/Shanghai"
+    IMAGE_FSTYPES:append = " ext4"
+
+    # 可选：安全启动
+    #DISTRO_FEATURES:append = " secure-boot"
+    #UBOOT_SIGN_ENABLE = "1"
+    #KERNEL_CONTAINER_TARGETS = "1"
+
+14.5 machine include 模板
+
+    # meta-mine/conf/machine/include/myboard-evk.inc
+
+    MACHINEOVERRIDES =. "mx93:"
+
+    require conf/machine/include/imx-base.inc
+    require conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
+
+    MACHINE_FEATURES += "pci wifi"
+    MACHINE_FEATURES:append:use-nxp-bsp = " optee"
+
+    IMX_DEFAULT_BOOTLOADER:use-nxp-bsp = "u-boot-imx"
+    IMX_DEFAULT_BOOTLOADER:use-mainline-bsp = "u-boot-fslc"
+
+    LOADADDR = ""
+    UBOOT_SUFFIX = "bin"
+    UBOOT_MAKE_TARGET = ""
+    SPL_BINARY = "spl/u-boot-spl.bin"
+
+    ATF_PLATFORM = "imx93"
+    IMX_BOOT_SOC_TARGET = "iMX9"
+    IMX_BOOT_SEEK = "32"
+
+    IMXBOOT_TARGETS = \
+        "${@bb.utils.contains('UBOOT_CONFIG', 'sd_1g', '${IMXBOOT_TARGETS_SD}', \
+            bb.utils.contains('UBOOT_CONFIG', 'sd_2g', '${IMXBOOT_TARGETS_SD}', \
+                'INVALID', d), d)}"
+
+    IMXBOOT_TARGETS_SD = "flash_singleboot flash_singleboot_gdet flash_singleboot_gdet_auto"
+
+    SERIAL_CONSOLES = "115200;ttyLP0"
+    IMX_DEFAULT_BSP = "nxp"
+
+注意：`IMXBOOT_TARGETS` 的条件要和 `UBOOT_CONFIG` 的 key 对应。
+
+14.6 distro 模板
+
+不要复制整个 fsl-imx-xwayland.conf，除非你确实要维护完整 distro。
+推荐：
+
+    # meta-mine/conf/distro/mydistro.conf
+
+    require conf/distro/fsl-imx-xwayland.conf
+
+    DISTRO = "mydistro"
+
+    DISTRO_FEATURES:append = " systemd"
+    DISTRO_FEATURES:append = " my-feature"
+
+    # 可选：去掉不需要的 feature
+    #DISTRO_FEATURES:remove = " x11"
+
+注意：
+
+    - require 之后 DISTRO 变量会被重新赋值；
+    - 如果只想改少量 feature，bbappend 或 distro append 更合适；
+    - DISTRO 名称要和文件路径、local.conf 中的 DISTRO 一致。
+
+14.7 image 模板
+
+方式一：复制官方 image recipe
+
+    cp meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-core.bb \
+       meta-mine/recipes-core/images/my-image.bb
+
+然后修改：
+
+    export IMAGE_BASENAME = "my-image"
+
+    IMAGE_INSTALL:append = " \
+        myapp \
+        my-tools \
+    "
+
+方式二：在已有 image 上 bbappend
+
+    # meta-mine/recipes-core/images/myir-image-emmc.bbappend
+
+    IMAGE_INSTALL:append = " \
+        myapp \
+        my-tools \
+    "
+
+    IMAGE_FEATURES:append = " \
+        my-feature \
+    "
+
+方式三：写一个最小 image
+
+    inherit core-image
+
+    IMAGE_INSTALL = " \
+        packagegroup-core-boot \
+        ${CORE_IMAGE_EXTRA_INSTALL} \
+        myapp \
+    "
+
+    IMAGE_FSTYPES = "ext4 tar.bz2"
+
+14.8 bbappend 模板
+
+    # meta-mine/recipes-core/systemd/systemd_%.bbappend
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SRC_URI += "file://my-systemd.conf"
+
+    do_install:append() {
+        install -d ${D}${sysconfdir}/systemd
+        install -m 0644 ${S}/my-systemd.conf ${D}${sysconfdir}/systemd/
+    }
+
+注意：
+
+    - bbappend 文件名必须和 recipe 名匹配；
+    - `%` 可以匹配版本；
+    - 如果 recipe 名是 `systemd_255.bb`，bbappend 可以是 `systemd_%.bbappend`；
+    - 多个 layer 的 bbappend 会按 layer 优先级依次应用。
+
+14.9 systemd 服务模板
+
+    # myapp.service
+
+    [Unit]
+    Description=My Application
+    After=network.target
+
+    [Service]
+    Type=simple
+    ExecStart=/usr/bin/myapp.sh
+    Restart=on-failure
+
+    [Install]
+    WantedBy=multi-user.target
+
+recipe：
+
+    inherit systemd
+
+    SYSTEMD_SERVICE:${PN} = "myapp.service"
+    SYSTEMD_AUTO_ENABLE = "enable"
+
+14.10 packagegroup 模板
+
+    inherit packagegroup
+
+    RDEPENDS:${PN} = " \
+        myapp \
+        my-tools \
+        curl \
+    "
+
+14.11 bblayers.conf 顺序
+
+    BBLAYERS += "${BSPDIR}/sources/meta-myir/meta-myir-bsp"
+    BBLAYERS += "${BSPDIR}/sources/meta-myir/meta-myir-sdk"
+    BBLAYERS += "${BSPDIR}/sources/meta-mine"
+
+meta-mine 放在后面，优先级更高。
+
+14.12 local.conf 中放什么
+
+local.conf 适合：
+
+    - MACHINE、DISTRO
+    - DL_DIR、SSTATE_DIR
+    - BB_NUMBER_THREADS、PARALLEL_MAKE
+    - 临时调试变量
+    - ACCEPT_FSL_EULA
+
+不适合：
+
+    - 长期产品配置（应放 layer）
+    - 大量 bbappend 逻辑
+    - 需要版本管理的 machine 配置
+
+14.13 版本固定
+
+建议固定：
+
+    SRCREV
+    PREFERRED_VERSION_*
+    PREFERRED_PROVIDER_*
+
+例如：
+
+    PREFERRED_PROVIDER_virtual/kernel = "linux-imx"
+    PREFERRED_VERSION_linux-imx = "6.12%"
+
+不要在生产中使用 AUTOREV，除非你有完整的镜像和缓存策略。
+
+14.14 License 和 QA
+
+每个 recipe 必须有：
+
+    LICENSE
+    LIC_FILES_CHKSUM
+
+本地文件 recipe 也要写，例如：
+
+    LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
+
+常见 QA 错误：
+
+    installed-vs-shipped
+        解决：补 FILES:${PN}
+
+    buildpaths
+        解决：不要安装构建目录，或 INSANE_SKIP
+
+    ldflags
+        解决：确保使用 oe_runmake / CFLAGS
+
+    compile-host-path
+        解决：不要在编译时引用 host 路径
+
+14.15 调试 recipe 的常用命令
+
+    bitbake -e <recipe> | less
+    bitbake -c devshell <recipe>
+    bitbake -c cleansstate <recipe>
+    bitbake -c compile -f <recipe>
+    bitbake -c install -f <recipe>
+    bitbake -c populate_sdk <image>
+    oe-pkgdata-util list-pkg-files <package>
+    oe-pkgdata-util find-path /usr/bin/xxx
+
+14.16 常见 Yocto 语法坑
+
+1) `:append` 和 `+=` 的区别
+
+    VAR += "foo"        追加，带空格
+    VAR:append = "foo"  追加，不带空格
+    VAR:remove = "foo"  删除
+
+2) override 语法
+
+    VAR:mx93-nxp-bsp = "value"
+    VAR:append:mx93-nxp-bsp = "value"
+
+3) `_` 和 `:` 的区别
+
+旧语法：
+
+    VAR_mx93 = "value"
+
+新语法（walnascar 推荐）：
+
+    VAR:mx93 = "value"
+
+4) `??=` 和 `?=` 的区别
+
+    ??= 弱默认值，如果变量未定义才赋值
+    ?=  弱赋值，如果变量未定义才赋值（类似）
+    =   强赋值，覆盖之前的值
+
+5) IMAGE_INSTALL 的追加
+
+    IMAGE_INSTALL += "foo"       可能被后面的赋值覆盖
+    IMAGE_INSTALL:append = " foo" 更安全
+
+6) FILES 路径
+
+    FILES:${PN} += "${bindir}/myapp"
+
+7) 本地文件路径
+
+    SRC_URI = "file://myapp.sh;subdir=${BP}"
+
+    S = "${WORKDIR}/${BP}"
+
+8) 不要直接改上游 recipe
+
+优先 bbappend，除非你确实需要整体替换。
+
+
+===============================================================================
+十五、维护和升级策略
+===============================================================================
+
+15.1 保留官方基线
+
+建议在仓库中保留：
+
+    sources/meta-imx       官方 NXP 基线
+    sources/meta-myir      MYIR 厂商 BSP
+    sources/meta-mine      自己的 layer
+
+不要把 meta-imx 删掉。它的价值是：
+
+    - 对照官方实现
+    - 升级时做 diff
+    - 查 NXP 原始配置
+    - 看官方 recipe 的完整逻辑
+
+15.2 提取 MYIR 的 vendor delta
+
+常用命令：
+
+    cd /home/pp/project/imx/sources
+
+    # 1. 看 MYIR 从官方复制后做了哪些提交
+    git -C meta-myir log --reverse --oneline b7ebc3e3bb..HEAD
+
+    # 2. 看每个提交改了什么
+    git -C meta-myir show --stat <commit>
+    git -C meta-myir show <commit>
+
+    # 3. 对照 bsp 层
+    diff -ru --exclude=.git \
+        meta-imx/meta-imx-bsp \
+        meta-myir/meta-myir-bsp
+
+    # 4. 对照 sdk 层
+    diff -ru --exclude=.git \
+        meta-imx/meta-imx-sdk \
+        meta-myir/meta-myir-sdk
+
+    # 5. 只看文件名差异
+    diff -rq --exclude=.git \
+        meta-imx/meta-imx-bsp \
+        meta-myir/meta-myir-bsp
+
+15.3 升级 NXP 版本
+
+推荐流程：
+
+    1. 取新版本官方 meta-imx；
+    2. 对比旧版本官方和新版本官方，得到 NXP 的变更；
+    3. 对比旧版本官方和 MYIR，得到 MYIR 的 vendor delta；
+    4. 把 vendor delta 重新应用到新版本官方上；
+    5. 重点检查：
+        - machine conf
+        - imx-boot 签名流程
+        - systemd/udev/psplash 的 do_install append
+        - U-Boot/Kernel 的 SRC_URI/SRCREV
+        - distro feature
+        - image recipe
+    6. 编译、上板、回归测试。
+
+不要直接把新 meta-imx 覆盖到 meta-myir 上，否则会丢失 MYIR 的板级和
+产品化修改。
+
+15.4 升级 MYIR BSP
+
+如果 MYIR 发布新版本：
+
+    1. 先看它的 git log，找出新增提交；
+    2. 重点看 machine、recipes-myir、imx-boot、systemd、udev、swupdate；
+    3. 如果自己的修改在独立 layer，直接更新 meta-myir 即可；
+    4. 如果自己直接改了 meta-myir，需要合并冲突。
+
+15.5 版本管理建议
+
+    - 每个产品一个分支；
+    - 每个提交只做一件事；
+    - commit message 写清楚改的是哪个 machine/recipe；
+    - 不要把所有本地修改堆在一个 commit；
+    - 保留官方 tag 和 manifest revision；
+    - 记录 U-Boot/Kernel 的 SRCREV；
+    - 记录测试过的镜像版本。
+
+15.6 构建配置不要只改 build 目录
+
+再次强调：
+
+    build-lmx9x/conf/local.conf
+    build-lmx9x/conf/bblayers.conf
+
+会被 myir-setup-release.sh 从 .org 恢复。
+
+长期配置应放在：
+
+    meta-mine/conf/distro/mydistro.conf
+    meta-mine/conf/machine/myboard.conf
+    meta-mine/conf/layer.conf
+    local.conf.org
+    site.conf
+
+15.7 安全启动和 OTA 的维护
+
+    - 密钥、证书、公钥要版本化；
+    - 私钥不要进 git；
+    - SWUpdate 公钥要和签名私钥匹配；
+    - U-Boot 环境偏移要和 fw_env.config 匹配；
+    - A/B 分区大小要预留足够空间；
+    - 升级失败要能回滚；
+    - 量产前做断电测试。
+
+
+===============================================================================
+十六、附录 A：meta-myir-bsp 相对 meta-imx-bsp 的文件差异总表
+===============================================================================
+
+以下基于当前工作区的 diff。
+
+A.1 只在 meta-myir-bsp 中存在的文件/目录
+
+    conf/machine/myd-lmx9x-11x11.conf
+    conf/machine/include/myir-lmx9x-evk.inc
+    dynamic-layers/meta-arm/recipes-security/optee/optee-examples_4.8.0.bb
+    recipes-bsp/libubootenv/
+    recipes-bsp/uboot-env/
+    recipes-bsp/u-boot/files/ahab.cfg
+    recipes-bsp/u-boot/u-boot-imx_%.bbappend
+    recipes-core/busybox/busybox/simple.script
+    recipes-core/packagegroups/
+    recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch
+    recipes-core/psplash/files/myir_logo.png
+    recipes-core/udev/udev-extraconf/mount.sh
+    recipes-myir/
+
+A.2 内容有差异的文件
+
+    recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+    recipes-bsp/imx-seco/imx-seco-libs/0001-add-v2x_test-to-the-installed-binaries.patch
+    recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+    recipes-core/psplash/psplash_git.bbappend
+    recipes-core/systemd/systemd_%.bbappend
+    recipes-core/udev/udev-extraconf_%.bbappend
+    recipes-graphics/imx-gpu-viv/imx-gpu-viv-6-overrides.inc
+    recipes-kernel/linux/linux-imx_6.12.bb
+
+A.3 只在 meta-myir-sdk 中存在的文件
+
+    recipes-fsl/images/myir-image-burn.bb
+    recipes-fsl/images/myir-image-emmc.bb
+
+A.4 内容基本相同的子层
+
+    meta-myir-ml
+        与 meta-imx-ml 内容相同。
+
+    meta-myir-sdk/conf/distro
+        与 meta-imx-sdk/conf/distro 相同。
+
+    meta-myir-sdk/conf/layer.conf
+        与 meta-imx-sdk/conf/layer.conf 相同。
+
+    meta-myir-cockpit
+        基本只改 layer collection 名称。
+
+    meta-myir-v2x
+        基本只改 layer collection 名称和 BBMASK 路径。
+
+A.5 只是改名/注释的差异
+
+    README.md
+    SCR-6.12.49-2.2.0.txt
+    imx-seco patch 注释
+    imx-gpu-viv 注释
+    setup-utils.sh 注释
+
+
+===============================================================================
+十七、附录 B：官方参考文件地图
+===============================================================================
+
+当你不知道某个配置应该参考哪里时，按下面的表查。
+
+B.1 machine 相关
+
+    meta-freescale/conf/machine/include/imx-base.inc
+    meta-freescale/conf/machine/include/imx93-evk.inc
+    meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf
+    meta-freescale/conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
+    meta-imx/meta-imx-bsp/conf/machine/imx93evk.conf
+
+B.2 distro 相关
+
+    meta-imx/meta-imx-sdk/conf/distro/fsl-imx-xwayland.conf
+    meta-imx/meta-imx-sdk/conf/distro/fsl-imx-wayland.conf
+    meta-imx/meta-imx-sdk/conf/distro/fsl-imx-fb.conf
+    meta-imx/meta-imx-sdk/conf/distro/fsl-imx-x11.conf
+    meta-imx/meta-imx-sdk/conf/distro/include/fsl-imx-base.inc
+    meta-imx/meta-imx-sdk/conf/distro/include/fsl-imx-preferred-env.inc
+
+B.3 image 相关
+
+    meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-core.bb
+    meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-multimedia.bb
+    meta-imx/meta-imx-sdk/recipes-fsl/images/fsl-image-gui.bb
+    meta-imx/meta-imx-sdk/recipes-fsl/images/fsl-image-validation-imx.bb
+
+B.4 bootloader 相关
+
+    meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+    meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx_2025.04.bb
+    meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+    meta-imx/meta-imx-bsp/recipes-bsp/imx-atf/imx-atf_2.12.bb
+
+B.5 kernel 相关
+
+    meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+    meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx-headers_6.12.bb
+    meta-imx/meta-imx-bsp/recipes-kernel/linux-firmware/linux-firmware_%.bbappend
+
+B.6 系统集成相关
+
+    meta-imx/meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
+    meta-imx/meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
+    meta-imx/meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend
+    meta-imx/meta-imx-bsp/recipes-core/packagegroups/
+    meta-imx/meta-imx-bsp/recipes-core/busybox/
+
+B.7 安全相关
+
+    meta-imx/meta-imx-bsp/dynamic-layers/meta-arm/recipes-security/optee/
+    meta-arm/meta-arm/recipes-security/optee/optee-examples.inc
+    meta-imx/meta-imx-bsp/recipes-security/
+    meta-imx/meta-imx-bsp/recipes-bsp/imx-seco/
+    meta-imx/meta-imx-bsp/recipes-bsp/imx-secure-enclave/
+
+B.8 OTA 相关
+
+    meta-swupdate/conf/layer.conf
+    meta-swupdate-imx/conf/layer.conf
+    meta-swupdate-imx/recipes-support/swupdate/
+    meta-swupdate-imx/recipes-core/systemd/systemd-swusys_1.0.bb
+    meta-swupdate-imx/recipes-extended/images/swupdate-image%.bbappend
+
+B.9 工具和脚本
+
+    meta-myir/tools/myir-setup-release.sh
+    meta-myir/tools/setup-utils.sh
+    base/setup-environment
+    base/conf/bblayers.conf
+
+B.10 本指南相关命令
+
+    # 看 layer
+    bitbake-layers show-layers
+
+    # 看 recipe
+    bitbake-layers show-recipes
+
+    # 看 bbappend
+    bitbake-layers show-appends
+
+    # 看变量展开
+    bitbake -e <recipe>
+
+    # 看依赖
+    bitbake -g <image>
+    cat pn-buildlist
+    cat task-depends.dot
+
+    # 看包内容
+    oe-pkgdata-util list-pkg-files <package>
+
+    # 看 deploy 产物
+    ls tmp/deploy/images/<machine>/
+
+
+===============================================================================
+十八、附录 C：关键变量速查
+===============================================================================
+
+MACHINE
+    选择 machine conf。决定 MACHINEOVERRIDES、DTB、U-Boot 配置等。
+
+DISTRO
+    选择 distro conf。决定 DISTRO_FEATURES、init 系统、图形后端等。
+
+MACHINEOVERRIDES
+    机器相关的 override 列表。常见值：
+        mx93
+        mx93-nxp-bsp
+        use-nxp-bsp
+
+KERNEL_DEVICETREE
+    要编译和打包的设备树列表。
+
+KERNEL_DEVICETREE_BASENAME
+    设备树基础名，供 machine 内部复用。
+
+IMX_KERNEL_CONFIG_AARCH64
+    AArch64 内核 defconfig 名称。
+
+UBOOT_CONFIG
+    U-Boot 配置列表。格式：
+        key = "defconfig,sdcard"
+
+UBOOT_DTB_NAME
+    U-Boot 使用的 DTB 名称。
+
+IMXBOOT_TARGETS
+    imx-boot 打包目标，例如 flash_singleboot。
+
+IMX_BOOT_SOC_TARGET
+    imx-mkimage 的 SOC 参数，例如 iMX9。
+
+ATF_PLATFORM
+    ATF 平台名称，例如 imx93。
+
+SERIAL_CONSOLES
+    串口控制台配置，例如 115200;ttyLP0。
+
+IMAGE_INSTALL
+    镜像中安装的包。
+
+IMAGE_FEATURES
+    镜像特性，例如 ssh-server-openssh、tools-debug。
+
+IMAGE_FSTYPES
+    生成的 rootfs 格式，例如 ext4、tar.bz2。
+
+IMAGE_BOOT_FILES
+    放到 boot 分区的文件，例如 DTB、kernel、M33 demo。
+
+WKS_FILE_DEPENDS
+    wic 生成镜像时依赖的 recipe。
+
+PACKAGE_CLASSES
+    包格式，例如 package_rpm、package_deb、package_ipk。
+
+ACCEPT_FSL_EULA
+    是否接受 NXP EULA。
+
+FSL_EULA_FILE
+    EULA 文件路径。
+
+BBFILE_COLLECTIONS
+    layer 的全局唯一标识。
+
+BBFILE_PRIORITY
+    layer 优先级。多个 bbappend 时影响应用顺序。
+
+BBMASK
+    屏蔽某些 recipe 文件。
+
+BBFILES_DYNAMIC
+    动态 layer 的 recipe 匹配规则。
+
+SRCREV
+    git 源码固定版本。
+
+SRCBRANCH
+    git 分支。
+
+PREFERRED_PROVIDER
+    选择哪个 recipe 提供某个虚拟包。
+
+PREFERRED_VERSION
+    选择 recipe 版本。
+
+SYSTEMD_SERVICE
+    systemd 服务名。
+
+SYSTEMD_AUTO_ENABLE
+    是否开机自启。
+
+PACKAGE_ARCH
+    包架构。机器相关包用 ${MACHINE_ARCH}。
+
+COMPATIBLE_MACHINE
+    recipe 适用的 machine 列表。
+
+FILES:${PN}
+    包中包含的文件。
+
+RDEPENDS:${PN}
+    运行时依赖。
+
+DEPENDS
+    编译时依赖。
+
+
+===============================================================================
+十九、总结
+===============================================================================
+
+用一句话概括 MYIR 的做法：
+
+    MYIR 把 NXP meta-imx 6.12.49-2.2.0 整体复制并改名为 meta-myir，
+    然后在保留 NXP recipe 逻辑的基础上，增加了 MYIR i.MX93 板级 machine、
+    MYIR 镜像、私有用户态 recipe，并对启动、看门狗、NTP、触摸屏、
+    自动挂载、安全启动和 A/B OTA 做了产品化修改。
+
+学习时建议按下面的顺序看：
+
+    1. manifest 和 bblayers：搞清楚到底用了哪些 layer；
+    2. setup 脚本：搞清楚 MACHINE/DISTRO/EULA 怎么生效；
+    3. machine conf：搞清楚板级差异；
+    4. image recipe：搞清楚镜像里装了什么；
+    5. recipes-myir：搞清楚厂商私有功能；
+    6. systemd/udev/psplash：搞清楚系统集成；
+    7. imx-boot/cst：搞清楚安全启动；
+    8. swupdate/board-info：搞清楚 OTA；
+    9. 最后再看 U-Boot/Kernel 源码。
+
+自己写 meta 时建议：
+
+    1. 官方 meta 只读，不要改；
+    2. 厂商 meta 尽量只读，升级方便；
+    3. 自己的改动放独立 meta-mine；
+    4. 用 bbappend、include、distro append、image append 覆盖；
+    5. 所有 SRCREV 固定；
+    6. 所有本地修改进 git；
+    7. 所有长期配置放 layer，不要只改 build 目录；
+    8. 每加一个功能，先想清楚它属于 machine、distro、image 还是 recipe。
+
+这样你既能看懂 meta-myir，也能写出结构清晰、可升级、可维护的自己的 meta。
+
+
+===============================================================================
+文档结束
+===============================================================================
