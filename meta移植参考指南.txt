@@ -7,12 +7,11 @@
 --------
 本文详细说明：
 
-1. NXP 官方 meta-imx 是怎么被 MYIR 改造成 meta-myir 的；
-2. MYIR 每一步参照了哪些官方 layer、machine、distro、image 和 recipe；
+1. NXP 官方 meta-imx / meta-freescale 是怎么被 MYIR 改造成 meta-myir 的；
+2. MYIR 每一步参照了哪些官方meta仓库的 layer、machine、distro、image 和 recipe；
 3. 哪些改动属于“机械复制改名”，哪些属于“板级适配”，哪些属于“产品化”；
-4. 如何照着同样的方法写出自己的 meta layer；
-5. 后续维护、升级和排查时应该怎么看这些差异；
-6. 如何不 fork 整份 meta-myir，而是在官方 meta-imx / meta-freescale 的
+4. 后续维护、升级和排查时应该怎么看这些差异；
+5. 如何不 fork 整份 meta-myir，而是在官方 meta-imx / meta-freescale 的
    -learn 分支上逐步复现 MYIR 的有效修改，以便持续同步官方更新。
 
 本文只讲 meta layer、machine、distro、image、系统集成和 OTA/安全启动的
@@ -33,24 +32,24 @@
 
 这个改动用于选择 2G 内存版本的 U-Boot defconfig，后文会解释。
 
-本版文档新增/强化的内容（面向你的 -learn 学习方案）：
+本版文档的重点（面向你的 -learn 学习方案）：
 
-    - 第 4 章：INIT 707 文件的准确统计、INIT 相对官方 tag 的 10 个内容
-      差异、两套对比口径的区分、INIT 在 -learn 分支上应跳过哪些改名；
-    - 第 14 章：layer/machine/distro/image/bbappend/systemd/packagegroup
-      模板、自查清单、常见语法坑（含 ?= / ??=、UNPACKDIR、同名文件覆盖）；
-    - 第 15.8 节：在 hub/meta-imx 和 hub/meta-freescale 建 -learn 分支、
-      配置 BBLAYERS、37 个功能提交的落点表、同步官方新版本的方法；
+    - 第 4 章：INIT 707 文件统计、INIT 相对官方 tag 的 10 个内容差异、
+      两套/三套对比口径的区分，以及哪些 INIT 改动不应移植；
+    - 第 14 章（重点）：路线 C——在官方 meta-imx / meta-freescale 的
+      -learn 分支上做精简修改：建分支、接构建、文件落点、分阶段落地、
+      37 个提交映射、验证清单、官方升级 rebase、常见遗漏；
+    - 第 15 章：看懂差异后的维护、升级和排查策略；
     - 第 16 章：38 个 commit 逐提交台账（每个提交都有 -learn 落点）；
-    - 第 17 章：关键文件逐 hunk 详细分析（含可直接照着检查的坑点/修复建议）；
+    - 第 17 章：关键文件逐 hunk 详细分析（含可直接照着检查的坑点）；
     - 第 18 章：INIT..HEAD 140 个文件的完整差异总表（含每行 -learn 落点）。
 
 阅读建议：
 
-    先看第 4、15.8、16、17 章，建立“哪些是 MYIR 真正改的、应该落到
-    meta-imx 还是 meta-freescale 的哪个文件”的映射；
-    再按第 18 章的 140 文件表逐个对照源码；
-    最后按第 14 章的模板和检查清单写自己的修改。
+    先看第 4、14 章，明确“哪些是 MYIR 真正改的、哪些只是改名/噪音、
+    应该落到 meta-freescale 还是 meta-imx 的哪个文件”；
+    再按第 16、17 章理解每个提交和关键 hunk；
+    最后按第 18 章的 140 文件表逐项勾选、按第 14 章的验证清单构建验证。
 
 全文结构速览：
 
@@ -58,15 +57,15 @@
     四章      INIT 复制/改名、707 文件统计、10 个内容差异、口径区分
     五~十三章 按步骤讲 MYIR 的 setup/machine/源码/镜像/私有 recipe/
               系统集成/安全启动/SWUpdate/编译验证
-    十四章    如何写自己的 layer：模板、清单、常见语法坑
-    十五章    维护升级策略 + 15.8 节 -learn 分支复现方法（重点）
+    十四章    路线 C：在官方 -learn 分支上做精简修改（建分支、落点、
+              分阶段步骤、提交映射、验证、rebase、常见错误）
+    十五章    维护、升级和排查策略
     十六章    38 个 commit 逐提交台账（含 -learn 落点）
     十七章    关键文件逐 hunk 详细分析与坑点
     十八章    140 文件完整差异总表（含每行 -learn 落点）
     十九章    官方参考文件地图（含 -learn 文件对照）
     二十章    关键变量速查
     二十一章  总结
-
 
 ===============================================================================
 一、先建立正确的心智模型
@@ -118,7 +117,7 @@
     - 只在 -learn 分支上叠加 MYIR 真正有功能的改动；
     - 以后通过 git rebase / merge 官方新 tag 来同步更新。
 
-具体操作和 37 个功能提交的落点见 15.8 节；每个提交的落点见第 16 章；
+具体操作和 37 个功能提交的落点见第 14 章；每个提交的落点见第 16 章；
 140 个文件的完整落点表见第 18 章。
 
 1.2 正确的层次关系
@@ -184,7 +183,7 @@ myir-setup-release.sh 还会把 FSL_EULA_FILE 指向：
 
 
 ===============================================================================
-二、官方基线：meta-imx 由哪些部分组成
+二、官方基线：meta-imx 与 meta-freescale 由哪些部分组成
 ===============================================================================
 
 2.1 官方 meta-imx 的子 layer
@@ -276,6 +275,51 @@ NXP 的 meta-imx 不是单层，而是一个包含多个子层的仓库：
     - 追加 package_deb 和 package-management 配置
 
 MYIR 的 myir-setup-release.sh 是在这个脚本上改路径得到的。
+
+
+2.4 官方 meta-freescale 的边界及和 MYIR 的关系
+
+meta-freescale 是社区维护的通用 i.MX layer，和 NXP 的 meta-imx 是两个
+独立仓库：
+
+    仓库：https://github.com/Freescale/meta-freescale.git
+    分支：walnascar
+    manifest revision：3d2781ad200846183ee3f3391f49512d0ef1b529
+    collection：freescale-layer
+    priority：5
+
+meta-freescale 提供：
+
+    conf/machine/include/imx-base.inc       i.MX 通用 machine 基础
+    conf/machine/include/imx93-evk.inc      i.MX93 EVK 公共 include
+    conf/machine/imx93-11x11-lpddr4x-evk.conf  官方专用板 machine
+    conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
+    classes/、recipes-bsp/、libubootenv bbappend 等
+    machine 相关的通用配置/修复
+
+MYIR 的改造与它的关系：
+
+    - MYIR 没有 fork meta-freescale；meta-myir 仓库只是复制了 meta-imx，
+      然后改名成 meta-myir-*；meta-freescale 仍以官方 layer 形式参与构建；
+    - MYIR 的 myir-lmx9x-evk.inc 是在 meta-myir-bsp/conf/machine/include/
+      下新建的，参照 meta-freescale 的 imx93-evk.inc 裁剪；
+    - MYIR 的 myd-lmx9x-11x11.conf 参照官方 imx93-11x11-lpddr4x-evk.conf，
+      放在 meta-myir-bsp/conf/machine/；
+    - 官方 meta-freescale 中已有的 libubootenv_%.bbappend 等文件仍然生效，
+      会和 MYIR 在 meta-imx-bsp 新增的 bbappend 叠加；
+    - MYIR 没有修改 meta-freescale 的 imx-base.inc、imx93-evk.inc、
+      tune-cortexa55.inc 等文件。
+
+对你 -learn 分支的意义：
+
+    - hub/meta-freescale 的 -learn 分支建议只新增两个文件：
+        conf/machine/include/myir-lmx9x-evk.inc
+        conf/machine/myd-lmx9x-11x11.conf
+      不修改官方已有 meta-freescale 文件（除非是你明确要做的修正）；
+    - hub/meta-imx 的 -learn 分支负责 recipe/image/系统集成/OTA/安全启动；
+    - 不要把 meta-freescale 的文件复制进 meta-imx，也不要同时挂两个
+      freescale-layer；
+    - 升级时要成对更新 meta-imx 与 meta-freescale 基线，详见 14.10。
 
 
 ===============================================================================
@@ -409,7 +453,7 @@ MYIR 仓库的关键提交：
 因为两边没有共同祖先。MYIR 实际采用的是“整仓复制 + 重新初始化历史 +
 在副本上继续提交”的方式。对你自己的学习方案来说，正确做法不是再复制
 一份 meta-myir，而是建立官方仓库的 -learn 分支，把 MYIR 的有效改动逐项
-摘过去。具体方法见 15.8 节。
+摘过去。具体方法见第 14 章。
 
 4.2 复制了哪些目录、多少个文件
 
@@ -1004,7 +1048,7 @@ meta-myir 只 fork 了 meta-imx，没有 fork meta-freescale。因此 MYIR
 
 无论选哪种，都只保留一套 collection，不要把 meta-freescale 的
 `freescale-layer` 再复制一份，也不要把 meta-imx 和 meta-myir 同时
-放进 BBLAYERS。后面第 15.8 节会给出 exact 的 -learn 分支操作步骤。
+放进 BBLAYERS。后面第 14 章会给出具体的 -learn 分支操作步骤。
 
 4.10 第 1 步在 -learn 分支上应该做什么
 
@@ -1079,7 +1123,7 @@ meta-myir/tools/setup-utils.sh 和官方基本一致，只改了注释中的示�
 
     1. 把 layer 追加到 conf/bblayers.conf；
     2. 如果指定了 upstream layer，就删除 upstream layer 中与当前 layer
-       同名的 machine 文件和 bbclass 文件。
+       同名的 machine 文件、machine include 文件和 bbclass 文件。
 
 如果不指定 upstream layer，默认使用 meta-freescale：
 
@@ -1092,8 +1136,8 @@ meta-myir/tools/setup-utils.sh 和官方基本一致，只改了注释中的示�
 会做两件事：
 
     - 把 meta-myir/meta-myir-bsp 加入 BBLAYERS
-    - 删除 meta-freescale 中与 meta-myir-bsp 同名的 machine 文件和
-      bbclass 文件（如果有）
+    - 删除 meta-freescale 中与 meta-myir-bsp 同名的 machine 文件、
+      machine include 文件和 bbclass 文件（如果有）
 
 脚本会打印警告：
 
@@ -1104,11 +1148,18 @@ meta-myir/tools/setup-utils.sh 和官方基本一致，只改了注释中的示�
 同名 machine/bbclass 同时存在导致冲突，但代价是会修改上游 layer 文件。
 repo sync 可以恢复这些文件。
 
-自己写 setup 脚本时，建议：
+对 -learn 分支的影响（重点）：
 
-    - 尽量用 bbappend、machine include、PREFERRED_PROVIDER 等元数据方式覆盖；
-    - 不要把“删除上游文件”作为主要覆盖手段；
-    - 如果必须用 hook_in_layer，要清楚它会改哪些文件。
+    - 你的 -learn 方案是直接修改官方 meta-imx / meta-freescale 分支，
+      不是靠 hook_in_layer 从另一套 layer 覆盖，因此官方脚本里
+      `hook_in_layer meta-imx/...` 保持原样即可；
+    - 官方 imx-setup-release.sh 只按第 14.6.6 节在末尾追加 8 行
+      SWUpdate layer，不需要改名或复制整个 myir-setup-release.sh；
+    - 如果构建准备阶段 source 了原脚本/自定义脚本触发了 hook_in_layer
+      对 sources/meta-freescale 的删除，先用 git status 确认，不要把
+      这些删除提交到 hub/meta-freescale 的 -learn 分支；
+    - 如果以后要做独立 layer 才需要自己写 hook 逻辑，但这不在当前
+      -learn 方案范围内。
 
 5.3 EULA=1 的作用
 
@@ -1164,7 +1215,7 @@ myir-setup-release.sh 中有：
 
 正确做法：
 
-    1. 把长期配置写进自己的 layer 的 distro/machine conf；
+    1. 把长期配置写进 -learn 分支的 machine/distro conf（或可选独立 layer）；
     2. 或者写进 local.conf.org / bblayers.conf.org；
     3. 或者使用单独的 site.conf；
     4. 不要只改当前 local.conf 就认为永久生效。
@@ -1282,7 +1333,7 @@ MYIR 新增了两个文件：
    如果你要切换回 1G：
        UBOOT_CONFIG ??= "sd_1g"
 
-   也可以在 local.conf 或自定义 layer 中覆盖：
+   也可以在 local.conf 或 -learn 分支的 machine/distro 配置中覆盖：
        UBOOT_CONFIG = "sd_1g"
 
 4) DDR_FIRMWARE_NAME
@@ -1359,77 +1410,25 @@ MYIR 的 include 基本是官方 imx93-evk.inc 的裁剪版：
     MYIR 在自己的 include 中只保留 i.MX93 SoC 必需部分，
     把板级差异（DDR 容量、DTB、U-Boot defconfig）放到 machine conf。
 
-6.4 写自己的 machine 时推荐的结构
+6.4 MYIR machine 文件在官方 -learn 分支的落点
 
-建议拆成两个文件：
+第 6.1~6.3 节分析的是 MYIR 的 machine 配置。要把它落到官方 -learn
+分支，推荐（详见 14.5.2）：
 
-    meta-mine/conf/machine/include/myboard-evk.inc
-    meta-mine/conf/machine/myboard.conf
+    hub/meta-freescale/conf/machine/myd-lmx9x-11x11.conf
+    hub/meta-freescale/conf/machine/include/myir-lmx9x-evk.inc
 
-include 文件负责 SoC 级公共配置：
+也可以保持和 MYIR 一样把两者放到 meta-imx-bsp/conf/machine/ 及其
+include/ 下；关键只有两点：
 
-    MACHINEOVERRIDES =. "mx93:"
+    1) 两个文件必须能被 `require include/myir-lmx9x-evk.inc` 正确解析；
+    2) 不要删除官方 meta-freescale/conf/machine 中其他板子的配置文件。
 
-    require conf/machine/include/imx-base.inc
-    require conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
-
-    MACHINE_FEATURES += "pci wifi"
-    MACHINE_FEATURES:append:use-nxp-bsp = " optee"
-
-    IMX_DEFAULT_BOOTLOADER:use-nxp-bsp = "u-boot-imx"
-    IMX_DEFAULT_BOOTLOADER:use-mainline-bsp = "u-boot-fslc"
-
-    LOADADDR = ""
-    UBOOT_SUFFIX = "bin"
-    UBOOT_MAKE_TARGET = ""
-    SPL_BINARY = "spl/u-boot-spl.bin"
-
-    ATF_PLATFORM = "imx93"
-    IMX_BOOT_SOC_TARGET = "iMX9"
-    IMX_BOOT_SEEK = "32"
-
-    IMXBOOT_TARGETS_SD = "flash_singleboot flash_singleboot_gdet flash_singleboot_gdet_auto"
-    IMXBOOT_TARGETS_ECC = "flash_singleboot"
-    IMXBOOT_TARGETS_FSPI = "flash_singleboot_flexspi"
-
-    SERIAL_CONSOLES = "115200;ttyLP0"
-    IMX_DEFAULT_BSP = "nxp"
-
-machine 文件负责板级差异：
-
-    require include/myboard-evk.inc
-
-    KERNEL_DEVICETREE_BASENAME = "myboard"
-    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
-
-    KERNEL_DEVICETREE:append:use-nxp-bsp = " \
-        myir/${KERNEL_DEVICETREE_BASENAME}.dtb \
-        myir/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
-    "
-
-    UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
-    UBOOT_CONFIG ??= "sd_2g"
-    UBOOT_CONFIG[sd_1g] = "${KERNEL_DEVICETREE_BASENAME}_1g_defconfig,sdcard"
-    UBOOT_CONFIG[sd_2g] = "${KERNEL_DEVICETREE_BASENAME}_2g_defconfig,sdcard"
-
-    DDR_FIRMWARE_NAME = " \
-        lpddr4_dmem_1d_v202201.bin \
-        lpddr4_dmem_2d_v202201.bin \
-        lpddr4_imem_1d_v202201.bin \
-        lpddr4_imem_2d_v202201.bin \
-    "
-
-    DEFAULT_TIMEZONE = "Asia/Shanghai"
-    IMAGE_FSTYPES:append = " ext4"
-
-注意：
-
-    - `MACHINEOVERRIDES =. "mx93:"` 会让 mx93 相关 overrides 生效；
-    - `use-nxp-bsp` 由 IMX_DEFAULT_BSP="nxp" 产生；
-    - 如果你的板子不是 i.MX93，要替换 tune、ATF_PLATFORM、IMX_BOOT_SOC_TARGET；
-    - `UBOOT_CONFIG` 的 key 必须和 IMXBOOT_TARGETS 的条件判断一致；
-    - 设备树路径必须和内核仓库中的实际路径一致。
-
+同时别忘了：MYIR 的 machine 指定了
+IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"，
+对应的 meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+必须把 IMX_KERNEL_CONFIG_AARCH32/AARCH64 从 `=` 改成 `?=`，否则
+recipe 的强赋值会覆盖 machine 的设置。具体分阶段操作见 14.6.1。
 
 ===============================================================================
 七、第 4 步：U-Boot 和 Kernel 源码切换（概览）
@@ -1740,7 +1739,7 @@ init.sh 注释中提到：
 添加后编译生成的 burn 镜像会使用 A/B 双分区布局，用于 OTA 升级。
 
 注意：这个变量要放在能被 myir-fac-burn recipe 看到的地方，例如 local.conf、
-distro conf 或自定义 layer 的配置中。
+distro conf 或 -learn 分支的配置中。
 
 
 ===============================================================================
@@ -1931,51 +1930,35 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 
 这是典型的 bbappend：不复制整个 swupdate recipe，只追加配置和依赖。
 
-9.11 私有 recipe 的编写套路
+9.11 MYIR 私有 recipe 的共性（理解用，不是新 recipe 模板）
 
-自己写私有 recipe 时，可以按下面的模板：
+从 MYIR 的 recipes-myir 可以总结出它常用的组织方式，读代码时按这些
+特征看会更快：
 
-    SUMMARY = "..."
-    DESCRIPTION = "..."
-    LICENSE = "MIT"
-    LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
+    1) 大多数是“本地文件 recipe”：
+       SRC_URI 里用 file://...;subdir=${BP}，没有外部编译步骤；
+       do_install 直接把脚本/配置/二进制安装到 ${D}；
+       FILES:${PN} 显式列出安装路径。
+    2) 需要开机启动的包 inherit systemd：
+       autorun-script、board-info、myir-fac-burn 都设置
+       SYSTEMD_SERVICE / SYSTEMD_AUTO_ENABLE；服务文件装到
+       ${systemd_system_unitdir}。
+    3) 代码编译型 recipe：
+       myir-test-function 用 oe_runmake 编译 uart_test/watchdog_test；
+       myir-lvgl 用 gitsm + cmake 编译 MEasyLVGL demo。
+    4) 外部源码 recipe 固定 SRCREV：
+       myir-lvgl 固定了主仓库 SRCREV；注意 gitsm 子模块的版本固定方式。
+    5) 机器相关数据：
+       myir-tools 的 FILESEXTRAPATHS 用 files/${MACHINE}/；
+       uboot-env 的 SRC_URI 用 fw_env.config.${MACHINE}。
+       这类 recipe 要留意 PACKAGE_ARCH/COMPATIBLE_MACHINE 是否设置完整。
+    6) 部分 recipe 有历史遗留问题：
+       LICENSE 声明与文本不一致、文件模式 755、没有 RDEPENDS、
+       使用 ${THISDIR} 直接安装等；学习分支先忠实复现，修正另起提交。
 
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-
-    SRC_URI = " \
-        file://myapp.service;subdir=${BP} \
-        file://myapp.sh;subdir=${BP} \
-    "
-
-    S = "${WORKDIR}/${BP}"
-
-    inherit systemd
-
-    do_install() {
-        install -d ${D}${bindir}
-        install -d ${D}${systemd_system_unitdir}
-
-        install -m 0755 ${S}/myapp.sh ${D}${bindir}/
-        install -m 0644 ${S}/myapp.service ${D}${systemd_system_unitdir}/
-    }
-
-    SYSTEMD_SERVICE:${PN} = "myapp.service"
-    SYSTEMD_AUTO_ENABLE = "enable"
-
-    FILES:${PN} += " \
-        ${bindir}/myapp.sh \
-        ${systemd_system_unitdir}/myapp.service \
-    "
-
-注意：
-
-    - 本地文件用 file://，并加 subdir=${BP}；
-    - 安装目录必须先 install -d；
-    - systemd 服务要 inherit systemd 并设置 SYSTEMD_SERVICE；
-    - 如果 recipe 是机器相关，设置 PACKAGE_ARCH = "${MACHINE_ARCH}"；
-    - LICENSE 和 LIC_FILES_CHKSUM 不能省；
-    - 不要忘记 FILES:${PN}，否则会报 installed-vs-shipped。
-
+每个 recipe 的具体文件、行数、hunk 和落点见第 16、17 章，这里不再
+给出“如何写一个新 recipe”的模板；你的目标是把 MYIR 的现有实现准确
+移植到官方 -learn 分支。
 
 ===============================================================================
 十、第 7 步：系统集成修改
@@ -2781,19 +2764,19 @@ meta-swupdate-imx 还提供：
 
 问题：source setup 脚本后 local.conf 改动丢失
 原因：脚本从 local.conf.org 恢复。
-处理：改 local.conf.org 或使用自定义 layer。
+处理：改 local.conf.org，或使用第 14.4 节的自定义 bootstrap/-learn 分支配置。
 
 问题：-learn 分支编译时仍用了 meta-myir 或官方原始 meta-freescale
 原因：bblayers.conf 里同时存在多个 collection，或 setup 脚本追加了
       sources/meta-myir/*。
-处理：按 15.8.4 节只保留 hub/meta-imx/meta-imx-* 和
+处理：按 14.4 节只保留 hub/meta-imx/meta-imx-* 和
       hub/meta-freescale，删除 sources/meta-myir/*、sources/meta-imx/*
       和 sources/meta-freescale 的重复项，再用
       bitbake-layers show-layers 确认。
 
 13.8 在官方 -learn 分支上构建和核对
 
-如果你按 15.8 节建立 hub/meta-imx（walnascar-6.12.49-2.2.0-learn）
+如果你按第 14 章建立 hub/meta-imx（walnascar-6.12.49-2.2.0-learn）
 和 hub/meta-freescale（walnascar-learn），并用它们替换了 BBLAYERS 中的
 meta-freescale / meta-myir，首先确认 layer：
 
@@ -2835,1153 +2818,242 @@ meta-freescale / meta-myir，首先确认 layer：
 
 
 ===============================================================================
-十四、如何写自己的 meta layer
+十四、路线 C：在官方 meta-imx / meta-freescale 的 -learn 分支上做精简修改
 ===============================================================================
 
-这一章从“如何从零写一个自己的 layer”讲起，最后给出在官方
-meta-imx / meta-freescale 的 -learn 分支上落地的注意事项。前面 38 个提交
-是 MYIR 的经验，这一章把经验提炼成可复用模板、检查清单和常见错误。
-
-14.1 先决定：fork、overlay，还是 -learn 分支
-
-有三种常见路线。
-
-路线 A：整体 fork 厂商 BSP（MYIR 的做法）
-
-    适合：
-        - 你要深度修改 BSP
-        - 你要维护自己的完整发行版
-        - 你不打算频繁跟随 NXP 升级
-        - 你需要把厂商所有 recipe 和 machine 一起改
-
-    做法：
-        cp -a meta-myir meta-mine
-        改 layer 名、collection 名、setup 脚本、machine、image
-
-    优点：
-        - 所有东西都在自己手里
-        - 可以直接改上游 recipe，不用写很多 bbappend
-        - 和 meta-myir 逐文件对照最直观
-
-    缺点：
-        - 仓库很大
-        - 升级官方版本需要重新应用整个 vendor delta
-        - 改动藏在 707 个文件里，review 困难
-        - 很容易把“官方本来就这样”误认为“MYIR 改的”
-        - meta-myir 的历史是 INIT 根提交，没有保留 NXP 历史，
-          无法直接 merge 官方新版本
-
-路线 B：独立 overlay layer（通用最佳实践）
-
-    适合：
-        - 只做板级适配和产品功能
-        - 想跟随 NXP/MYIR 升级
-        - 想让改动清晰可维护
-        - 不想改上游仓库里的任何文件
-
-    做法：
-        新建 meta-mine
-        通过 bbappend、machine include、distro include、image append 覆盖
-        BBLAYERS 中先 meta-myir，再 meta-mine（优先级更高）
-
-    优点：
-        - 上游仓库只读，升级只需 rebase 自己的 layer
-        - diff 干净
-        - 每个改动都有明确归属
-
-    缺点：
-        - 某些“改上游 recipe 内部 do_compile”的需求写起来更绕
-        - 需要理解 bbappend 的多个 layer 应用顺序
-        - 对 meta-imx 这种含多个子 layer 的仓库，layer 依赖更多
-
-路线 C：在官方仓库的 -learn 分支上做精简修改（你计划采用的路线）
-
-    适合：
-        - 目标是把官方 meta-imx / meta-freescale 作为长期基线
-        - 想逐步理解 MYIR 每个改动落在官方哪个文件
-        - 能接受在自己的 -learn 分支上维护小量补丁
-        - 以后通过 rebase / merge 官方分支同步更新
-
-    做法：
-        hub/meta-imx       建 walnascar-6.12.49-2.2.0-learn
-        hub/meta-freescale 建 walnascar-learn
-        按第 16 章的顺序，只移植真正有功能的改动
-        不移植 meta-myir 的目录改名、其他板 machine 删除和无效噪音
-
-    优点：
-        - 结构完全沿用 NXP，之后同步官方更新最容易
-        - 能清楚看到“MYIR 相对 NXP 真正改了什么”
-        - 不用维护 707 个复制文件
-
-    缺点：
-        - 要处理与上游文件的冲突
-        - 每次官方大版本升级要 rebase 自己的提交
-        - 如果直接修改上游文件，提交历史必须保持干净、
-          一个提交只做一件事
-
-本文建议：
-
-    如果只是学习/验证 MYIR 的改动，优先用路线 C；
-    如果是长期产品维护，路线 C + 后续把产品功能抽成独立 layer
-    是最好的组合；
-    不建议没有明确理由时再 fork 一份完整 meta。
-
-14.2 一个干净 layer 的目录结构
-
-以独立 overlay 为例：
-
-    meta-mine/
-        COPYING.MIT
-        README.md
-        conf/
-            layer.conf
-            machine/
-                myboard.conf
-                include/
-                    myboard-evk.inc
-            distro/
-                mydistro.conf
-        classes/
-            my-custom.bbclass
-        dynamic-layers/
-            meta-arm/
-                recipes-security/
-                    optee/
-                        optee-examples_%.bbappend
-        recipes-bsp/
-            u-boot/
-                u-boot-imx_%.bbappend
-            imx-mkimage/
-                imx-boot_1.0.bbappend
-        recipes-core/
-            systemd/
-                systemd_%.bbappend
-                files/
-                    my-timesyncd.conf
-            udev/
-                udev-extraconf/
-                    mount.sh
-                udev-extraconf_%.bbappend
-            images/
-                my-image.bb
-        recipes-myapp/
-            myapp/
-                myapp_1.0.bb
-                files/
-                    myapp.service
-                    myapp.sh
-        recipes-kernel/
-            linux/
-                linux-imx_6.12.bbappend
-
-命名规则不是随便的：
-
-    recipes-*/*/*.bb        两层目录，例如 recipes-myapp/myapp/myapp_1.0.bb
-    recipes-*/*/*.bbappend  同上，例如 recipes-core/systemd/systemd_%.bbappend
-    conf/machine/*.conf     会被 BBPATH 搜索
-    conf/distro/*.conf      会被 BBPATH 搜索
-    classes/*.bbclass       BBPATH 下的 inherit 可找到
-
-如果目录是 `recipes-myapp/myapp/files/...` 这种三层以上，只有
-`*.bb` / `*.bbappend` 仍要放在 `recipes-myapp/myapp/` 这一层，files
-子目录是给 SRC_URI 用的，不会被当作 recipe 扫描。
-
-14.3 layer.conf 模板（逐行解释）
-
-    # We have a conf and classes directory, add to BBPATH
-    BBPATH .= ":${LAYERDIR}"
-
-    # We have a recipes directory, add to BBFILES
-    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
-                ${LAYERDIR}/recipes-*/*/*.bbappend"
-
-    BBFILE_COLLECTIONS += "meta-mine"
-    BBFILE_PATTERN_meta-mine := "^${LAYERDIR}/"
-    BBFILE_PRIORITY_meta-mine = "10"
-
-    LAYERSERIES_COMPAT_meta-mine = "walnascar"
-
-    LAYERDEPENDS_meta-mine = "core freescale-layer fsl-bsp-release"
-
-逐行解释：
-
-    BBPATH .= ":${LAYERDIR}"
-        把本层根目录加入 BBPATH。`conf/machine/`、`conf/distro/`、
-        `classes/` 都依赖它被找到。
-
-    BBFILES += ...
-        注册 recipe 和 bbappend。通配符是 recipes-*，所以新目录只要
-        满足 recipes-xxx/yyy/*.bb 即可，无需改 layer.conf 的 BBFILES。
-
-    BBFILE_COLLECTIONS += "meta-mine"
-        全局唯一的 collection 名。不要和 meta-imx-bsp 的
-        fsl-bsp-release、meta-myir-bsp 的 fsl-bsp-release 重名。
-
-    BBFILE_PATTERN_meta-mine := "^${LAYERDIR}/"
-        告诉 bitbake 哪些路径属于本 collection。必须使用 := 立即展开并
-        以 ^ 开头、/ 结尾，避免把路径前缀误匹配。
-
-    BBFILE_PRIORITY_meta-mine = "10"
-        层优先级。数值越大，越晚应用，通常覆盖优先级低的 bbappend。
-        meta-myir-bsp / sdk 是 8，meta-myir-ml/v2x 是 9，
-        meta-freescale 是 5，meta-swupdate 是 6，meta-swupdate-imx 是 7。
-
-    LAYERSERIES_COMPAT_meta-mine = "walnascar"
-        必须与 poky 的系列名一致，否则 bitbake 报 incompatible layer。
-        只有你确实兼容多个系列才写多个名字；不要盲目照抄。
-
-    LAYERDEPENDS_meta-mine = "core freescale-layer fsl-bsp-release"
-        写的是 collection 名，不是目录名。比如依赖 meta-freescale 要写
-        freescale-layer，而不是 meta-freescale。
-
-如果 layer 里还有 dynamic-layers，例如：
-
-    BBFILES_DYNAMIC += " \
-        meta-arm:${LAYERDIR}/dynamic-layers/meta-arm/recipes-*/*/*.bb \
-        meta-arm:${LAYERDIR}/dynamic-layers/meta-arm/recipes-*/*/*.bbappend \
-    "
-
-这里的 `meta-arm` 是对方 layer 的 collection 名。只有 BBLAYERS 中确实
-存在该 collection，dynamic-layers 下的 recipe 才会被解析。
-
-如果需要屏蔽某个目录：
-
-    BBMASK += "meta-mine/recipes-test/"
-
-BBMASK 是按路径字符串匹配的，目录改名后必须同步改，否则屏蔽失效。
-官方 meta-myir-v2x 的 layer.conf 就因为目录从 meta-imx-v2x 改成
-meta-myir-v2x，同步把 BBMASK 改成了 meta-myir-v2x/recipes-kernel/。
-
-14.4 machine conf 模板
-
-    # meta-mine/conf/machine/myboard.conf
-
-    require include/myboard-evk.inc
-
-    KERNEL_DEVICETREE_BASENAME = "myboard"
-    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
-
-    KERNEL_DEVICETREE:append:use-nxp-bsp = " \
-        myir/${KERNEL_DEVICETREE_BASENAME}.dtb \
-        myir/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
-    "
-
-    UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
-    UBOOT_CONFIG ??= "sd_2g"
-    UBOOT_CONFIG[sd_1g] = "${KERNEL_DEVICETREE_BASENAME}_1g_defconfig,sdcard"
-    UBOOT_CONFIG[sd_2g] = "${KERNEL_DEVICETREE_BASENAME}_2g_defconfig,sdcard"
-
-    DDR_FIRMWARE_NAME = " \
-        lpddr4_dmem_1d_v202201.bin \
-        lpddr4_dmem_2d_v202201.bin \
-        lpddr4_imem_1d_v202201.bin \
-        lpddr4_imem_2d_v202201.bin \
-    "
-
-    DEFAULT_TIMEZONE = "Asia/Shanghai"
-    IMAGE_FSTYPES:append = " ext4"
-
-    # 可选：安全启动
-    #DISTRO_FEATURES:append = " secure-boot"
-    #UBOOT_SIGN_ENABLE = "1"
-    #KERNEL_CONTAINER_TARGETS = "1"
-
-要点：
-
-    - `require include/myboard-evk.inc` 的路径通常相对于本层的
-      `conf/machine/`（也和 BBPATH 有关）；文件放在同层最稳妥。
-    - `KERNEL_DEVICETREE:append:use-nxp-bsp` 只在 use-nxp-bsp override
-      生效时追加；如果同时支持 mainline，要准备另一套配置。
-    - `UBOOT_CONFIG ??= "sd_2g"` 是弱默认，允许 local.conf 或其他
-      distro/machine 配置覆盖；不要用 `=` 把用户可选项钉死。
-    - `UBOOT_CONFIG[key]` 必须和 include 中 `IMXBOOT_TARGETS` 的
-      bb.utils.contains 判断 key 对应；改了 key 不改判断会得到 INVALID。
-    - `IMAGE_FSTYPES:append = " ext4"` 记得保留前导空格；否则会拼成
-      `...tar.bz2ext4` 之类。
-    - machine conf 里不要做 `DISTRO_FEATURES:append` 的永久开关除非
-      确实需要；像 MYIR 那样把 secure-boot 放在 machine 并默认注释，
-      是产品化选择，不是通用推荐。
-
-14.5 machine include 模板
-
-    # meta-mine/conf/machine/include/myboard-evk.inc
-
-    MACHINEOVERRIDES =. "mx93:"
-
-    require conf/machine/include/imx-base.inc
-    require conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
-
-    MACHINE_FEATURES += "pci wifi"
-    MACHINE_FEATURES:append:use-nxp-bsp = " optee"
-
-    IMX_DEFAULT_BOOTLOADER:use-nxp-bsp = "u-boot-imx"
-    IMX_DEFAULT_BOOTLOADER:use-mainline-bsp = "u-boot-fslc"
-
-    LOADADDR = ""
-    UBOOT_SUFFIX = "bin"
-    UBOOT_MAKE_TARGET = ""
-    SPL_BINARY = "spl/u-boot-spl.bin"
-
-    ATF_PLATFORM = "imx93"
-    IMX_BOOT_SOC_TARGET = "iMX9"
-    IMX_BOOT_SEEK = "32"
-
-    IMXBOOT_TARGETS = \
-        "${@bb.utils.contains('UBOOT_CONFIG', 'sd_1g', '${IMXBOOT_TARGETS_SD}', \
-            bb.utils.contains('UBOOT_CONFIG', 'sd_2g', '${IMXBOOT_TARGETS_SD}', \
-                'INVALID', d), d)}"
-
-    IMXBOOT_TARGETS_SD = "flash_singleboot flash_singleboot_gdet flash_singleboot_gdet_auto"
-
-    SERIAL_CONSOLES = "115200;ttyLP0"
-    IMX_DEFAULT_BSP = "nxp"
-
-要点：
-
-    - `MACHINEOVERRIDES =. "mx93:"` 中的 `=.` 是“先追加到前面”的语义，
-      让 mx93 override 先于后面的 generic override 匹配。
-    - `require conf/machine/include/imx-base.inc` 引入 NXP 通用配置；
-      不要自己重写 imx-base.inc 里的默认值。
-    - i.MX93 的 tune 必须选 cortexa55；选错会编译出错误指令集。
-    - `IMX_DEFAULT_BSP = "nxp"` 会产生 use-nxp-bsp override；如果写
-      mainline，需要同步准备对应的 bootloader/kernel 配置。
-    - `IMXBOOT_TARGETS` 的条件要和 `UBOOT_CONFIG` 的 key 对应。
-    - 如果板子是 i.MX93 以外 SoC，ATF_PLATFORM、IMX_BOOT_SOC_TARGET、
-      tune、DDR firmware 都要换，不能照抄。
-
-14.6 distro 模板
-
-不要复制整个 fsl-imx-xwayland.conf，除非你确实要维护完整 distro。
-独立小 distro 可以这样写：
-
-    # meta-mine/conf/distro/mydistro.conf
-
-    require conf/distro/fsl-imx-xwayland.conf
-
-    DISTRO = "mydistro"
-
-    DISTRO_FEATURES:append = " my-feature"
-
-    # 可选：去掉不需要的 feature
-    #DISTRO_FEATURES:remove = " x11"
-
-注意：
-
-    - `require` 会把被引用文件里的 `DISTRO = "fsl-imx-xwayland"` 也展开，
-      因此要在 require 之后重新赋值 `DISTRO = "mydistro"`；
-      否则 bitbake 可能认为 DISTRO 名字和文件不一致。
-    - 改 DISTRO 名称后，`DISTROOVERRIDES` 会变化；依赖原 distro 名称
-      的 bbappend 可能不再生效，要检查 `bitbake-layers show-appends`。
-    - 如果只是给现有 distro 加一个 feature，最好用独立 layer 的
-      distro include 或在 local.conf 临时设置，不要复制整个文件。
-    - `DISTRO_FEATURES` 会影响 systemd/sysvinit、wayland/x11、pam、
-      ipv6、seccomp 等大量 packageconfig，改之前先 `bitbake -e` 比较。
-
-14.7 image 模板
-
-方式一：复制官方 image recipe
-
-    cp meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-core.bb \
-       meta-mine/recipes-core/images/my-image.bb
-
-然后修改：
-
-    export IMAGE_BASENAME = "my-image"
-
-    IMAGE_INSTALL:append = " \
-        myapp \
-        my-tools \
-    "
-
-方式二：在已有 image 上 bbappend（最小改动，推荐）
-
-    # meta-mine/recipes-core/images/myir-image-emmc.bbappend
-
-    IMAGE_INSTALL:append = " \
-        myapp \
-        my-tools \
-    "
-
-    IMAGE_FEATURES:append = " \
-        my-feature \
-    "
-
-方式三：写一个最小 image
-
-    inherit core-image
-
-    IMAGE_INSTALL = " \
-        packagegroup-core-boot \
-        ${CORE_IMAGE_EXTRA_INSTALL} \
-        myapp \
-    "
-
-    IMAGE_FSTYPES = "ext4 tar.bz2"
-
-要点：
-
-    - `IMAGE_INSTALL:append` 要带前导空格，写 `"myapp"` 而不是 `" myapp"` 会导致
-      包名和前面的内容粘连。
-    - `IMAGE_INSTALL:remove` 删除的是包名，不是 recipe 文件。
-    - `IMAGE_FEATURES` 里的 `package-management`、`tools-sdk`、`debug-tweaks`
-      等会影响 rootfs 大小和安全性，量产前逐项确认。
-    - `IMAGE_FSTYPES` 是所有 image 共享的变量，machine 里 `:append` 可能影响
-      其他 image；要限定镜像时用 `IMAGE_FSTYPES:pn-my-image`。
-    - image recipe 的 `export IMAGE_BASENAME` 决定产物前缀；不是
-      `DESCRIPTION`，也不是文件名本身。
-    - 使用 `myir-fac-burn` 这种依赖另一个 image 产物的 recipe 时，
-      要显式 `do_install[depends] += "<image>:do_image_complete"`，否则
-      bitbake 不会自动保证 rootfs 已生成。
-
-14.8 bbappend 模板
-
-    # meta-mine/recipes-core/systemd/systemd_%.bbappend
-
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-
-    SRC_URI += "file://my-systemd.conf"
-
-    do_install:append() {
-        install -d ${D}${sysconfdir}/systemd
-        install -m 0644 ${UNPACKDIR}/my-systemd.conf ${D}${sysconfdir}/systemd/
-    }
-
-或者使用 `${S}` 的前提是你正确设置了 S 和 subdir：
-
-    SRC_URI += "file://my-systemd.conf;subdir=${BP}"
-    S = "${UNPACKDIR}/${BP}"
-
-    do_install:append() {
-        install -m 0644 ${S}/my-systemd.conf ${D}${sysconfdir}/systemd/
-    }
-
-要点：
-
-    - bbappend 文件名必须匹配 recipe。`systemd_%.bbappend` 匹配
-      `systemd_255.bb`、`systemd_256.bb` 等版本；`%` 也可用于版本片段，
-      例如 `linux-imx_6.12.bbappend` 只匹配 6.12。
-    - 如果 recipe 有 PV 但 bbappend 写了不存在的版本后缀，可能完全不
-      生效；用 `bitbake-layers show-appends` 确认。
-    - `FILESEXTRAPATHS:prepend := "${THISDIR}/files:"` 要放在 SRC_URI 之前
-      （bbappend 按解析顺序展开），并且 `:=` 是立即展开，写法要固定。
-    - 多个 layer 的 bbappend 按优先级从低到高依次应用；高优先级层的
-      变量赋值可能覆盖低优先级层。`+=` 和 `:append` 的结果不同，
-      用 `bitbake -e` 检查最终值。
-    - 多个 layer 都 `SRC_URI += "file://同名文件"` 时，最终 fetch 使用
-      哪个同名文件非常依赖 FILESEXTRAPATHS 和 layer 优先级，容易造成
-      “看起来加了但没有覆盖”的假象。更稳妥的做法是：
-          * 使用唯一下载名，例如 `file://myir-swupdate.cfg`；
-          * 在 bbappend 中 `SRC_URI:remove = "file://原文件"` 再追加，
-            或自己写 `do_install`。
-      MYIR 的 swupdate_%.bbappend 正是利用了同名文件 + 更高优先级
-      覆盖 meta-swupdate-imx 的 swupdate.cfg/swu_public.pem，这种写法
-      能用但脆弱，后面 17.11 会详细分析。
-
-14.9 systemd 服务模板
-
-    # myapp.service
-
-    [Unit]
-    Description=My Application
-    After=network.target
-
-    [Service]
-    Type=oneshot
-    ExecStart=/usr/bin/myapp.sh
-    RemainAfterExit=yes
-
-    [Install]
-    WantedBy=multi-user.target
-
-recipe：
-
-    inherit systemd
-
-    SYSTEMD_PACKAGES = "${PN}"
-    SYSTEMD_SERVICE:${PN} = "myapp.service"
-    SYSTEMD_AUTO_ENABLE:${PN} = "enable"
-
-要点：
-
-    - 服务文件必须安装到 `${systemd_system_unitdir}`，不要硬编码
-      `${D}/lib/systemd/system`；在 usrmerge 的镜像里系统 unit 路径
-      可能是 `/usr/lib/systemd/system`。
-    - `SYSTEMD_SERVICE:${PN}` 必须和实际安装的 service 文件名完全一致；
-      多个服务用空格分隔。
-    - `SYSTEMD_AUTO_ENABLE` 默认是 enable；不想自启要显式写 "disable"。
-    - 服务没有安装成功但设置了 SYSTEMD_SERVICE，会在 rootfs 构建阶段
-      报错或生成空链接；用 `ls -l` 检查镜像内 link。
-    - `Type=oneshot` 适合执行一次的脚本；常驻进程用 `simple` 或 `notify`。
-      只需要写配置就退出的脚本如果用默认 simple，systemd 会认为服务
-      退出是失败或 inactive，最好明确 Type=oneshot 和 RemainAfterExit。
-    - 有启动顺序依赖时用 `After=`/`Before=`；MYIR 的 myir-swupdate.service
-      和 swupdate.service 之间缺少 Before=，存在启动竞争，详见 17.13。
-
-14.10 packagegroup 模板
-
-    inherit packagegroup
-
-    RDEPENDS:${PN} = " \
-        myapp \
-        my-tools \
-        curl \
-    "
-
-要点：
-
-    - `packagegroup` 的包本身可以没有实际文件，但要有 LICENSE。
-    - `RDEPENDS:${PN}` 是运行时依赖；`DEPENDS` 是编译时依赖，别混。
-    - 机器相关包用 `PACKAGE_ARCH = "${MACHINE_ARCH}"` 或
-      `PACKAGE_ARCH:${PN} = "${MACHINE_ARCH}"`。
-    - 用 `RDEPENDS:${PN}:remove` 删除 packagegroup 里的包时，要确认
-      包确实在 RDEPENDS 里，否则没有效果也没提示。
-    - 删除网络管理包（如 MYIR 删 connman）要考虑其他 packagegroup 或
-      image feature 是否还会把它拉进来；用 `bitbake -g` 查找依赖来源。
-
-14.11 bblayers.conf 顺序、优先级和 collection 唯一性
-
-推荐的 BBLAYERS 顺序（独立 overlay 方案）：
-
-    BBLAYERS += "${BSPDIR}/sources/meta-myir/meta-myir-bsp"
-    BBLAYERS += "${BSPDIR}/sources/meta-myir/meta-myir-sdk"
-    BBLAYERS += "${BSPDIR}/sources/meta-mine"
-
-meta-mine 的 collection 优先级设为 10，高于 meta-myir-bsp 的 8。
-但注意：
-
-    BBLAYERS 里的列表顺序不等于优先级；
-    覆盖顺序由 BBFILE_PRIORITY_<collection> 决定。
-
-如果两个 layer 声明相同的 BBFILE_COLLECTIONS：
-
-    bitbake 会报 collection 重名，或者无法确定哪个 layer 生效；
-    不能靠“放在后面”来覆盖 collection 同名的问题。
-
-常见重名来源：
-
-    meta-imx-bsp 和 meta-myir-bsp 都是 fsl-bsp-release；
-    如果两边都加入 BBLAYERS，立即冲突。
-    meta-swupdate-imx 声明的是 meta-swupdate-ad，
-    上游 meta-swupdate 声明的是 swupdate，不重名。
-
-14.12 local.conf、site.conf 和 build 目录
-
-local.conf 适合：
-
-    - MACHINE、DISTRO
-    - DL_DIR、SSTATE_DIR
-    - BB_NUMBER_THREADS、PARALLEL_MAKE
-    - 临时调试变量
-    - ACCEPT_FSL_EULA
-
-不适合：
-
-    - 长期产品配置（应放 layer）
-    - 大量 bbappend 逻辑
-    - 需要版本管理的 machine 配置
-
-另外要区分：
-
-    build/conf/local.conf       当前构建配置，可被 setup 脚本重置
-    build/conf/local.conf.org   官方 setup 脚本保存的原始副本
-    build/conf/bblayers.conf    当前 layer 列表
-    build/conf/bblayers.conf.org
-    build/conf/site.conf        跨构建共享的站点配置
-    build/conf/auto.conf        由 bitbake 自动生成，不建议手写
-
-官方 imx-setup-release.sh 和 MYIR 的 myir-setup-release.sh 都会在
-再次 source 时：
-
-    如果 conf/*.org 已存在，就用 .org 覆盖当前 conf，再重新追加脚本内容。
-
-所以：
-
-    手改 local.conf/bblayers.conf 后再次 source setup 脚本，
-    未写进 *.org 的改动可能丢失。
-    长期配置应写进 layer，或者同时写进 local.conf.org / site.conf。
-
-14.13 版本固定与可复现构建
-
-建议固定：
-
-    SRCREV
-    PREFERRED_VERSION_*
-    PREFERRED_PROVIDER_*
-
-例如：
-
-    PREFERRED_PROVIDER_virtual/kernel = "linux-imx"
-    PREFERRED_VERSION_linux-imx = "6.12%"
-
-不要在生产中使用：
-
-    SRCREV = "${AUTOREV}"
-
-除非你有完整镜像源、版本记录和缓存策略。AUTOREV 会让同样的配置在不同
-时间拉取不同源码，破坏可复现性，也让“本次镜像用的是哪个提交”无法
-从 recipe 直接看出。
-
-建议在版本固定时同时记录：
-
-    - U-Boot/Kernel 的仓库 URL、分支、SRCREV
-    - meta-imx / meta-freescale 的 tag 或 commit
-    - manifest 文件名和 revision
-    - 编译镜像的日期、机器型号、DDR 容量
-    - 是否启用了 secure-boot、SWUpdate
-
-14.14 License、校验和与 QA
-
-每个 recipe 必须有：
-
-    LICENSE
-    LIC_FILES_CHKSUM
-
-本地文件 recipe 也要写，例如：
-
-    LICENSE = "MIT"
-    LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
-
-如果 license 文件在自己的 files 目录：
-
-    LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=..."
-
-或者更规范地通过 SRC_URI 引入 license 文件，让它参与 fetch/unpack：
-
-    SRC_URI += "file://licenses/GPL-2;subdir=${BP}"
-    LIC_FILES_CHKSUM = "file://licenses/GPL-2;md5=..."
-
-常见 QA 错误：
-
-    installed-vs-shipped
-        原因：do_install 安装了文件，但 FILES:${PN} 没包含。
-        解决：补 FILES:${PN} += " ..." 或把文件装到标准目录。
-
-    buildpaths
-        原因：二进制/脚本中嵌入了构建目录的绝对路径。
-        解决：修构建脚本，使用相对路径或 debug prefix map；
-        不要第一反应就 INSANE_SKIP。MYIR 的 myir-fac-burn 对
-        buildpaths 做了 skip，是因为它打包了 rootfs 和构建产物，
-        这不是可以随便照抄的做法。
-
-    ldflags / compile-host-path
-        原因：Makefile 没有使用 ${CC}/${CFLAGS}/${LDFLAGS}，
-        或者引用了 host 路径。
-        解决：确保使用 oe_runmake / CFLAGS，必要时传 LDFLAGS。
-
-    file-rdeps
-        原因：脚本 shebang 指向的包没有 RDEPENDS。
-        解决：例如 `#!/bin/bash` 要 `RDEPENDS:${PN} += "bash"`。
-
-    license-checksum
-        原因：LIC_FILES_CHKSUM 的 md5 与文件不匹配，或路径拼错。
-        解决：用 `md5sum` 重算，并确认文件被正确 fetch/unpack。
-
-    shebang-size / dev-so
-        按实际提示处理，不要盲目 INSANE_SKIP 掩盖问题。
-
-检查镜像/包内容的命令：
-
-    oe-pkgdata-util list-pkg-files <package>
-    oe-pkgdata-util find-path /usr/bin/xxx
-    bitbake -g <image>
-    cat pn-buildlist
-    cat task-depends.dot
-
-14.15 调试 recipe 的常用命令
-
-    bitbake -e <recipe> | less
-    bitbake -e <recipe> | grep '^VAR='
-    bitbake-getvar VAR --recipe <recipe>
-    bitbake-layers show-layers
-    bitbake-layers show-recipes
-    bitbake-layers show-appends
-    bitbake-layers show-cross-depends
-    bitbake -c devshell <recipe>
-    bitbake -c cleansstate <recipe>
-    bitbake -c compile -f <recipe>
-    bitbake -c install -f <recipe>
-    bitbake -c populate_sdk <image>
-
-常用产物检查：
-
-    tmp/deploy/images/<machine>/
-    tmp/work/<arch>/<recipe>/<pv>/
-    tmp/work/<arch>/<recipe>/<pv>/temp/log.do_install
-    tmp/work/<arch>/<recipe>/<pv>/packages-split/
-
-`bitbake -e` 特别适合看：
-
-    - 最终 SRC_URI 是哪些 file://
-    - 最终 FILESEXTRAPATHS 指向哪些目录
-    - 变量的 :append/:remove/:prepend 之后结果
-    - bbappend 是否被应用
-    - MACHINEOVERRIDES、DISTRO_FEATURES、UBOOT_CONFIG 展开结果
-
-14.16 常见 Yocto 语法坑（修正版）
-
-1) `=`、`?=`、`??=`、`:=` 的区别
-
-    VAR = "foo"
-        递归展开（使用时才展开内部变量），强赋值，覆盖之前的值。
-
-    VAR := "foo"
-        立即展开，强赋值，覆盖之前的值。
-
-    VAR ?= "foo"
-        条件赋值：解析到这一行时，如果 VAR 还没有值才赋值（类似
-        带条件的 `=`，值本身在使用时递归展开）。如果 local.conf/distro/
-        machine 已经定义过，则不覆盖；但如果后面又出现 `VAR = ...`，
-        后面的强赋值仍覆盖它。
-
-    VAR ??= "foo"
-        最弱的默认值：解析时先登记，等所有配置/recipe 解析结束，
-        如果 VAR 仍然没有值才生效。可以被几乎任何后续赋值覆盖。
-
-    实际例子：MYIR 的 linux-imx_6.12.bb 原先写：
-
-        IMX_KERNEL_CONFIG_AARCH64 = "imx_v8_defconfig"
-
-    recipe 在 machine 之后解析，强赋值会把 machine 里设置的：
-
-        IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
-
-    覆盖掉。改成：
-
-        IMX_KERNEL_CONFIG_AARCH64 ?= "imx_v8_defconfig"
-
-    之后，machine 已经有值，recipe 就保留 machine 的值。
-    注意旧版文档曾把 ?= 和 ??= 说成“类似”，这是不准确的：
-    两者解析时机和覆盖优先级不同。
-
-2) `+=`、`:append`、`:prepend`、`:remove`
-
-    VAR += "foo"          在现有值后追加，带空格，解析时展开
-    VAR:append = "foo"    追加但不会自动加空格
-    VAR:append = " foo"   推荐写法，手动保留前导空格
-    VAR:prepend = "foo "  前置，注意尾随空格
-    VAR:remove = "foo"    删除 word（按空格分隔的词）
-
-关键坑：
-
-    - `VAR += "foo"` 如果后面又出现 `VAR = "bar"`，前面的追加会丢。
-    - `VAR:append` 的赋值如果不带空格，容易把两个值拼在一起。
-    - `:append` / `:remove` 同时存在时，执行顺序按 override 语法处理；
-      用 `bitbake -e` 看最终值，不要靠脑子推。
-
-3) override 语法
-
-    VAR:mx93-nxp-bsp = "value"
-    VAR:append:mx93-nxp-bsp = " value"
-    VAR:prepend:mx93-nxp-bsp = "value "
-    VAR:remove:mx93-nxp-bsp = "foo"
-
-旧式：
-
-    VAR_mx93 = "value"
-    VAR_append = " value"
-
-新代码推荐冒号语法。看到旧式 underscore 语法不要直接照抄到新 layer，
-除非你确认该版本仍支持并且不会带来歧义。
-
-4) `IMAGE_INSTALL` 的追加/删除
-
-    IMAGE_INSTALL += "foo"          可能被后续强赋值覆盖
-    IMAGE_INSTALL:append = " foo"   推荐，带前导空格
-    IMAGE_INSTALL:remove = "foo"    精确删除词
-    IMAGE_INSTALL:remove = " udev-extraconf"
-
-注意 `IMAGE_INSTALL:remove` 里的包名要和实际安装的包名完全一致，
-大小写和连字符都不能错。
-
-5) `FILES` 路径
-
-    FILES:${PN} += "${bindir}/myapp"
-    FILES:${PN} += "${sysconfdir}/myapp.conf"
-    FILES:${PN} += "${systemd_system_unitdir}/myapp.service"
-
-不要把文件装到 `/usr` 之外又忘记加入 FILES；也不要写
-`FILES:${PN} = ...` 覆盖已有列表，优先 `+=`。
-
-6) 本地文件和 ${UNPACKDIR}/${WORKDIR}/${S}
-
-在 Walnascar 中：
-
-    UNPACKDIR ??= "${WORKDIR}/sources-unpack"
-
-`file://` 拉取的文件默认放在 `${UNPACKDIR}`；带 `subdir=${BP}` 时放到
-`${UNPACKDIR}/${BP}`。推荐：
-
-    SRC_URI = "file://myapp.sh;subdir=${BP}"
-    S = "${UNPACKDIR}/${BP}"
-
-    do_install() {
-        install -m 0755 ${S}/myapp.sh ${D}${bindir}/
-    }
-
-历史写法：
-
-    S = "${WORKDIR}/${BP}"
-    install -m 0755 ${WORKDIR}/${BP}/myapp.sh ...
-
-在当前 Walnascar 仍能看到大量 `${WORKDIR}/${BP}` 和
-`${WORKDIR}/sources-unpack`，这是因为 poky 的 base.bbclass 在
-`S` 以 `${WORKDIR}` 开头时，会把 `${UNPACKDIR}/${BP}` 兼容搬移到
-`${WORKDIR}/${BP}`。它能工作，但新 recipe 建议用 `${UNPACKDIR}`，
-避免将来兼容逻辑移除后失效。MYIR 的 recipe 中两种写法都有（例如
-board-info 先写 S=${WORKDIR} 又改 S=${WORKDIR}/${BP}），属于历史遗留，
-不要原样复制到新代码。
-
-另外，不写 `subdir=${BP}` 的 `file://` 直接落在 `${UNPACKDIR}/文件名`，
-这也是 meta-swupdate-imx 使用 `${WORKDIR}/sources-unpack/swupdate.cfg`
-的原因。
-
-7) `${THISDIR}` 的边界
-
-`${THISDIR}` 在 recipe 解析时展开为 recipe 所在目录。它可以用于：
-
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-    LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=..."
-
-但不推荐在 do_install/do_deploy 中直接从 `${THISDIR}` 拷贝文件：
-
-    install -m 0644 "${THISDIR}/files/foo.txt" ${D}${sysconfdir}/
-
-这样绕过了 fetch/unpack，和 sstate、源码归档、可复现构建不友好。
-正确做法是通过 SRC_URI + ${UNPACKDIR}。MYIR 的 cst-signing-tools.bb
-最终在 do_deploy 里直接扫描 `${THISDIR}/files/*.txt`，就是这种写法，
-应在自己的 layer 中改成 SRC_URI + `${UNPACKDIR}`。
-
-8) `${MACHINE}` 用在路径/文件名里
-
-    例如：
-        FILESEXTRAPATHS:prepend := "${THISDIR}/files/${MACHINE}:"
-        SRC_URI = "file://fw_env.config.${MACHINE};subdir=${BP}"
-
-这意味着不同 MACHINE 需要对应的文件存在；如果换一个 MACHINE 编译，
-文件不存在会在 fetch 阶段报错。这类 recipe 建议：
-
-    PACKAGE_ARCH = "${MACHINE_ARCH}"
-    COMPATIBLE_MACHINE = "(myd-lmx9x-11x11)"
-
-并且为 machine 准备完整的文件集合。MYIR 的 myir-tools、uboot-env
-都使用了 `${MACHINE}` 路径，复制到 -learn 分支时要注意。
-
-9) 同名文件覆盖上游（文件名碰撞）
-
-Yocto 的 FILESPATH 按 layer 优先级和 FILESEXTRAPATHS 顺序寻找
-`file://foo`。如果你在自己的目录放一个和上游同名的 `foo`，且 recipe 的
-FILESEXTRAPATHS 指向它、layer 优先级又高于上游，就会覆盖上游文件。
-MYIR 的 busybox/simple.script 就是这样覆盖 poky 的 udhcpc 脚本：
-
-    meta-myir-bsp/recipes-core/busybox/busybox_%.bbappend 没有改 SRC_URI
-    （它沿用官方 bbappend，已有 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"）
-    该目录放了 simple.script，优先级高于 poky 的 files/simple.script
-
-注意：新 layer 如果要用这种办法，仍然需要自己的 bbappend 设置
-FILESEXTRAPATHS（或者通过其他方式让同目录进入 FILESPATH）；不能只把
-文件丢进 layer 就自动覆盖。
-这种技巧隐蔽但有效。缺点是阅读者很难发现；建议在 bbappend 中加注释
-说明“这里通过 FILESEXTRAPATHS 覆盖上游 simple.script”。
-
-10) bbappend 和 recipe 的解析顺序
-
-解析顺序大致是：
-
-    bitbake.conf -> local.conf -> bblayers.conf -> distro conf
-    -> machine conf -> bbappend/recipe
-
-所以：
-
-    - machine 里用 `=` 设置的值，recipe 里的 `=` 会覆盖它；
-    - recipe 里的 `?=` 不会覆盖 machine 已经设置的值；
-    - bbappend 的 `:append` 在 recipe 主体之后应用；
-    - 多个 bbappend 按 layer priority 从低到高应用。
-
-11) `SYSTEMD_AUTO_ENABLE` 和 service 文件
-
-    SYSTEMD_SERVICE:${PN} = "myapp.service"
-    SYSTEMD_AUTO_ENABLE:${PN} = "enable"
-
-只设置变量不够，service 文件必须安装到 `${systemd_system_unitdir}`。
-如果 package split 到 `${PN}-systemd` 等子包，需要同时设置
-`SYSTEMD_PACKAGES` 或对应的 `SYSTEMD_SERVICE:${PN}-xxx`。
-
-12) `PACKAGECONFIG` 的覆盖
-
-优先使用：
-
-    PACKAGECONFIG:append = " feature"
-    PACKAGECONFIG:remove = " badfeature"
-
-不要直接覆盖整个 PACKAGECONFIG，否则会丢掉 recipe 默认值。如果必须
-用 `=`，要把默认值一并写全。
-
-13) BBMASK、dynamic layer 和目录改名
-
-    - collection 名改了，LAYERDEPENDS / BBFILES_DYNAMIC 都要同步；
-    - 目录名改了，BBMASK 的字符串也要同步；
-    - 不要把 `BBFILES_DYNAMIC` 的匹配路径写成绝对路径；
-    - 出现 “Nothing PROVIDES” 时先看 dynamic layer 是否被激活。
-
-14) setup 脚本会改 meta-freescale 文件
-
-`hook_in_layer` 默认会把 meta-freescale 中同名 machine/bbclass 文件
-删除，并在终端打印 warning。执行 source setup 后：
-
-    git -C sources/meta-freescale status
-
-可能看到被删除的文件。这不是你的手改丢失，是 hook 机制。要恢复：
-
-    git -C sources/meta-freescale checkout -- <file>
-
-在 -learn 分支上尤其要小心，不要把 hook 删除的文件误提交进 git。
-
-15) 镜像变量和包名的空格
-
-    IMAGE_INSTALL:append = "foo"     错：和前面的包名粘连
-    IMAGE_INSTALL:append = " foo"    对
-    IMAGE_FSTYPES:append = " ext4"   对
-
-字符串末尾的反斜杠续行也容易漏掉空格或混入 tab。用
-`bitbake -e <image> | grep '^IMAGE_INSTALL='` 检查最终展开结果。
-
-14.17 新建 layer 自查清单
-
-建一个新 layer 或新 board 时，按下面顺序检查：
-
-    [ ] collection 名全局唯一，不和 meta-imx/meta-myir 重名
-    [ ] BBFILE_PATTERN 使用 ${LAYERDIR}/ 且立即展开
-    [ ] LAYERDEPENDS 使用的是 collection 名
-    [ ] LAYERSERIES_COMPAT 与 poky 系列名一致
-    [ ] machine conf 放在 conf/machine/，include 放在同层或正确路径
-    [ ] MACHINEOVERRIDES、tune、ATF_PLATFORM、SOC target 与 SoC 匹配
-    [ ] UBOOT_CONFIG 的 key 和 IMXBOOT_TARGETS 判断一致
-    [ ] KERNEL_DEVICETREE 中的路径和实际内核 DTS 路径一致
-    [ ] 所有本地文件都通过 SRC_URI + subdir 引入
-    [ ] 所有 recipe 都有 LICENSE 和 LIC_FILES_CHKSUM
-    [ ] do_install 安装的文件都在 FILES:${PN} 中
-    [ ] systemd 服务安装路径、SYSTEMD_SERVICE、SERVICE 名一致
-    [ ] machine 相关 recipe 设置 PACKAGE_ARCH = ${MACHINE_ARCH}
-    [ ] SRCREV 固定，不使用 AUTOREV
-    [ ] 不把 build 目录的 local.conf/bblayers.conf 手改当长期配置
-    [ ] bitbake-layers show-layers / show-appends 输出符合预期
-    [ ] bitbake -e 检查关键变量最终值
-    [ ] 清理 sstate 后能重新构建通过
-    [ ] 镜像内文件存在，license/QA 无警告
-    [ ] 确认没有无意提交 100644->100755 的文件模式变化
-
-14.18 在官方 -learn 分支上使用这些模板
-
-如果你采纳第 15.8 节的 -learn 方案，把上面模板中的：
-
-    meta-mine/... -> hub/meta-imx/meta-imx-bsp/... 或
-                     hub/meta-freescale/...
-    meta-myir...  -> 不要照抄目录改名
-
-并且遵守：
-
-    1. 一个提交只做一个功能，commit message 写清楚来源和落点；
-    2. 不要移植 INIT 的 10 个改名/注释差异；
-    3. 不要删除官方 63 个 machine conf；
-    4. 不要改官方 tools/imx-setup-release.sh 的文件名，
-       只在末尾加 SWUpdate 的 8 行；
-    5. 新增文件尽量保持和 MYIR 相同路径（只把 meta-myir-* 换成
-       meta-imx-*/meta-freescale），方便双向 diff；
-    6. 对官方已有文件的修改（systemd、udev、psplash、imx-boot、
-       u-boot、linux）用独立提交，便于以后 rebase；
-    7. 发现 MYIR 写法有问题（同名文件覆盖、bashism、脚本竞态等）
-       不要盲目照抄，先在新分支上记录问题再修正。
-===============================================================================
-十五、维护和升级策略
-===============================================================================
-
-15.1 保留官方基线
-
-建议在仓库中保留：
-
-    sources/meta-imx       官方 NXP 基线（只读对照）
-    sources/meta-myir      MYIR 厂商 BSP（只读对照）
-    sources/meta-mine      自己的独立 layer；或者你的 hub -learn 分支
-
-不要把 meta-imx 删掉。它的价值是：
-
-    - 对照官方实现
-    - 升级时做 diff
-    - 查 NXP 原始配置
-    - 看官方 recipe 的完整逻辑
-
-15.2 提取 MYIR 的 vendor delta
-
-常用命令：
-
-    cd /home/pp/project/imx/sources
-
-    # 1. 看 MYIR 从官方复制后做了哪些提交
-    git -C meta-myir log --reverse --oneline b7ebc3e3bb..HEAD
-
-    # 2. 看每个提交改了什么
-    git -C meta-myir show --stat <commit>
-    git -C meta-myir show <commit>
-
-    # 3. 对照 bsp 层
-    diff -ru --exclude=.git \
-        meta-imx/meta-imx-bsp \
-        meta-myir/meta-myir-bsp
-
-    # 4. 对照 sdk 层
-    diff -ru --exclude=.git \
-        meta-imx/meta-imx-sdk \
-        meta-myir/meta-myir-sdk
-
-    # 5. 只看文件名差异
-    diff -rq --exclude=.git \
-        meta-imx/meta-imx-bsp \
-        meta-myir/meta-myir-bsp
-
-15.3 升级 NXP 版本
-
-推荐流程：
-
-    1. 取新版本官方 meta-imx；
-    2. 对比旧版本官方和新版本官方，得到 NXP 的变更；
-    3. 对比旧版本官方和 MYIR，得到 MYIR 的 vendor delta；
-    4. 把 vendor delta 重新应用到新版本官方上；
-       如果你采用 15.8 节的 -learn 分支方案，这一步就是 git rebase
-       到新官方 tag，并处理冲突；
-    5. 重点检查：
-        - machine conf
-        - imx-boot 签名流程
-        - systemd/udev/psplash 的 do_install append
-        - U-Boot/Kernel 的 SRC_URI/SRCREV
-        - distro feature
-        - image recipe
-    6. 编译、上板、回归测试。
-
-不要直接把新 meta-imx 覆盖到 meta-myir 上，否则会丢失 MYIR 的板级和
-产品化修改。
-
-15.4 升级 MYIR BSP
-
-如果 MYIR 发布新版本：
-
-    1. 先看它的 git log，找出新增提交；
-    2. 重点看 machine、recipes-myir、imx-boot、systemd、udev、swupdate；
-    3. 如果自己的修改在独立 layer，直接更新 meta-myir 即可；
-    4. 如果自己直接改了 meta-myir，需要合并冲突。
-
-15.5 版本管理建议
-
-    - 每个产品一个分支；
-    - 每个提交只做一件事；
-    - commit message 写清楚改的是哪个 machine/recipe；
-    - 不要把所有本地修改堆在一个 commit；
-    - 保留官方 tag 和 manifest revision；
-    - 记录 U-Boot/Kernel 的 SRCREV；
-    - 记录测试过的镜像版本。
-
-15.6 构建配置不要只改 build 目录
-
-再次强调：
-
-    build-lmx9x/conf/local.conf
-    build-lmx9x/conf/bblayers.conf
-
-会被 myir-setup-release.sh 从 .org 恢复。
-
-长期配置应放在：
-
-    meta-mine/conf/distro/mydistro.conf
-    meta-mine/conf/machine/myboard.conf
-    meta-mine/conf/layer.conf
-    local.conf.org
-    site.conf
-
-15.7 安全启动和 OTA 的维护
-
-    - 密钥、证书、公钥要版本化；
-    - 私钥不要进 git；
-    - SWUpdate 公钥要和签名私钥匹配；
-    - U-Boot 环境偏移要和 fw_env.config 匹配；
-    - A/B 分区大小要预留足够空间；
-    - 升级失败要能回滚；
-    - 量产前做断电测试。
-
-
-
-15.8 在官方 meta-imx / meta-freescale 的 -learn 分支上复现（推荐给你）
-
-这一节专门对应用户的目标：
-
-    不再维护一份完整的 meta-myir fork；
-    而是在 hub 下用官方 meta-imx / meta-freescale 建 -learn 分支；
-    从官方分支出发，一步一步把 MYIR 真正有功能的改动移植过来；
-    以后直接跟着 NXP 官方 tag/分支升级。
-
-15.8.1 为什么不直接改 meta-myir
-
-meta-myir 的问题是“所有东西都集中在一个 fork 里”：
-
-    - 707 个文件全部复制，无法从 git 历史区分上游和厂商；
-    - INIT 是新的根提交，没有 NXP 历史，不能 merge；
-    - 删掉了 63 个官方 machine conf，官方新板卡和修复也被删掉；
-    - 改了目录名和 collection 名，所有路径都要跟着改；
-    - 升级 6.12.49-2.2.0 -> 新版本时，只能重新做一次整体 diff。
-
--learn 分支的好处是：
-
-    - 上游历史完整保留；
-    - 你的改动是普通提交，可以 rebase 到新官方 tag；
-    - 与官方对比只需要 `git diff <官方tag>..learn`；
-    - 只移植真正有功能的改动，不复制改名噪音。
-
-15.8.2 基线版本要固定
-
-不要直接在“官方分支最新 HEAD”上开始，因为 branch 随时会动。先固定到
-manifest 指定的版本：
+本章是全文的操作重点，对应文档目的第 5 条：
+
+    不 fork 整份 meta-myir；
+    在官方 meta-imx / meta-freescale 的 -learn 分支上，
+    一步一步复现 MYIR 的有效修改，以便以后同步官方更新。
+
+和前面章节的关系：
+
+    第 4 章      告诉你 INIT 哪些改了、哪些只是改名/噪音；
+    第 16 章     每个 MYIR 提交的逐文件台账和落点；
+    第 17 章     每个关键文件的逐 hunk 分析和坑点；
+    第 18 章     140 个净差异文件的完整清单和落点；
+    本章         把这些信息串成一条可以照着执行、验证、升级的路线。
+
+14.1 路线 C 的目标、边界和原则
+
+14.1.1 路线 C 不是“把 meta-myir 复制一遍再改路径”
+
+要把三件事分开：
+
+    1) 只读参考资料：
+         /home/pp/project/imx/sources/meta-myir      （MYIR 的 fork）
+         /home/pp/project/imx/sources/meta-imx       （官方 tag 基线）
+         /home/pp/project/imx/sources/meta-freescale （官方社区基线）
+       它们用于对照、查原始实现；不要把它们当成你要提交的 -learn 分支。
+
+    2) 真正要修改并提交的 -learn 分支：
+         /home/pp/project/hub/meta-imx
+         /home/pp/project/hub/meta-freescale
+       它们从官方对应 tag/revision 创建，保留完整 NXP/社区 git 历史。
+
+    3) 构建目录：
+         /home/pp/project/imx/build-learn（示例名字）
+       BBLAYERS 只挂 hub/meta-imx 和 hub/meta-freescale 的 -learn 分支，
+       绝对不要同时挂 meta-myir 或 sources 下的原版 meta-imx/meta-freescale。
+
+路线 C 的核心原则：
+
+    官方文件能不动就不动；
+    必须改官方已有文件时，只改 MYIR 真正有功能的 hunk；
+    MYIR 新加的 recipe/文件，尽量保持原相对路径（只换仓库根目录名）；
+    不复制 MYIR 的仓库改名、README/SCR 文本替换和 63 个 machine 删除；
+    不把临时开发写法（AUTOREV、bgithub 镜像、根目录误提交 patch）带过去；
+    每个提交只做一件可解释的事，提交后能单独回滚；
+    私钥、大二进制文件单独评估，不进入公开分支；
+    每做一步都用 git diff、bitbake-layers、bitbake -e、实际构建来验证。
+
+14.1.2 两种学习/落地节奏
+
+你有两种方式达到等价的 -learn 分支：
+
+方式 1：按主题分组（推荐，分支历史干净）
+
+    把 37 个功能提交归并成约 8 个主题提交：
+        machine/include、U-Boot/Kernel 固定、系统集成、
+        私有 recipe、镜像、SWUpdate、安全启动、收尾修正。
+    每个主题提交都尽量完整、可解释；有些 MYIR 中间提交（比如首版
+    cst-signing-tools、首版 myir-swupdate.sh、3 分区 dual 脚本）
+    在最终版已经被重写，直接落最终版即可。
+
+方式 2：严格按 MYIR 的 37 个提交顺序重放（适合学习过程）
+
+    在临时分支或学习笔记里按第 16 章顺序逐个应用，最后会经过一些
+    “先写成这样、后面再改”的中间状态：
+        - 606 删了 63 个 machine，但你在 -learn 分支不要删；
+        - 2 个提交后 machine 从 myd-lmx9x 改名为 myd-lmx9x-11x11；
+        - 55da 把 myir-image-core 改名为 myir-image-emmc；
+        - 3205 的 dual 脚本是 3 分区，59c 改成 4 分区，
+          ee83 再把 KERNEL_DTB_SIZE 从 100 改成 200；
+        - 7ae 重写 myir-swupdate.sh 为写 conf.d，不再直接跑 swupdate；
+        - ee83 的 cst 是 git 拉代码+运行时生成密钥，922e 重写为本地
+          files 部署；b099 的 openssl-native 依赖在 922e 后作废；
+        - ee83 还误提交了一个根目录 patch，b7de 删除它。
+    如果按顺序重放，不要把删除 63 个 machine、误提交根目录 patch、
+    改错 KERNEL_DTB_SIZE 等中间错误带进最终的分支；可以在临时分支
+    体验，再整理成最终提交。
+
+无论采用哪种方式，最终目的都是得到：
+
+    - hub/meta-imx 的 -learn 分支：相对官方 tag 只有 MYIR 真正有效的
+      machine/镜像/recipe/系统集成/OTA/安全启动修改；
+    - hub/meta-freescale 的 -learn 分支：只新增 MYIR 的 machine include
+      和 machine conf（或按方案 2 把 machine conf 放 meta-imx-bsp）；
+    - 能正常 bitbake，能和 MYIR 源码对照，能 rebase 到下一版官方。
+
+14.2 固定基线、仓库布局和命名约定
+
+14.2.1 官方基线（必须固定到 manifest 对应版本）
 
     meta-imx:
-        tag    = rel_imx_6.12.49_2.2.0
-        commit = 1cfbbb8f9ce1d6071775ea6083b79d98597c8206
-        branch = walnascar-6.12.49-2.2.0
+        仓库：https://github.com/nxp-imx/meta-imx.git
+        tag：rel_imx_6.12.49_2.2.0
+        commit：1cfbbb8f9ce1d6071775ea6083b79d98597c8206
+        上游分支：walnascar-6.12.49-2.2.0
+        子层：meta-imx-bsp、meta-imx-sdk、meta-imx-ml、meta-imx-v2x、
+              meta-imx-cockpit（当前构建不挂 cockpit）
+        文件数：707（和 MYIR INIT 相同）
 
     meta-freescale:
-        commit = 3d2781ad200846183ee3f3391f49512d0ef1b529
-        branch = walnascar
+        仓库：https://github.com/Freescale/meta-freescale.git
+        manifest revision：3d2781ad200846183ee3f3391f49512d0ef1b529
+        上游分支：walnascar
+        内容：conf/machine/include/imx-base.inc、imx93-evk.inc、
+              tune-cortexa55.inc、machine conf、classes 等通用 i.MX 配置
 
-其中 meta-freescale 的 3d2781ad 是 manifest 里的 revision。官方
-walnascar 分支的 tip 可能比它新（当前 hub/meta-freescale 若是
-0e1c23eed，就比 manifest 新），所以要多做一步：
+    manifest 文件：
+        /home/pp/project/hub/imx-manifest/imx-6.12.49-2.2.0_dev.xml
 
-    git merge-base --is-ancestor 3d2781ad HEAD && echo OK
+    注意：当前 hub/meta-freescale 如果已经在 walnascar 分支的更新提交上
+    （例如 0e1c23eed），它可能比 manifest 的 3d2781ad 新。要精确对照
+    6.12.49-2.2.0，应把 -learn 分支建在 3d2781ad；如果想直接追社区
+    最新，可以另建分支从 origin/walnascar 出发，不要把两种基线混在
+    一个分支里，否则对比结果会出现社区新修复的噪音。
 
-如果要精确复现本指南的 6.12.49-2.2.0，以 3d2781ad 为起点；如果要
-跟踪社区最新修复，可以另建分支从 origin/walnascar 出发，不要和
-“精确对照分支”混在一起。
+14.2.2 目录和分支命名（示例，可按你的习惯微调，但保持唯一）
 
-15.8.3 创建 -learn 分支（clone 或 worktree 两种方式）
+    /home/pp/project/hub/meta-imx
+        本地分支：walnascar-6.12.49-2.2.0-learn
+        基线：rel_imx_6.12.49_2.2.0（1cfbbb8f...）
+        建议记录：提交信息里写 `base: rel_imx_6.12.49_2.2.0`
 
-方式 A：在 hub 下 clone 官方仓库
+    /home/pp/project/hub/meta-freescale
+        本地分支：walnascar-learn
+        基线：3d2781ad200846183ee3f3391f49512d0ef1b529
+        建议记录：提交信息里写 `base: manifest 3d2781ad`
+
+    /home/pp/project/imx/build-learn
+        构建目录（只是示例；也可以用 build-myboard 等）
+
+    只读对照目录：
+        /home/pp/project/imx/sources/meta-myir
+        /home/pp/project/imx/sources/meta-imx
+        /home/pp/project/imx/sources/meta-freescale
+
+    原则：
+        - -learn 分支名带 -learn，避免和官方分支/master/tag 混淆；
+        - 不要在官方 tag 上 detached HEAD 直接改；
+        - 不要把 sources/meta-myir 或 sources/meta-imx 挂进 build-learn 的
+          BBLAYERS；
+        - hub 下的两个 -learn 分支必须配套使用：meta-imx 的 -learn 依赖
+          hub/meta-freescale（或至少同版本 meta-freescale），不要一边用
+          hub 一边用 sources 里另一版本的 meta-freescale。
+
+14.3 创建、检查或修复 -learn 分支
+
+14.3.1 先检查 hub 下是否已有半成品
+
+    cd /home/pp/project/hub
+    ls -la
+
+    for d in meta-imx meta-freescale; do
+        echo "=== $d ==="
+        git -C "$d" remote -v 2>/dev/null
+        git -C "$d" status --short 2>/dev/null
+        git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null
+        git -C "$d" rev-parse HEAD 2>/dev/null
+    done
+
+如果出现下面的情况，说明 clone 不完整/损坏：
+
+    - `fatal: failed to resolve HEAD as a valid ref`
+    - `.git` 存在但没有有效 HEAD
+    - `git status` 报错
+    - 远程 URL 不对
+
+如果确认该目录没有你需要的本地提交/改动，可以删除后重新 clone；
+如果已有你的改动，先不要删除，先备份或修复远程和 refs。
+
+14.3.2 方式 A：在 hub 下 clone 官方仓库
+
+meta-imx：
 
     cd /home/pp/project/hub
     git clone https://github.com/nxp-imx/meta-imx.git meta-imx
     cd meta-imx
+    git remote -v
     git fetch origin --tags
+    git show-ref --tags | grep rel_imx_6.12.49_2.2.0
     git switch -c walnascar-6.12.49-2.2.0-learn \
         rel_imx_6.12.49_2.2.0
+
+如果要从“官方分支”而不是 tag 建：
+
+    git fetch origin walnascar-6.12.49-2.2.0
+    git rev-parse origin/walnascar-6.12.49-2.2.0
+    git switch -c walnascar-6.12.49-2.2.0-learn \
+        origin/walnascar-6.12.49-2.2.0
+    # 正常应和 tag 指向同一 commit：
+    #   1cfbbb8f9ce1d6071775ea6083b79d98597c8206
+
+meta-freescale：
 
     cd /home/pp/project/hub
     git clone https://github.com/Freescale/meta-freescale.git meta-freescale
     cd meta-freescale
+    git remote -v
     git fetch origin
+    git cat-file -t 3d2781ad200846183ee3f3391f49512d0ef1b529
     git switch -c walnascar-learn \
         3d2781ad200846183ee3f3391f49512d0ef1b529
 
-如果 3d2781ad 不在浅克隆历史里，使用完整克隆或执行：
+如果 `git cat-file -t` 或 switch 报找不到 commit（浅克隆/历史里没有）：
 
     git fetch --unshallow
     git fetch origin 3d2781ad200846183ee3f3391f49512d0ef1b529
 
-方式 B：利用已同步的 sources 仓库建 git worktree（更省空间）
+或者直接重新完整 clone（不要 `--depth 1`）。
+
+如果你要从官方分支 origin/walnascar 的最新提交开始（而不是 manifest
+的 3d2781ad），可以：
+
+    git switch -c walnascar-learn origin/walnascar
+
+但请记住：社区 walnascar 的 tip 可能比 manifest 新（例如
+hub/meta-freescale 已有 0e1c23eed），这样得到的 -learn 分支和本指南
+“精确对照 6.12.49-2.2.0”时会有额外社区变更。建议：
+
+    - 精确对照/学习：基于 manifest 的 3d2781ad；
+    - 追社区最新：另建分支，记录起始 commit，不要把两种基线混用。
+
+如果你是从自己的 fork clone，想以后跟官方：
+
+    git remote add imx https://github.com/nxp-imx/meta-imx.git
+    git remote add community https://github.com/Freescale/meta-freescale.git
+    git fetch imx --tags
+    git fetch community
+
+远程名不固定，下面所有命令里的 `origin` 按你实际远程名替换即可；
+关键是能 fetch 到官方 tag/revision。
+
+14.3.3 方式 B：利用 sources 仓库建 worktree（节省空间）
+
+如果 sources/meta-imx 和 sources/meta-freescale 已经有完整 git 仓库：
 
     git -C /home/pp/project/imx/sources/meta-imx \
         worktree add /home/pp/project/hub/meta-imx \
@@ -3993,209 +3065,2087 @@ walnascar 分支的 tip 可能比它新（当前 hub/meta-freescale 若是
         -b walnascar-learn \
         3d2781ad200846183ee3f3391f49512d0ef1b529
 
-注意：worktree 不能和已有同名分支/目录冲突；如果 hub/meta-imx 或
-hub/meta-freescale 已存在，先确认它的分支和 HEAD，不要强行覆盖。
-如果该目录是之前 clone 到一半的残缺仓库，先检查 `.git` 状态和
-`git status`，确认是空/残缺后再重新 clone。
+注意：
 
-15.8.4 让构建使用 -learn 分支
+    - worktree 目标目录必须不存在或为空；
+    - 同名本地分支不能已经存在（可用 `git branch --list` 检查）；
+    - sources/meta-freescale 当前工作区若已有未提交改动（例如
+      `D conf/machine/include/imx95-evk.inc`），worktree 分支不受其影响，
+      但不要在那个工作区误提交这些删除；
+    - worktree 会共享 .git 对象库，删除 hub 目录时用
+      `git -C sources/... worktree remove ...`，不要直接 rm 破坏元数据。
 
-官方 imx-setup-release.sh 会固定把 `sources/meta-imx` 和
-`sources/meta-freescale` 加入 BBLAYERS。要使用 hub 下的 -learn 分支，
-需要保证 BBLAYERS 中：
+14.3.4 创建后的必做检查
 
-    [ ] 不包含 sources/meta-imx 下的 meta-imx-bsp/sdk/ml/v2x
-    [ ] 不包含 sources/meta-myir 下的 meta-myir-*（任何一套）
-    [ ] 只包含 hub/meta-imx/meta-imx-*（-learn 分支）
-    [ ] 只包含 hub/meta-freescale（-learn 分支，不要和 sources/meta-freescale 同时出现）
-    [ ] 其他 layer（poky、meta-openembedded、meta-arm、swupdate 等）按官方
-        setup 脚本保留
+在 hub/meta-imx：
 
-可以先用原脚本生成 build-learn 的 conf，再修改 bblayers.conf：
+    git branch --show-current
+    git log -1 --oneline --decorate
+    git describe --tags --always
+    git status --short
+    git merge-base --is-ancestor rel_imx_6.12.49_2.2.0 HEAD && echo BASE_OK
+
+期望：
+
+    - 当前分支是 walnascar-6.12.49-2.2.0-learn（不是 detached HEAD）；
+    - log 显示 1cfbbb8f...；describe 包含 rel_imx_6.12.49_2.2.0；
+    - status 为空；
+    - BASE_OK。
+
+在 hub/meta-freescale：
+
+    git branch --show-current
+    git log -1 --oneline --decorate
+    git status --short
+    test "$(git rev-parse HEAD)" = "3d2781ad200846183ee3f3391f49512d0ef1b529" && echo BASE_OK
+
+期望：
+
+    - 当前分支 walnascar-learn；
+    - HEAD 正好是 3d2781ad...；
+    - status 为空。
+
+14.3.5 提交前配置和只读对照
+
+    git -C /home/pp/project/hub/meta-imx config user.name  "..."
+    git -C /home/pp/project/hub/meta-imx config user.email "..."
+
+    git -C /home/pp/project/hub/meta-freescale config user.name  "..."
+    git -C /home/pp/project/hub/meta-freescale config user.email "..."
+
+不要把 sources/meta-myir 加进 hub 仓库的 remote 或 submodule；它只是
+只读对照。需要看某文件时直接用：
+
+    git -C /home/pp/project/imx/sources/meta-myir show HEAD:meta-myir-bsp/...
+    diff -u /home/pp/project/imx/sources/meta-myir/... \
+            /home/pp/project/hub/meta-imx/...
+
+14.4 让 build-learn 构建环境使用 -learn 分支
+
+14.4.1 BBLAYERS 必须满足的硬条件
+
+    [ ] 不包含 sources/meta-myir 下的任何 meta-myir-* 层
+    [ ] 不包含 sources/meta-imx 下的任何 meta-imx-bsp/sdk/ml/v2x 层
+    [ ] 不包含 sources/meta-freescale
+    [ ] 包含 hub/meta-imx/meta-imx-bsp
+    [ ] 包含 hub/meta-imx/meta-imx-sdk
+    [ ] 包含 hub/meta-imx/meta-imx-ml
+    [ ] 包含 hub/meta-imx/meta-imx-v2x
+    [ ] 包含 hub/meta-freescale（只一份）
+    [ ] 其他层（poky、meta-openembedded、meta-arm、meta-nxp-*、
+        meta-swupdate、meta-swupdate-imx、meta-security、meta-virtualization、
+        meta-qt6、meta-clang、meta-freescale-ml 等）按官方 setup 结果保留
+    [ ] meta-imx-cockpit 不挂入（官方构建默认也不挂；MYIR 同样未挂）
+
+原因：
+
+    - meta-myir-bsp 和 meta-imx-bsp 都声明 BBFILE_COLLECTIONS =
+      fsl-bsp-release；
+    - meta-freescale 声明 freescale-layer；
+    - sources/ 和 hub/ 如果同时挂两个同名 collection，bitbake 会报
+      collection 重复，或无法确定哪个 recipe/bbappend 生效。
+
+推荐在 build-learn/conf/bblayers.conf 中直接写绝对路径，避免
+`${BSPDIR}/../hub/...` 相对路径在不同 cwd 下混淆：
+
+    BBLAYERS += "/home/pp/project/hub/meta-freescale"
+    BBLAYERS += "/home/pp/project/hub/meta-imx/meta-imx-bsp"
+    BBLAYERS += "/home/pp/project/hub/meta-imx/meta-imx-sdk"
+    BBLAYERS += "/home/pp/project/hub/meta-imx/meta-imx-ml"
+    BBLAYERS += "/home/pp/project/hub/meta-imx/meta-imx-v2x"
+
+同时删除 bblayers.conf 中原有的：
+
+    ${BSPDIR}/sources/meta-freescale
+    ${BSPDIR}/sources/meta-myir/meta-myir-bsp
+    ${BSPDIR}/sources/meta-myir/meta-myir-sdk
+    ${BSPDIR}/sources/meta-myir/meta-myir-ml
+    ${BSPDIR}/sources/meta-myir/meta-myir-v2x
+
+14.4.2 怎么得到 build-learn 的初始 conf
+
+先注意一个容易忽略的点：imx-6.12.49-2.2.0_dev.xml 里有 linkfile：
+
+    <linkfile src="tools/myir-setup-release.sh" dest="myir-setup-release.sh" />
+
+所以 /home/pp/project/imx/myir-setup-release.sh 实际指向
+sources/meta-myir/tools/myir-setup-release.sh，不是 hub/meta-imx 的脚本；
+可以用 `readlink -f ./myir-setup-release.sh` 确认。下面的方式只是生成
+build-learn 骨架，生成后必须按 14.4.1 修改 BBLAYERS；也可以完全不用
+这个 linkfile，按方式 2/3 自己写 conf。
+
+方式 1（最省事，但要注意副作用）：
 
     cd /home/pp/project/imx
     EULA=1 DISTRO=fsl-imx-xwayland MACHINE=myd-lmx9x-11x11 \
         source ./myir-setup-release.sh -b build-learn
 
-然后把 build-learn/conf/bblayers.conf 中：
+然后用编辑器修改 build-learn/conf/bblayers.conf 和
+build-learn/conf/bblayers.conf.org（如果已经生成）：
+    - 把 sources/meta-freescale 替换为 hub/meta-freescale；
+    - 把 4 个 meta-myir 层替换为 4 个 hub/meta-imx 层；
+    - 不要改其他 layer 行；
+    - local.conf 中保留 ACCEPT_FSL_EULA = "1"。
 
-    ${BSPDIR}/sources/meta-freescale
-        -> /home/pp/project/hub/meta-freescale
+注意 myir-setup-release.sh 会：
 
-    ${BSPDIR}/sources/meta-myir/meta-myir-bsp
-        -> /home/pp/project/hub/meta-imx/meta-imx-bsp
-    ${BSPDIR}/sources/meta-myir/meta-myir-sdk
-        -> /home/pp/project/hub/meta-imx/meta-imx-sdk
-    ${BSPDIR}/sources/meta-myir/meta-myir-ml
-        -> /home/pp/project/hub/meta-imx/meta-imx-ml
-    ${BSPDIR}/sources/meta-myir/meta-myir-v2x
-        -> /home/pp/project/hub/meta-imx/meta-imx-v2x
+    1) 调用 hook_in_layer meta-myir/...，默认把 sources/meta-freescale
+       中同名 machine/include/bbclass 文件删除并打印 WARNING；
+    2) 从 local.conf.org / bblayers.conf.org 恢复配置后重写 conf；
+    3) 末尾追加 meta-swupdate-imx / meta-swupdate（如果存在）。
 
-并删除所有 `sources/meta-myir/*` 行和原来的 `sources/meta-freescale`。
-由于 setup 脚本会从 bblayers.conf.org 重置 conf，若反复 source，需要
-同步修改 bblayers.conf.org，或用独立 wrapper 脚本生成，不要把编辑
-只留在 bblayers.conf 里。
+如果改用 sources/meta-imx/tools/imx-setup-release.sh 生成骨架，也会
+调用 hook_in_layer meta-imx/...，在 BBLAYERS 中写入的是
+sources/meta-imx/meta-imx-*；同样要按 14.4.1 替换成 hub 的路径，
+不能直接拿去构建 -learn 分支。
+
+因此：
+
+    - source 之后要检查 `git -C /home/pp/project/imx/sources/meta-freescale status`，
+      不要把这些 hook 删除误当作你的修改提交；
+    - 再次 source 脚本会覆盖你在 build-learn/conf 里的手工修改，除非
+      同步改 .org 或之后不再 source 该脚本；
+    - FSL_EULA_FILE 原本指向 sources/meta-imx/LICENSE.txt，文件存在即可；
+      如果想完全指向 learn 基线，可以改成
+      /home/pp/project/hub/meta-imx/LICENSE.txt，但两者内容相同。
+
+方式 2（更干净，不碰 sources/meta-freescale）：
+
+    1. 复制一份现有 build-lmx9x/conf/local.conf 和 bblayers.conf 到
+       build-learn/conf/（或者让 build-learn/conf 成为你自己的模板）；
+    2. 手动把 MACHINE/DISTRO/ACCEPT_FSL_EULA、DL_DIR、SSTATE_DIR 等
+       复制/调整；
+    3. 按 14.4.1 写 bblayers.conf；
+    4. 使用前执行：
+           cd /home/pp/project/imx
+           export BSPDIR=/home/pp/project/imx
+           source sources/base/setup-environment build-learn
+       或直接：
+           cd /home/pp/project/imx/build-learn
+           source ../sources/base/setup-environment .
+
+方式 3（建议长期使用）：写一个自己的小 bootstrap 脚本（例如
+hub/setup-learn-build.sh），只做：
+
+    - 创建 build-learn/conf；
+    - 写入固定的 local.conf / bblayers.conf；
+    - 指向 hub/meta-imx、hub/meta-freescale；
+    - 不调用 hook_in_layer，不改 sources 下任何文件。
+
+无论哪种方式，都不要把“手改 build-learn/conf/bblayers.conf”作为唯一
+记录；如果以后还会 source setup 脚本，要同时维护 .org 或使用自己的
+bootstrap。
+
+14.4.3 BBLAYERS 验证命令
+
+    cd /home/pp/project/imx/build-learn
+    source ../sources/base/setup-environment .
+
+    bitbake-layers show-layers | tee /tmp/layers.txt
+
+    grep -E 'meta-imx|meta-freescale|meta-myir' /tmp/layers.txt
+    grep -E 'fsl-bsp-release|fsl-sdk-release|freescale-layer' /tmp/layers.txt
+
+期望：
+
+    - fsl-bsp-release 只出现一次，路径是
+      /home/pp/project/hub/meta-imx/meta-imx-bsp；
+    - fsl-sdk-release 路径是 hub/meta-imx/meta-imx-sdk；
+    - freescale-layer 路径是 hub/meta-freescale；
+    - 看不到 meta-myir；
+    - 看不到 sources/meta-imx 或 sources/meta-freescale。
+
+再看解析是否正常：
+
+    bitbake -p
+
+如果报 collection 重复，按 14.11 的“BBLAYERS 重复”处理。
+
+14.5 落点规则：MYIR 的每个文件应该去哪里
+
+14.5.1 路径换算总规则
+
+从 MYIR 仓库到官方 -learn 仓库，固定按下面换算：
+
+    MYIR 路径                                        -learn 落点
+    ------------------------------------------------  ------------------------------------------------
+    meta-myir-bsp/conf/machine/myd-lmx9x-11x11.conf   hub/meta-freescale/conf/machine/myd-lmx9x-11x11.conf
+                                                      （推荐方案 1；也可放 meta-imx-bsp/conf/machine/）
+    meta-myir-bsp/conf/machine/include/               hub/meta-freescale/conf/machine/include/
+      myir-lmx9x-evk.inc                                myir-lmx9x-evk.inc（推荐方案 1）
+                                                      （也可放 meta-imx-bsp/conf/machine/include/）
+    meta-myir-bsp/recipes-*/...                       hub/meta-imx/meta-imx-bsp/recipes-*/...
+    meta-myir-bsp/recipes-myir/...                     hub/meta-imx/meta-imx-bsp/recipes-myir/...
+    meta-myir-sdk/recipes-fsl/images/...              hub/meta-imx/meta-imx-sdk/recipes-fsl/images/...
+    meta-myir-sdk/其他...                             hub/meta-imx/meta-imx-sdk/对应路径
+    meta-myir-ml/...                                  hub/meta-imx/meta-imx-ml/...（MYIR 未改，可不动）
+    tools/myir-setup-release.sh                       hub/meta-imx/tools/imx-setup-release.sh
+                                                      （不要改名；只追加 SWUpdate 8 行）
+    README.md / SCR / SBOM                           不移植到 -learn 分支
+    meta-imx-bsp/... 中删除的 63 个 machine           不删除，保留官方文件
+
+一个常见误区：
+
+    `meta-myir-bsp/recipes-myir/...` 里 recipes-myir 的短横线名字
+    不是 Yocto 规定的，但官方 meta-imx-bsp/conf/layer.conf：
+        BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
+                    ${LAYERDIR}/recipes-*/*/*.bbappend"
+    会自动匹配 recipes-*，所以可以把 recipes-myir/ 原样搬过去，
+    不需要修改 layer.conf。前提是保持两级目录结构：
+        meta-imx-bsp/recipes-myir/<recipe-name>/<recipe>.bb
+
+14.5.2 板级 machine/include 的两种放法
+
+方案 1（推荐，和 NXP 官方结构一致）：
+
+    hub/meta-freescale/conf/machine/include/myir-lmx9x-evk.inc
+    hub/meta-freescale/conf/machine/myd-lmx9x-11x11.conf
+
+    理由：
+        - 官方专用板 machine conf 放在 meta-freescale/conf/machine，
+          例如 imx93-11x11-lpddr4x-evk.conf；
+        - 官方 SoC 公共 include 放在 meta-freescale/conf/machine/include，
+          例如 imx93-evk.inc；
+        - meta-imx/meta-imx-bsp/conf/machine 主要放 consolidated machine、
+          NXP 板级 include 等，MYIR 原来是把两份都放进 meta-myir-bsp；
+        - 放在 meta-freescale 可以让 meta-imx 只保留 recipe/image/OTA/
+          secure-boot 的改动，职责更清晰。
+    machine conf 里保持：
+        require include/myir-lmx9x-evk.inc
+
+方案 2（和 MYIR 路径一一对应，方便逐文件 diff）：
+
+    hub/meta-imx/meta-imx-bsp/conf/machine/include/myir-lmx9x-evk.inc
+    hub/meta-imx/meta-imx-bsp/conf/machine/myd-lmx9x-11x11.conf
+    machine conf 里同样：
+        require include/myir-lmx9x-evk.inc
+
+不要混用：
+
+    - 不能把 include 放 meta-freescale、machine 放 meta-imx-bsp 却仍用
+      `require include/myir-lmx9x-evk.inc`（除非你验证过 BBPATH 能找到，
+      否则建议显式改用 `require conf/machine/include/myir-lmx9x-evk.inc`，
+      并实际 bitbake -p 验证）；
+    - 两个方案只选一个，别在两个仓库各放一份同名文件，否则又会出现
+      machine 文件/override 顺序不确定。
+
+14.5.3 需要修改的 7 个官方已有文件
+
+MYIR 的 INIT..HEAD 净差异里，只有 7 个是修改官方已有文件：
+
+    meta-myir-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+        -> hub/meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+
+    meta-myir-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+        -> hub/meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+
+    meta-myir-bsp/recipes-core/psplash/psplash_git.bbappend
+        -> hub/meta-imx/meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend
+
+    meta-myir-bsp/recipes-core/systemd/systemd_%.bbappend
+        -> hub/meta-imx/meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
+
+    meta-myir-bsp/recipes-core/udev/udev-extraconf_%.bbappend
+        -> hub/meta-imx/meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
+
+    meta-myir-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+        -> hub/meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+
+    tools/myir-setup-release.sh
+        -> hub/meta-imx/tools/imx-setup-release.sh
+        （不改文件名，只按 14.6.6 追加 8 行 SWUpdate layer）
+
+这 7 个文件里，每一个都只移植与功能相关的 hunk；具体 hunk 和逐行解释
+见第 17 章。
+
+14.5.4 MYIR 新增文件的分类落点
+
+    hub/meta-freescale（新增 2 个文件）：
+        conf/machine/include/myir-lmx9x-evk.inc
+        conf/machine/myd-lmx9x-11x11.conf
+
+    hub/meta-imx/meta-imx-bsp（新增）：
+        recipes-bsp/libubootenv/{libubootenv_%.bbappend,files/...patch}
+        recipes-bsp/uboot-env/{uboot-env.bb,files/fw_env.config.myd-lmx9x-11x11}
+        recipes-bsp/u-boot/{u-boot-imx_%.bbappend,files/ahab.cfg}
+        recipes-core/busybox/busybox/simple.script
+        recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
+        recipes-core/psplash/files/{myir_logo.png,0001-FEAT-set-psplash-backgroup-black.patch}
+        recipes-core/udev/udev-extraconf/mount.sh
+        dynamic-layers/meta-arm/recipes-security/optee/optee-examples_4.8.0.bb
+        recipes-myir/auto-wifi/...
+        recipes-myir/autorun-script/...
+        recipes-myir/board-info/...
+        recipes-myir/cst-signing-tools/...
+        recipes-myir/myir-fac-burn/...
+        recipes-myir/myir-lvgl/...
+        recipes-myir/myir-test-function/...
+        recipes-myir/myir-tools/...
+        recipes-myir/ppp-quectel/...
+        recipes-myir/swupdate/...
+
+    hub/meta-imx/meta-imx-sdk（新增）：
+        recipes-fsl/images/myir-image-emmc.bb
+        recipes-fsl/images/myir-image-burn.bb
+
+    hub/meta-imx/tools（修改 8 行）：
+        imx-setup-release.sh
+
+    不需要移植：
+        README.md、SCR-6.12.49-2.2.0.txt、SBOM-NXP.spdx.json 的改名/文本
+        替换；
+        meta-myir-bsp 中删除的 63 个 machine；
+        meta-imx-bsp/meta-imx-sdk/meta-imx-ml 等目录改名和 collection 改名；
+        根目录误提交的 0001-FEAT-add-DISTRO_FEATURES...patch。
+
+14.5.5 不要移植的清单（与 14.6 配套）
+
+    1) INIT 的 10 个内容差异（README/SCR/imx-seco 注释/gpu 注释/
+       cockpit README/layer.conf/v2x README/layer.conf/setup-utils 注释）
+       全部不移植；
+    2) meta-imx-* -> meta-myir-* 的目录改名、collection 改名、
+       setup 脚本改名；
+    3) 63 个官方 machine conf 删除；
+    4) 所有 100644 -> 100755 的文件模式噪音（照搬时用 chmod 0644/0755
+       修正；脚本保持 0755）；
+    5) 606 的 ${AUTOREV}、dc306 的 bgithub.xyz 镜像；
+    6) ee83 误提交到仓库根目录的 461 行 patch（以及 b7de 的删除动作，
+       因为你在 -learn 分支从未创建它）；
+    7) MYIR 对 `tools/myir-setup-release.sh` 的路径改名（只用官方
+       imx-setup-release.sh + 末尾 8 行）；
+    8) 不要把 keys/crts/私钥 tar 包推送到公开仓库；学习分支如需复现
+       可先从 MYIR 拷贝到本地 /tmp 或 private 分支，量产必须换自己的 PKI；
+    9) 不要把 `myir-image-core` 的中间命名、首版 cst recipe、
+       首版 myir-swupdate.sh 的旧逻辑当作最终状态；按最终 HEAD 落即可。
+
+另外，以下 MYIR 子层不需要你做任何功能修改：
+
+    meta-myir-ml       与官方 meta-imx-ml 内容相同（40 个文件）；
+    meta-myir-v2x      只改了 README 里的路径示例和 layer.conf 的
+                       BBMASK 路径（因目录改名），内容本身无功能差异；
+    meta-myir-cockpit  只改了 README 和 collection 名（meta-myir-cockpit），
+                       且当前 BBLAYERS 本来就不挂它。
+    这些在 -learn 分支保持官方 meta-imx-ml / meta-imx-v2x /
+    meta-imx-cockpit 原样即可；不要移植 v2x 的 BBMASK 路径改名，
+    也不要为了“统一”去改 cockpit 的 collection 名。
+
+14.6 分阶段落地步骤（含命令、文件、验证）
+
+下面的阶段编号是为了让 -learn 分支的历史清晰、每一步能解释。每个
+阶段都可以做成一个或多个本地提交；阶段之间的先后可以调整，但建议
+按这个顺序，因为后面的文件会引用前面的 recipe/变量。
+
+    阶段 1  板级 machine/include + kernel defconfig ?=
+    阶段 2  U-Boot / Kernel 源地址和 SRCREV 固定
+    阶段 3  系统集成修改（systemd/udev/psplash/busybox/packagegroup/
+            libubootenv/uboot-env）
+    阶段 4  私有 recipe 与支持 recipe（recipes-myir、optee-examples）
+    阶段 5  主镜像 myir-image-emmc 和烧录镜像 myir-image-burn
+    阶段 6  SWUpdate 配置 + setup 脚本 8 行
+    阶段 7  安全启动（imx-boot、u-boot ahab、cst、machine 变量）
+    阶段 8  收尾检查、可选缺陷修复、提交整理
+
+一个重要事实：MYIR 的 38 个提交里，很多是中间重写；如果按最终状态落
+到 -learn 分支，可以直接采用 HEAD 的最终文件（除了要跳过/修正的部
+分）。完整逐文件来源在第 16 章，逐 hunk 原因在第 17 章。
+
+14.6.1 阶段 1：板级 machine 与 include
+
+来源提交：
+    6061194346（只取新增的文件内容，不取删除/不取 AUTOREV）
+    dc3062a4d9（最终命名、include/machine 拆分、linux ?=）
+    46baff4da5（DEFAULT_TIMEZONE）
+    eb10420cd5（-hdmi.dtb）
+    ee83d9bbfe（IMAGE_FSTYPES ext4、secure-boot 变量）
+    de0d81c955（默认注释 secure-boot）
+    当前工作区未提交修改 UBOOT_CONFIG ??= "sd_1g" -> "sd_2g"
+
+1) 拷贝/创建两个板级文件（推荐放在 meta-freescale）
+
+    cd /home/pp/project/hub
+    install -d meta-freescale/conf/machine/include
+
+    cp /home/pp/project/imx/sources/meta-myir/\
+meta-myir-bsp/conf/machine/include/myir-lmx9x-evk.inc \
+       meta-freescale/conf/machine/include/myir-lmx9x-evk.inc
+
+    cp /home/pp/project/imx/sources/meta-myir/\
+meta-myir-bsp/conf/machine/myd-lmx9x-11x11.conf \
+       meta-freescale/conf/machine/myd-lmx9x-11x11.conf
+
+    chmod 0644 \
+       meta-freescale/conf/machine/include/myir-lmx9x-evk.inc \
+       meta-freescale/conf/machine/myd-lmx9x-11x11.conf
+
+如果你选方案 2（都放 meta-imx-bsp）：
+
+    install -d meta-imx/meta-imx-bsp/conf/machine/include
+    cp .../myir-lmx9x-evk.inc meta-imx/meta-imx-bsp/conf/machine/include/
+    cp .../myd-lmx9x-11x11.conf meta-imx/meta-imx-bsp/conf/machine/
+    chmod 0644 ...
+
+检查文件内容：
+
+    cat meta-freescale/conf/machine/myd-lmx9x-11x11.conf
+    cat meta-freescale/conf/machine/include/myir-lmx9x-evk.inc
+
+关键点：
+
+    a) 名字必须是 myd-lmx9x-11x11（最终 HEAD 名字），不要复制
+       606 的旧名字 myd-lmx9x.conf / myir-imx93-evk.inc，除非你想
+       严格按 37 个提交顺序在临时分支里走一遍 rename；
+    b) 必须保留的最终内容：
+         KERNEL_DEVICETREE_BASENAME = "myd-lmx9x-11x11"
+         IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+         KERNEL_DEVICETREE 4 个 dtb（base/hdmi/lvds/rgb）
+         UBOOT_DTB_NAME
+         UBOOT_CONFIG[sd_1g] / [sd_2g]
+         DDR_FIRMWARE_NAME
+         IMAGE_BOOT_FILES 最终 3 个 mcore-demo（去掉了 wakeword 和
+             power_mode_switch 两个）
+         DEFAULT_TIMEZONE = "Asia/Shanghai"
+         IMAGE_FSTYPES:append = " ext4"
+         #DISTRO_FEATURES:append = " secure-boot"（保持注释）
+         UBOOT_SIGN_ENABLE / KERNEL_CONTAINER_TARGETS / SECURE_BOOT_FILES
+         条件 IMAGE_BOOT_FILES
+    c) UBOOT_CONFIG 默认值的选择：
+         - 仓库 HEAD（922e0f02a3）里是 UBOOT_CONFIG ??= "sd_1g"；
+         - 当前 MYIR 工作区未提交改动是 "sd_2g"；
+         - 学习分支只选一个提交，不要留着不提交；如果是 2G 内存
+           板且你希望和当前工作区一致，用 sd_2g；要严格对齐 MYIR
+           git HEAD，用 sd_1g。提交信息里写清选的是哪一个；
+    d) include 的 MACHINE_FIRMWARE:append:use-nxp-bsp = " " 实际上是
+       追加空格，不能删除官方默认 firmware（详见 17.2）；忠实地照搬
+       可以保留，但建议在“收尾修正”阶段单独提交改为 :remove 或删掉
+       该空行；不要把它混在“导入 machine”提交里让人看不出意图；
+    e) include 里保留的 IMXBOOT_TARGETS_ECC / FSPI 变量没有被条件引用
+       （IMXBOOT_TARGETS 只判断 sd/sd_1g/sd_2g）；这是 MYIR 原样写法，
+       可以保留，知道它们目前未使用即可；
+    f) machine conf 和 include 里的 `require include/myir-lmx9x-evk.inc`
+       只有在两者位于同一层的 conf/machine 与 conf/machine/include 下
+       才最保险；如果分开放，改成可解析的 require 路径并 bitbake -p 验证。
+
+2) 修改 meta-imx 的 Kernel recipe，让 machine 的 defconfig 生效
+
+文件：
+
+    /home/pp/project/hub/meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+
+修改（对应 MYIR dc3062a4d9 的 ?= hunk）：
+
+    -IMX_KERNEL_CONFIG_AARCH32 = "imx_v7_defconfig"
+    -IMX_KERNEL_CONFIG_AARCH64 = "imx_v8_defconfig"
+    +IMX_KERNEL_CONFIG_AARCH32 ?= "imx_v7_defconfig"
+    +IMX_KERNEL_CONFIG_AARCH64 ?= "imx_v8_defconfig"
+
+不要在这个阶段改 LINUX_IMX_SRC / SRCBRANCH / SRCREV（那是阶段 2 的内容）。
+为什么必须改：recipe 在 machine 之后解析，原来的 `=` 会覆盖 machine
+里通过 KERNEL_DEVICETREE_BASENAME 算出的 myd-lmx9x-11x11_defconfig。
+
+3) 不要做的事
+
+    - 不要删除官方 63 个 machine conf（imx6*/imx7*/imx8*/imx9* 等）；
+    - 不要把 README/SCR/SBOM/setup-utils 的改名带过来；
+    - 不要在这个阶段把 U-Boot/Kernel 改成 AUTOREV 或 bgithub.xyz。
+
+4) 本阶段验证
+
+    cd /home/pp/project/imx/build-learn
+    bitbake-layers show-layers | grep -E 'meta-freescale|meta-imx'
+    bitbake -p
+    bitbake -e virtual/kernel | grep -E '^MACHINE=|^IMX_KERNEL_CONFIG_AARCH64=|^KERNEL_DEVICETREE='
+
+注意：只做阶段 1 时执行完整 `bitbake myir-image-emmc` 还不行——
+kernel 源还是官方 NXP，里面没有 myd-lmx9x-11x11_defconfig / DTS，
+且镜像 recipe/包也还没导入；先做 `bitbake -p` 解析验证，完整编译等
+阶段 2~7 完成。
+
+提交建议：
+
+    git -C /home/pp/project/hub/meta-freescale add \
+        conf/machine/include/myir-lmx9x-evk.inc \
+        conf/machine/myd-lmx9x-11x11.conf
+    git -C /home/pp/project/hub/meta-freescale commit -m \
+        "learn: add myd-lmx9x-11x11 machine and include
+
+        Source: MYIR meta-myir 6061194346 + dc3062a4d9 + 46baff4da5
+                + eb10420cd5 + ee83d9bbfe + de0d81c955
+        Kept official machine files; UBOOT_CONFIG default: <sd_1g|sd_2g>"
+
+    git -C /home/pp/project/hub/meta-imx add \
+        meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+    git -C /home/pp/project/hub/meta-imx commit -m \
+        "learn: allow machine to override IMX_KERNEL_CONFIG_AARCH64
+
+        Source: MYIR dc3062a4d9"
+
+14.6.2 阶段 2：U-Boot / Kernel 源地址与 SRCREV 固定
+
+来源提交：
+    33dd334c27（切到 MYIR 仓库/分支，固定 U-Boot SRCREV 和初版 Kernel SRCREV）
+    78ba402379（Kernel 最终 SRCREV，DM crypto）
+    跳过：606 的 ${AUTOREV}、dc306 的 bgithub.xyz 临时源、
+          100644->100755 模式变化。
+
+1) U-Boot common include
+
+文件：
+
+    /home/pp/project/hub/meta-imx/meta-imx-bsp/recipes-bsp/u-boot/
+    u-boot-imx-common_2025.04.inc
+
+修改为：
+
+    UBOOT_SRC ?= "git://github.com/MYiR-Dev/myir-imx-uboot.git;protocol=https"
+    SRCBRANCH = "develop_v2025.04"
+    LOCALVERSION ?= "-${SRCBRANCH}"
+    SRCREV = "fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee"
+    #SRCREV = "${AUTOREV}"
+
+保留官方文件里其他 DEPENDS、S、B、inherit 等不变。文件模式保持
+100644。
+
+2) Kernel recipe
+
+文件：
+
+    /home/pp/project/hub/meta-imx/meta-imx-bsp/recipes-kernel/linux/
+    linux-imx_6.12.bb
+
+修改为：
+
+    LINUX_IMX_SRC ?= "git://github.com/MYiR-Dev/myir-imx-linux.git;protocol=https;branch=${SRCBRANCH}"
+    SRCBRANCH = "develop_6.12.49"
+    KBRANCH = "${SRCBRANCH}"
+    LOCALVERSION = "-lts-next"
+    SRCREV = "6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a"
+    #SRCREV = "${AUTOREV}"
+
+保留阶段 1 已经改好的 IMX_KERNEL_CONFIG_AARCH32/AARCH64 ?= 两行；
+其他 LINUX_VERSION、DO_CONFIG_*、copy_defconfig 等保持官方内容。
+
+注意：
+
+    - Kernel 在 33dd334c27 里首次固定的是 a5d4142d...，78ba402379
+      才改成 6d0e8cd9...；-learn 分支应直接落最终值
+      6d0e8cd9...，不要中间先写一个再改（除非你在重放历史）；
+    - 不要同时保留 bgithub.xyz 或取消注释 #SRCREV = "${AUTOREV}"；
+    - 如果公司网络不能直连 github.com，可在公司内部 mirror 上 fork
+      这两个 repo，并在 -learn 分支用 mirror URL + 相同 SRCREV；
+      不要把临时镜像地址写进要长期维护的分支而不加注释；
+    - 文件模式必须为 100644（MYIR 当前是 100755，是模式噪音）。
+
+3) 验证
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
+    bitbake -e u-boot-imx | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^UBOOT_CONFIG='
+
+确认 SRC_URI 指向 github.com/MYiR-Dev/myir-imx-linux.git / myir-imx-uboot.git，
+SRCREV 是最终值。可以单独试拉源码：
+
+    bitbake -c fetch virtual/kernel
+    bitbake -c fetch u-boot-imx
+
+如果只想解析不下载，跳过 fetch，等网络/mirror 准备好再构建。
+
+4) 为什么放在阶段 2 而不是最后
+
+    machine 指定的 defconfig 和 DTS 存在于 MYIR 的 Kernel/U-Boot 仓库中；
+    如果一直用官方 NXP 源，阶段 1 之后的内核/U-Boot 构建必然失败。
+    把源码固定提前，后面阶段做的 recipe/image 才有可能完整编译。
+    （如果你按 37 个提交严格重放，它们原本出现在 33dd/78ba，了解这个
+     时间差即可。）
+
+提交建议：
+
+    git -C /home/pp/project/hub/meta-imx add \
+        meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc \
+        meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+    git -C ... commit -m "learn: pin U-Boot/Kernel sources to MYIR forks
+
+    Source: MYIR 33dd334c27 + 78ba402379; skipped AUTOREV/bgithub/mode noise"
+    （可以直接 add 两个文件作为一个主题提交，也可以拆成两个提交：
+      U-Boot 一个、Kernel 一个。）
+
+14.6.3 阶段 3：系统集成修改（官方文件补丁 + 支撑文件）
+
+这个阶段主要是对 meta-imx-bsp 已有文件做小修改，加上少量新文件。
+所有官方已有文件只加 MYIR 的 hunk，不复制整个文件；文件权限保持
+0644（服务/脚本除外）。
+
+14.6.3.1 systemd
+
+目标文件：
+
+    hub/meta-imx/meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
+
+官方原有前 5 行保留，追加（从 MYIR HEAD 拷贝以下内容，去掉可能的
+尾部模式/空行问题即可）：
+
+    WATCHDOG_RUNTIME_SEC ??= "30"
+
+    do_install:append () {
+        # 1) 看门狗
+        if [ -f "${D}${sysconfdir}/systemd/system.conf" ]; then
+            sed -i -e 's/#RuntimeWatchdogSec=off/RuntimeWatchdogSec=${WATCHDOG_RUNTIME_SEC}/' \
+                    "${D}${sysconfdir}/systemd/system.conf" || bbwarn "Failed to set RuntimeWatchdogSec"
+        else
+            bbwarn "system.conf not found in do_install, RuntimeWatchdogSec not set"
+        fi
+
+        # 2) 触摸屏 symlink（只有 rules 文件存在时才追加）
+        if [ -e  ${D}${sysconfdir}/udev/rules.d/touchscreen.rules ]; then
+            cat <<EOF >>${D}${sysconfdir}/udev/rules.d/touchscreen.rules
+    SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_TOUCHSCREEN}=="1", SYMLINK+="input/touchscreen0"
+    EOF
+        fi
+
+        # 3) NTP
+        if [ ! -f "${D}${sysconfdir}/systemd/timesyncd.conf" ]; then
+            echo "# Custom NTP configuration" > "${D}${sysconfdir}/systemd/timesyncd.conf"
+            echo "[Time]" >> "${D}${sysconfdir}/systemd/timesyncd.conf"
+        fi
+        if ! grep -q "^NTP=" "${D}${sysconfdir}/systemd/timesyncd.conf"; then
+            echo "NTP=ntp.ntsc.ac.cn cn.ntp.org.cn" >> "${D}${sysconfdir}/systemd/timesyncd.conf"
+        else
+            sed -i 's/^NTP=.*/NTP=ntp.ntsc.ac.cn cn.ntp.org.cn/' "${D}${sysconfdir}/systemd/timesyncd.conf"
+        fi
+        chmod 0644 "${D}${sysconfdir}/systemd/timesyncd.conf"
+    }
+
+目标文件实际以 MYIR 原文为准（见 17.7）。注意这不是 drop-in，而是
+直接改 do_install 产物；在 -learn 分支可以按原样复现，若想改成
+systemd-conf drop-in 属于“可选改进”，单独提交，不要和导入混在一起。
+
+14.6.3.2 udev-extraconf 与 mount.sh
+
+目标文件 1（修改已有的 bbappend）：
+
+    hub/meta-imx/meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
+
+只在官方文件 SRC_URI 区域增加一行：
+
+    SRC_URI += "file://mount.sh"
+
+保留官方原有的 blacklist.conf 规则和 do_install:prepend。
+
+目标文件 2（新增）：
+
+    hub/meta-imx/meta-imx-bsp/recipes-core/udev/udev-extraconf/mount.sh
+
+从 MYIR 拷贝，权限保持 0755：
+
+    install -d hub/meta-imx/meta-imx-bsp/recipes-core/udev/udev-extraconf
+    cp /home/pp/project/imx/sources/meta-myir/\
+meta-myir-bsp/recipes-core/udev/udev-extraconf/mount.sh \
+       hub/meta-imx/meta-imx-bsp/recipes-core/udev/udev-extraconf/mount.sh
+    chmod 0755 .../mount.sh
+
+必须放在 `recipes-core/udev/udev-extraconf/` 目录，因为官方 bbappend 的
+FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"，`${THISDIR}/${PN}` 是
+recipes-core/udev/udev-extraconf；放错到 files/ 下 SRC_URI 会找不到。
+mount.sh 是以 poky 的 mount.sh 为底、只加 should_ignore_mmcblk0_partition
+和 add 事件入口判断的版本（见 17.8）。
+
+14.6.3.3 psplash
+
+修改已有文件：
+
+    hub/meta-imx/meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend
+
+增加：
+
+    SPLASH_IMAGES = "file://myir_logo.png;outsuffix=default"
+    SRC_URI += "file://0001-FEAT-set-psplash-backgroup-black.patch"
+
+新增文件（放到与官方 bbappend 的 FILESEXTRAPATHS = ${THISDIR}/files:
+对应的位置）：
+
+    hub/meta-imx/meta-imx-bsp/recipes-core/psplash/files/myir_logo.png
+    hub/meta-imx/meta-imx-bsp/recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch
+
+都不要覆盖官方已有 `files/imx.conf`、`mx6-generic-bsp/` 等文件；
+文件模式 0644。patch 文件名里的 backgroup 拼写保留可以方便和 MYIR
+diff，若要改 background 记得同步 bbappend。
+
+14.6.3.4 busybox / simple.script
+
+新增文件，路径必须是：
+
+    hub/meta-imx/meta-imx-bsp/recipes-core/busybox/busybox/simple.script
+
+从 MYIR 拷贝该文件（0644 或 0755？它是被安装成 /etc/udhcpc.d/50default
+的脚本，源文件建议 0644/0755 均可，保持和 MYIR 一致或 0644 都可；
+poky 原文件权限需确认；关键是它会被安装为可执行）。不要修改：
+
+    busybox_%.bbappend（官方已有 FILESEXTRAPATHS 和 ftpget.cfg）
+    busybox/ftpget.cfg（与官方相同）
+
+因为官方 bbappend 已经设置 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"，
+它会优先找到本层 busybox/simple.script 覆盖 poky 的 udhcpc 脚本。
+放错目录会导致不生效。规则细节和 metric 行为见 17.14.3。
+
+14.6.3.5 packagegroup-core-tools-testapps 移除 connman
+
+新增文件：
+
+    hub/meta-imx/meta-imx-bsp/recipes-core/packagegroups/
+    packagegroup-core-tools-testapps.bbappend
+
+内容：
+
+    RDEPENDS:${PN}:remove = "connman connman-tools connman-tests connman-client"
+
+为什么要知道官方已有另一个同名 bbappend：
+
+    官方 meta-imx-sdk 已有：
+        meta-imx-sdk/recipes-fsl/packagegroup/
+        packagegroup-core-tools-testapps.bbappend
+    它是另一个 layer（meta-imx-sdk）里针对同一 recipe 的 bbappend。
+    Yocto 允许同一 recipe 在多个 layer 有多个 bbappend，都会应用；
+    你新增的在 meta-imx-bsp，两个一起生效。不要为了“只留一个”而删除
+    官方 meta-imx-sdk 的文件；否则以后同步官方会冲突。用：
+        bitbake-layers show-appends | grep packagegroup-core-tools-testapps
+    确认两个 append 都在。
+
+14.6.3.6 libubootenv 默认环境文件 patch
+
+新增两个文件：
+
+    hub/meta-imx/meta-imx-bsp/recipes-bsp/libubootenv/libubootenv_%.bbappend
+    hub/meta-imx/meta-imx-bsp/recipes-bsp/libubootenv/files/
+    0001-FEAT-change-default-env-file-to-etc-u-boot-imx-initi.patch
+
+内容与 MYIR 相同（bbappend 4 行；patch 把 DEFAULT_ENV_FILE 从
+/etc/u-boot-initial-env 改为 /etc/u-boot-imx-initial-env）。
+注意 meta-freescale 里已经有一个：
+
+    meta-freescale/recipes-bsp/u-boot/libubootenv_%.bbappend
+
+它用于修复 libubootenv 依赖 uboot-config 的问题；你的新 bbappend 和
+它同时生效，互不覆盖。不要复制/修改 meta-freescale 那个文件；
+不要因为“已经有同名 append”就以为冲突。验证：
+
+    bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+
+14.6.3.7 uboot-env recipe（fw_env.config）
+
+新增目录：
+
+    hub/meta-imx/meta-imx-bsp/recipes-bsp/uboot-env/uboot-env.bb
+    hub/meta-imx/meta-imx-bsp/recipes-bsp/uboot-env/files/
+    fw_env.config.myd-lmx9x-11x11
+
+内容见 16.6 / 17.14.2。注意：
+
+    - recipe 的 SRC_URI 使用 file://fw_env.config.${MACHINE}，
+      当前只支持 myd-lmx9x-11x11；
+    - 它 inherit allarch 但内容随 MACHINE 变化，属于潜在 sstate 共享
+      问题；忠实复现可保留，建议在收尾修正阶段单独提交改成
+      PACKAGE_ARCH = "${MACHINE_ARCH}" 或去掉 allarch；
+    - fw_env.config 的两个偏移 0x700000/0x704000 必须和 MYIR U-Boot
+      配置一致（见 16.6、17.10）。
+
+14.6.3.8 验证
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake-layers show-appends | grep -E 'systemd|udev-extraconf|psplash|busybox|packagegroup-core-tools-testapps|libubootenv'
+    bitbake -e systemd | grep -E '^WATCHDOG_RUNTIME_SEC='
+    bitbake -e udev-extraconf | grep -E '^SRC_URI='
+    bitbake -e busybox | grep -E '^FILESEXTRAPATHS='
+    bitbake -e libubootenv | grep -E '^SRC_URI='
+
+注意：只做这些修改时，完整镜像还没定义，仍用 `bitbake -p`/`bitbake -e`
+验证解析和变量即可。
+
+14.6.4 阶段 4：私有 recipe 与支持 recipe
+
+把 MYIR `meta-myir-bsp/recipes-myir/` 下（除 cst、swupdate 可留到后面
+阶段）的 recipe 目录，以及 optee-examples 复制到 meta-imx-bsp：
+
+    cd /home/pp/project/hub
+    install -d meta-imx/meta-imx-bsp/recipes-myir
+
+    for d in auto-wifi autorun-script board-info myir-fac-burn \
+             myir-lvgl myir-test-function myir-tools ppp-quectel; do
+        cp -a /home/pp/project/imx/sources/meta-myir/\
+meta-myir-bsp/recipes-myir/"$d" \
+            meta-imx/meta-imx-bsp/recipes-myir/
+    done
+
+    install -d meta-imx/meta-imx-bsp/dynamic-layers/meta-arm/\
+recipes-security/optee
+    cp /home/pp/project/imx/sources/meta-myir/\
+meta-myir-bsp/dynamic-layers/meta-arm/recipes-security/optee/\
+optee-examples_4.8.0.bb \
+       meta-imx/meta-imx-bsp/dynamic-layers/meta-arm/recipes-security/optee/\
+optee-examples_4.8.0.bb
+
+文件权限统一修正（MYIR 很多文件是 100755，这是历史噪音）：
+
+    find meta-imx/meta-imx-bsp/recipes-myir -type f \
+        \( -name '*.bb' -o -name '*.service' -o -name '*.conf' \
+           -o -name '*.sh' -o -name '*.c' -o -name '*.h' \
+           -o -name 'Makefile' -o -name 'COPYING' -o -name 'GPL-2' \
+           -o -name '*.txt' \) -exec chmod 0644 {} +
+
+    # 媒体/图片等二进制不要保留 +x：
+    chmod 0644 meta-imx/meta-imx-bsp/recipes-myir/myir-tools/files/\
+myd-lmx9x-11x11/usr/share/myir/song.mp3 \
+        meta-imx/meta-imx-bsp/recipes-myir/myir-tools/files/\
+myd-lmx9x-11x11/usr/share/myir/song.wav
+
+    # 但烧录脚本、init 脚本等需要可执行（服务 ExecStart 调用的）：
+    chmod 0755 \
+        meta-imx/meta-imx-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11.sh \
+        meta-imx/meta-imx-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11_dual.sh \
+        meta-imx/meta-imx-bsp/recipes-myir/autorun-script/files/autorun.sh \
+        meta-imx/meta-imx-bsp/recipes-myir/auto-wifi/files/ifup_wifi_ap \
+        meta-imx/meta-imx-bsp/recipes-myir/auto-wifi/files/ifup_wifi_sta \
+        meta-imx/meta-imx-bsp/recipes-myir/ppp-quectel/files/quectel-dial \
+        meta-imx/meta-imx-bsp/recipes-myir/ppp-quectel/files/quectel-chat-connect \
+        meta-imx/meta-imx-bsp/recipes-myir/ppp-quectel/files/quectel-chat-disconnect \
+        meta-imx/meta-imx-bsp/recipes-myir/myir-tools/files/\
+myd-lmx9x-11x11/etc/myir_test/myir_audio_play \
+        meta-imx/meta-imx-bsp/recipes-myir/myir-tools/files/\
+myd-lmx9x-11x11/etc/myir_test/myir_camera_capture \
+        meta-imx/meta-imx-bsp/recipes-myir/myir-tools/files/\
+myd-lmx9x-11x11/etc/myir_test/myir_camera_preview
+    # 以实际 recipe 的 install -m 权限和脚本 shebang 为准逐项确认；
+    # 不要用通配符把 license/conf 也 chmod +x。
+
+（上面 chmod 列表里的路径较长，实际执行时请用仓库内真实路径；核心原则
+是：脚本下载到 rootfs 时需要执行权限的源文件，或者 recipe install -m
+0755 的源文件可以 0755；纯文本/配置/license/bb/inc/patch 用 0644。）
+
+各目录内容要点（详细逐行见第 16、17 章）：
+
+    auto-wifi/
+        auto-wifi.bb、files/{COPYING,ifup_wifi_ap,ifup_wifi_sta,
+        myir_hostapd.conf,myir_udhcpd.conf}
+        镜像依赖 hostapd、wpa_supplicant/udhcpd 等（见 image）。
+    autorun-script/
+        autorun-script.bb、files/{autorun.service,autorun.sh,licenses/GPL-2}
+    board-info/
+        board-info.bb、board-info/{board_part_info.conf, hwrevision,
+        licenses/GPL-2, myir-swupdate.service, myir-swupdate.sh, sw-versions}
+        必须用最终 HEAD 的内容：ROOTFS_B_PART=4、sw-versions 三行、
+        脚本写 /etc/swupdate/conf.d/99-myir-swupdate.conf。
+    myir-fac-burn/
+        myir-fac-burn.bb、myir-fac-burn/{fac-burn-emmc.service,
+        home/root/burn_emmc_myd-lmx9x-11x11.sh,
+        home/root/burn_emmc_myd-lmx9x-11x11_dual.sh, licenses/GPL-2}
+        必须用最终 HEAD：KERNEL_DTB_SIZE=200、dual 四分区 A/B 布局；
+        不要用 3205 的首版 3 分区/100M 脚本。
+    myir-lvgl/myir-lvgl_1.0.bb
+    myir-test-function/{myir-test-function_1.0.bb,files/{Makefile,
+        uart_test.c,watchdog.c}}
+    myir-tools/{myir-tools.bb,files/myd-lmx9x-11x11/...}
+        包含 3.2M mp3、14M wav，提交前考虑是否不带大文件或用 LFS/外部源。
+    ppp-quectel/{ppp-quectel.bb,files/{LICENSE,
+        quectel-chat-connect,quectel-chat-disconnect,quectel-dial}}
+    optee-examples_4.8.0.bb（放 dynamic-layers/meta-arm/recipes-security/optee/）
+        注意：文件在 dynamic-layers 下，依赖 meta-arm collection 在
+        BBLAYERS 中存在；若不在，它不会被解析。
+
+检查 recipes 被识别：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake-layers show-recipes | grep -E 'auto-wifi|autorun-script|board-info|myir-|ppp-quectel|optee-examples'
+    bitbake -p
+
+提醒：MYIR 的 myir-image-burn.bb 后面会安装 board-info、mmc-utils、
+myir-fac-burn；myir-image-emmc.bb 后面会安装 myir-tools、myir-lvgl、
+myir-test-function、auto-wifi、ppp-quectel、swupdate、optee 等包。所以
+本阶段必须先把这些 recipe 都弄好，阶段 5 的镜像 recipe 才能解析/构建。
+
+14.6.5 阶段 5：主镜像和烧录镜像
+
+新增两个文件到 meta-imx-sdk（0644）：
+
+    hub/meta-imx/meta-imx-sdk/recipes-fsl/images/myir-image-emmc.bb
+    hub/meta-imx/meta-imx-sdk/recipes-fsl/images/myir-image-burn.bb
+
+直接从 MYIR HEAD 拷贝最终版：
+
+    cp /home/pp/project/imx/sources/meta-myir/\
+meta-myir-sdk/recipes-fsl/images/myir-image-emmc.bb \
+       hub/meta-imx/meta-imx-sdk/recipes-fsl/images/
+    cp .../myir-image-burn.bb \
+       hub/meta-imx/meta-imx-sdk/recipes-fsl/images/
+    chmod 0644 \
+       hub/meta-imx/meta-imx-sdk/recipes-fsl/images/myir-image-*.bb
+
+不要复制中间版 myir-image-core.bb（除非你想重放历史 rename）；最终
+IMAGE_BASENAME 分别是 myir-image-emmc / myir-image-burn。
+
+关键依赖/检查点：
+
+    - myir-image-emmc 的 IMAGE_INSTALL 包含：
+        ${SWUPDATE}、${OPTEE_TEST}、myir-lvgl、myir-tools、board-info、
+        auto-wifi、hostapd、autorun-script、ppp、ppp-quectel、
+        myir-test-function、tslib/iperf3/alsa-utils/serialcheck/
+        libdrm-tests/sqlite3、v4l-utils、tcpdump、u-boot-imx-env、
+        libubootenv、libubootenv-bin、uboot-env、tzdata 等。
+      SWUPDATE 仅 mx9 非空，包来自 meta-swupdate/meta-swupdate-imx；
+      因此 build-learn 必须把这两个 layer 放进 BBLAYERS（官方 setup 已加，
+      或按 14.4 保留）；否则解析/构建到 rootfs 时会缺包。
+    - OPTEE_TEST 含 optee-examples；本阶段前应已按阶段 4 复制
+      optee-examples_4.8.0.bb，否则版本/包可能不对。
+    - myir-image-burn 的 IMAGE_INSTALL 含 myir-fac-burn、board-info、
+      mmc-utils；依赖 ROOTFS_IMAGE = myir-image-emmc；
+      IMAGE_INSTALL:remove = "udev-extraconf"（防止烧录时 udev 自动挂载
+      eMMC 分区干扰脚本）。
+    - myir-fac-burn 默认 DUAL_ROOTFS="" 使用单分区脚本
+      burn_emmc_${MACHINE}.sh；要做 A/B 双分区烧录，在 build 配置或
+      recipe bbappend 中设 DUAL_ROOTFS="_dual"，它会选
+      burn_emmc_${MACHINE}_dual.sh；否则构建出的烧录镜像只有单分区脚本。
+    - myir-image-emmc 的 IMAGE_FEATURES 删掉了 package-management，
+      但构建 local.conf 里 setup 脚本可能通过 EXTRA_IMAGE_FEATURES
+      追加 package-management；最终以 bitbake -e 结果为准。
+    - 两个 image 的 DOCKER 变量定义还在但 IMAGE_INSTALL 没有 ${DOCKER}；
+      不要误以为还会装 docker。
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e myir-image-emmc | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^SWUPDATE=|^OPTEE_TEST='
+    bitbake -e myir-image-burn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL='
+    bitbake -n myir-image-emmc    # 只做任务图/解析，不真正构建
+    bitbake myir-image-emmc       # 等阶段 7 完成后再首次完整构建
+
+注意：此阶段如果 secure-boot 变量在 machine 中仍被注释（阶段 1 已
+保持注释），正常构建不会触发 cst 签名；但 imx-boot recipe 还没改，
+是官方原版，所以镜像能构建，只是没有 secure-boot 功能；阶段 7 再补。
+
+提交建议：
+
+    git add recipes-fsl/images/myir-image-emmc.bb \
+            recipes-fsl/images/myir-image-burn.bb
+    git commit -m "learn: add myir-image-emmc and myir-image-burn
+
+    Source: MYIR HEAD (0ab6860308..39457ea7f7..6306e66387)"
+
+14.6.6 阶段 6：SWUpdate 接入与 setup 脚本 8 行
+
+1) 拷贝 SWUpdate 配置（最终 HEAD 版本）
+
+    install -d hub/meta-imx/meta-imx-bsp/recipes-myir/swupdate/swupdate
+    cp /home/pp/project/imx/sources/meta-myir/\
+meta-myir-bsp/recipes-myir/swupdate/swupdate_%.bbappend \
+       hub/meta-imx/meta-imx-bsp/recipes-myir/swupdate/
+    cp .../swupdate/{defconfig,swu_public.pem,swupdate.cfg} \
+       hub/meta-imx/meta-imx-bsp/recipes-myir/swupdate/swupdate/
+    chmod 0644 .../swupdate_%.bbappend .../defconfig .../pem .../cfg
+
+注意目录结构：
+
+    recipes-myir/swupdate/swupdate_%.bbappend
+    recipes-myir/swupdate/swupdate/defconfig
+    recipes-myir/swupdate/swupdate/swu_public.pem
+    recipes-myir/swupdate/swupdate/swupdate.cfg
+    因为 bbappend 用 FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
+    = .../swupdate/swupdate。
+
+2) 配置覆盖关系（必须检查，不要以为只拷过去就完了）
+
+    - 你的 meta-imx-bsp 优先级 8 > meta-swupdate-imx 的 7；
+    - SRC_URI 里同名 file://swupdate.cfg / swu_public.pem 最终解析到
+      你 layer 的文件；
+    - meta-swupdate-imx 的 do_install:append 仍然负责把
+      ${WORKDIR}/sources-unpack/{swupdate.cfg,swu_public.pem} 安装到
+      /etc/；这依赖上游仍用这个路径（Walnascar 的 UNPACKDIR =
+      WORKDIR/sources-unpack）。如果将来版本变了，你要相应改自己的
+      do_install；详见 17.11.4。
+    - defconfig 中最终应为：
+        CONFIG_HASH_VERIFY=y
+        CONFIG_SIGNED_IMAGES=y
+        CONFIG_ENCRYPTED_IMAGES=y
+        CONFIG_SIGALG_RAWRSA=y
+        CONFIG_DOWNLOAD_SSL=y
+      初始 8c 版本曾关闭前三项，db3/f0 才打开；-learn 直接落最终值。
+    - meta-swupdate-imx 的同一目录里还有自己的 swupdate.service
+      （Type=exec）和上游 meta-swupdate 的同名文件（Type=notify）之间
+      的覆盖关系：实际安装的是 meta-swupdate-imx 的 Type=exec 版本。
+      升级时若上游改了服务类型/文件名，要确认没有退回旧行为。
+    - swupdate.cfg 的 no-reinstalling="1.0"、公钥路径 /etc/swu_public.pem
+      与 sw-versions 的版本要配套；
+    - 不要把私钥放进 -learn；公钥是 MYIR 测试公钥，量产要换。
+
+3) setup 脚本只加 8 行
+
+文件：
+
+    hub/meta-imx/tools/imx-setup-release.sh
+
+在 `echo "BBLAYERS += ...meta-freescale-ml..."` 之后追加：
+
+    if [ -d ../sources/meta-swupdate-imx ]; then
+        echo -e "\n## Swupdate layers" >> $BUILD_DIR/conf/bblayers.conf
+        echo "BBLAYERS += \"\${BSPDIR}/sources/meta-swupdate-imx\"" >> $BUILD_DIR/conf/bblayers.conf
+    fi
+    if [ -d ../sources/meta-swupdate ]; then
+        echo -e "\n## Swupdate layers" >> $BUILD_DIR/conf/bblayers.conf
+        echo "BBLAYERS += \"\${BSPDIR}/sources/meta-swupdate\"" >> $BUILD_DIR/conf/bblayers.conf
+    fi
+
+不要复制整个 myir-setup-release.sh，也不要改它的文件名、路径前缀
+（meta-imx 仍是 meta-imx）。注意：
+
+    - 判断用的是 `../sources/...`，隐含从 /home/pp/project/imx（sources
+      的上级）source 脚本；如果你用自定义 bootstrap，不靠这 8 行，
+      而是直接把两个 swupdate layer 写进 BBLAYERS，也没问题；
+    - 官方脚本里原有的 `hook_in_layer meta-imx/...` 保持不变；
+    - 8 行追加在你自己的 -learn 分支上是一个独立小提交，便于升级时
+      重新应用。
+
+4) 验证
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
+    bitbake -e swupdate | grep -E 'swupdate.cfg|swu_public.pem|defconfig' | head -20
+    bitbake-layers show-layers | grep -E 'meta-swupdate|swupdate'
+    bitbake -e myir-image-emmc | grep '^SWUPDATE='
+
+确认：
+    - swupdate、meta-swupdate-imx 层在 BBLAYERS；
+    - FILESEXTRAPATHS 中 hub/meta-imx 路径在前；
+    - swupdate 的 SRC_URI 指向 hub 下的 defconfig/cfg/pem；
+    - 最终镜像 /etc/swupdate.cfg 的公钥路径和 no-reinstalling 是 MYIR 版
+      （可在构建后 `bitbake -c rootfs ...` 或解包 rootfs 验证）。
+
+提交建议：单独提交 SWUpdate 文件 + setup 8 行（或 setup 单独一个提交）。
+
+14.6.7 阶段 7：安全启动
+
+1) machine 变量
+
+阶段 1 已采用最终 machine conf，其中已包含：
+
+    IMAGE_FSTYPES:append = " ext4"
+    #DISTRO_FEATURES:append = " secure-boot"
+    UBOOT_SIGN_ENABLE = ${@bb.utils.contains(...)}
+    KERNEL_CONTAINER_TARGETS = ...
+    SECURE_BOOT_FILES = ...
+    条件 IMAGE_BOOT_FILES
+
+确认 secure-boot 默认仍是注释状态。不要在这个阶段默认打开；
+要测试时可以在 build-learn/conf/local.conf 临时加
+`DISTRO_FEATURES:append = " secure-boot"`（或单独测试分支），测试完
+去掉并确认 imx-boot 默认构建仍不依赖 cst-signing-tools。
+
+2) imx-boot_1.0.bb
+
+文件：
+
+    hub/meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+
+把 MYIR 的 3 个 hunk 应用到官方文件（见 17.9）：
+    - 条件 do_compile[depends]（cst-signing-tools、virtual/kernel）;
+    - do_compile 中 UBOOT_SIGN_ENABLE=1 的 kernel container 生成和
+      cst 签名、u-boot-atf 签名、二次 make、flash.bin 签名；
+    - do_deploy 安装 os_cntr_signed*。
+MYIR 的 imx-boot_1.0.bb 是基于同一官方版本改的（INIT 时相同），
+所以最稳妥的方法是：
+
+    cd /home/pp/project/hub/meta-imx
+    # 先确认官方基线文件和你手里的 MYIR 文件除这 3 个 hunk 外相同
+    diff -u <(git show rel_imx_6.12.49_2.2.0:meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb) \
+            /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+    # 若只有预期 hunk，可直接用 MYIR 文件覆盖（模式保持 0644）：
+    cp /home/pp/project/imx/sources/meta-myir/\
+meta-myir-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb \
+       meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+    chmod 0644 meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+
+如果以后官方 imx-boot 有变化，不要直接覆盖，改用 diff 取 3 个 hunk。
+
+3) U-Boot AHAB config
+
+新增文件：
+
+    hub/meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx_%.bbappend
+    hub/meta-imx/meta-imx-bsp/recipes-bsp/u-boot/files/ahab.cfg
+
+内容为 MYIR 的 5 行和 CONFIG_AHAB_BOOT=y（补一个结尾换行更好）。
+注意官方 meta-imx-bsp 没有 u-boot-imx_%.bbappend；meta-swupdate-imx 有
+自己的 u-boot-imx_%.bbappend（mx95 用），两者都应用，不冲突。
+真正生效的是 SRC_URI 里的 file://ahab.cfg 被 u-boot-configure.inc 的
+find_cfgs() 合并；UBOOT_CONFIG_FRAGMENT 在当前树无消费者（见 17.10.1）。
+
+4) cst-signing-tools（最终 HEAD 版本）
+
+    hub/meta-imx/meta-imx-bsp/recipes-myir/cst-signing-tools/
+        cst-signing-tools.bb
+        files/crts-key.tar.gz
+        files/Release_Notes.txt
+        files/Software_Content_Register_CST.txt
+        files/csf_boot_image.txt
+        files/csf_linux_img.txt
+        files/csf_linux_hdmi_img.txt
+        files/csf_linux_lvds_img.txt
+        files/csf_linux_rgb_img.txt
+        files/csf_uboot_atf.txt
+        files/licenses/GPL-2
+
+复制整个目录后修正权限（bb/txt/license 0644；tar.gz 0644）。
+重要：
+    - MYIR HEAD 的 922e0f02a3 已把首版 git 拉代码+生成密钥的 79 行 recipe
+      改为本地 files 部署的 40 行版本；-learn 直接落最终版；
+    - 不要保留 b099 的 openssl-native 依赖/do_generate_keys，它们已在
+      922e 删除；
+    - crts-key.tar.gz 含私钥和 key_pass.txt，不要把含真实私钥的分支推送
+      到公开远端；学习可以先在本地 commit，Push 前需得到确认或替换；
+    - do_deploy 里 ${THISDIR}/files/*.txt 的写法绕过 fetch/unpack，
+      建议后续改进（见 17.12），但先忠实复现也能工作。
+
+5) 默认关闭状态验证
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^SECURE_BOOT_FILES='
+    bitbake -e u-boot-imx | grep -E 'ahab.cfg|UBOOT_SIGN_ENABLE|DISTRO_FEATURES'
+    bitbake imx-boot          # 默认 secure-boot 关闭时，应能正常构建
+    bitbake myir-image-emmc   # 首次完整镜像构建可在这里做
+
+可选测试开启 secure-boot（仅构建验证，不要直接量产）：
+
+    # 在 build-learn/conf/local.conf 临时加
+    DISTRO_FEATURES:append = " secure-boot"
+    # 然后
+    bitbake -c cleansstate imx-boot u-boot-imx cst-signing-tools
+    bitbake imx-boot
+    ls -l tmp/deploy/images/myd-lmx9x-11x11/cst-signing/
+    ls -l tmp/deploy/images/myd-lmx9x-11x11/os_cntr_signed*.bin
+    # 检查完恢复 local.conf，重新构建默认镜像
+
+注意：真正上板 secure boot 还涉及 U-Boot 的 SRK fuse/OTP、签名 key
+选择等，不在本 meta 指南范围；这里只保证构建链路和签名产物正确。
+
+14.6.8 阶段 8：收尾检查、可选修复与提交整理
+
+完成阶段 1~7 后，-learn 分支应当等价于 MYIR 的有效修改（加上跳过的
+噪音）。收尾工作：
+
+1) 检查没有带入不该带的内容：
+
+    git -C /home/pp/project/hub/meta-imx diff --name-status \
+        rel_imx_6.12.49_2.2.0..HEAD
+    git -C /home/pp/project/hub/meta-freescale diff --name-status \
+        3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
+
+期望：
+
+    - meta-freescale 只新增 2 个 machine/include 文件；
+    - meta-imx 没有删除任何官方 machine conf；
+    - 没有 README.md、SCR-*、SBOM-* 的改动；
+    - tools/imx-setup-release.sh 只有末尾 8 行；
+    - 没有根目录误提交 patch；
+    - 没有 100644->100755 的意外模式变化（可用 `git diff --summary`
+      检查 mode change）。
+
+2) 可选修复（每条独立提交，不要和“忠实导入”混在一起）
+
+    按第 17 章的坑点列表，逐项决定要不要在 -learn 分支修：
+        - include 的 MACHINE_FIRMWARE 空 append；
+        - uboot-env inherit allarch；
+        - ppp-quectel LICENSE 与 LICENSE 文件不一致；
+        - myir-lvgl/myir-tools PACKAGE_ARCH；
+        - myir-swupdate.sh 的 #!/bin/sh + bash 语法；
+        - myir-swupdate.service 与 swupdate.service 的启动顺序竞态；
+        - myir-swupdate.sh 硬编码 URL/版本号；
+        - imx-boot 签名流程重复执行、cst 缺失静默回退未签名、
+          硬编码 imx93-11x11-evk.dtb；
+        - cst-signing-tools do_deploy 直接读 ${THISDIR}；
+        - burn 脚本固定 /dev/mmcblk0、缺 RDEPENDS、KERNEL_DTB_SIZE 等。
+    先保持“和 MYIR 一致”的提交，再单独提交“learn 修正”，这样
+    以后 rebase/对比都清楚。
+
+3) 更新第 14.7 的 37 提交对照表和 14.9 的完成检查清单并逐个勾选。
+
+14.7 37 个功能提交 → -learn 落点速查表
+
+下表把 MYIR 的 37 个功能提交（不含 INIT）映射到落点和阶段。
+完整每个提交的文件清单、hunk、坑点见第 16 章；完整 140 文件落点见
+第 18 章。
+
+    commit      日期        功能/摘要                阶段   -learn 落点 / 备注
+    ----------  ----------  -----------------------  ----  ----------------------------------------------
+    6061194346  2026-03-10  add myd-lmx9x machine     1     meta-freescale 新增 board/include；
+                                                           不删 63 个官方 machine；不改 SRCREV 为 AUTOREV
+    dc3062a4d9  2026-03-11  machine 定稿              1     board 改名定稿；meta-imx 的
+                                                           linux-imx_6.12.bb 的 ?= 调整；
+                                                           不要 bgithub.xyz 镜像
+    0ab6860308  2026-03-13  myir-image-core           5     meta-imx-sdk/recipes-fsl/images/（最终名 emmc）；
+                                                           machine 去掉 2 个 M33 boot 文件
+    ae1f7cba65  2026-03-13  remove connman            3     meta-imx-bsp/recipes-core/packagegroups/
+                                                           packagegroup-core-tools-testapps.bbappend
+    d6ded9302e  2026-03-16  libubootenv/uboot-env     3     meta-imx-bsp/recipes-bsp/libubootenv/,
+                                                           uboot-env/；镜像加包
+    517ccece96  2026-03-17  psplash logo              3     meta-imx-bsp/recipes-core/psplash/
+    46baff4da5  2026-03-17  Asia/Shanghai + tzdata   1/5   machine DEFAULT_TIMEZONE；image tzdata
+    55da5976e3  2026-03-18  image 改名                5     最终直接用 myir-image-emmc.bb；
+                                                           重放历史才需要先 core 再 rename
+    90cc72ff5f  2026-03-19  touchscreen symlink       3     meta-imx-bsp/recipes-core/systemd/
+    0f2bc6d5ff  2026-03-19  watchdog 参数             3     meta-imx-bsp/recipes-core/systemd/
+    a63ff6e580  2026-03-19  调试包集合                5     meta-imx-sdk image IMAGE_INSTALL
+    2829900627  2026-03-19  ppp-quectel recipe        4     meta-imx-bsp/recipes-myir/ppp-quectel/
+    1371ccb530  2026-03-19  udhcpc metric             3     meta-imx-bsp/recipes-core/busybox/busybox/
+                                                           simple.script
+    0a2252ecef  2026-03-19  auto-wifi                 4/5   meta-imx-bsp/recipes-myir/auto-wifi/；
+                                                           image 加 auto-wifi/hostapd
+    7c900e172e  2026-03-19  autorun-script            4/5   meta-imx-bsp/recipes-myir/autorun-script/；
+                                                           image 加 autorun-script
+    2950ed887a  2026-03-19  NTP ntsc                  3     meta-imx-bsp/recipes-core/systemd/
+    03837e82a1  2026-03-19  image 加 ppp/ppp-quectel  5     meta-imx-sdk image
+    9eac16b3ab  2026-03-19  myir-test-function         4/5   meta-imx-bsp/recipes-myir/myir-test-function/；
+                                                           image
+    3205e85461  2026-03-19  myir-image-burn            4/5   meta-imx-bsp/recipes-myir/myir-fac-burn/；
+                                                           meta-imx-sdk image-burn
+    eb10420cd5  2026-03-21  加 hdmi dtb                1     board machine KERNEL_DEVICETREE
+    1bd36c6e44  2026-03-21  psplash 黑底               3     meta-imx-bsp/recipes-core/psplash/
+    59cdc86de3  2026-03-23  A/B 四分区 + mmc-utils     4/5   myir-fac-burn dual 脚本（最终为 4 分区）；
+                                                           image-burn 加 mmc-utils
+                                                           （KERNEL_DTB_SIZE=200 是 ee83 改的）
+    8c22911f8a  2026-03-23  SWUpdate 接入              6     meta-imx-bsp/recipes-myir/swupdate/；
+                                                           meta-imx-sdk image；imx-setup-release.sh 8 行
+    db3cb7b1c5  2026-03-24  SWU 签名校验               6     swupdate/defconfig
+    ee83d9bbfe  2026-03-24  secure-boot + ext4        1/6/7 machine secure-boot 变量+ext4；
+                                                           imx-boot_1.0.bb；optee-examples_4.8.0.bb；
+                                                           u-boot append/ahab.cfg；
+                                                           cst-signing-tools（最终用 922e）；
+                                                           burn 脚本 KERNEL_DTB_SIZE 100->200；
+                                                           image OPTEE_TEST；
+                                                           不移植根目录误提交 patch
+    e115137304  2026-03-25  依赖条件控制               7     imx-boot_1.0.bb
+    b7de25d6c5  2026-03-26  myir-lvgl                  4/5   meta-imx-bsp/recipes-myir/myir-lvgl/；
+                                                           image；不创建/不删除根目录 patch
+    39457ea7f7  2026-03-26  myir-tools                 4/5   meta-imx-bsp/recipes-myir/myir-tools/；image
+    de0d81c955  2026-03-26  默认关闭 secure-boot       1     board machine 保持注释 DISTRO_FEATURES
+    33dd334c27  2026-03-26  更新 Kernel/U-Boot SRC_URI  2     meta-imx-bsp 的 u-boot-common 和 linux-imx
+                                                           recipe（最终固定 SRCREV）
+    b099f9ef62  2026-04-01  cst openssl-native 依赖    7     最终 922e 已不需要；只在重放首版时保留
+    f0b711ad11  2026-04-01  SIGALG_RAWRSA/DOWNLOAD_SSL 6     swupdate/defconfig
+    6306e66387  2026-04-03  board-info                 4/5   meta-imx-bsp/recipes-myir/board-info/；
+                                                           image-burn / image-emmc 加 board-info
+    e7c63ecf70  2026-04-08  mount.sh 过滤 A/B 分区     3     meta-imx-bsp/recipes-core/udev/
+    7ae0dfb139  2026-04-16  MYIR 公钥 + HTTP OTA       4/6   board-info 脚本/配置（最终版）；
+                                                           swupdate cfg/公钥/bbappend
+    78ba402379  2026-04-16  Kernel DM crypto             2     linux-imx_6.12.bb 最终 SRCREV
+    922e0f02a3  2026-04-30  cst 本地 files 部署         7     cst-signing-tools 最终实现 + files/
+
+这张表也可以反向使用：先在 -learn 分支的 `git log --oneline` 里找到
+某个主题提交，再回到第 16 章查它对应的 MYIR commit 和逐文件细节。
+
+14.8 修改官方分支时必须掌握的 Yocto 规则
+
+这一节不是“如何写一个新 layer 的教程”，而是“你在改官方 meta-imx/
+meta-freescale 的已有文件或新增 recipe 时，必须避免的语法/机制陷阱”。
+每条都对应 MYIR 里实际出现的写法。
+
+14.8.1 变量赋值：`=`、`?=`、`??=`、`:=`
+
+    VAR = "foo"       递归展开，强赋值，覆盖之前的值
+    VAR := "foo"      立即展开，强赋值，覆盖之前的值
+    VAR ?= "foo"      条件赋值：解析到这一行时若 VAR 未定义才赋值
+                      （值仍按递归方式展开）
+    VAR ??= "foo"     最弱默认值：等所有解析结束后若 VAR 仍未定义才生效
+
+MYIR 实例：
+
+    linux-imx_6.12.bb 中：
+        IMX_KERNEL_CONFIG_AARCH64 = "imx_v8_defconfig"
+    会覆盖 machine 里的值；改成 ?= 后才允许 machine 覆盖它。
+
+    machine 中：
+        UBOOT_CONFIG ??= "sd_1g"（HEAD）或 "sd_2g"（工作区）
+    适合作为默认，local.conf/distro conf 可覆盖。
+
+14.8.2 追加/删除：`+=`、`:append`、`:prepend`、`:remove`
+
+    VAR += "foo"          追加，带空格；若后面出现强赋值 `VAR = ...` 会丢
+    VAR:append = " foo"   推荐，手动带前导空格
+    VAR:prepend = "foo "  前置，手动带尾随空格
+    VAR:remove = "foo"    删除按空格分隔的词
+
+实例：
+
+    machine 中：
+        KERNEL_DEVICETREE:append:use-nxp-bsp = " \
+            myir/myd-lmx9x-11x11.dtb \
+        "
+        每行/每项之间靠反斜杠续行 + 空格分隔；`IMAGE_FSTYPES:append = " ext4"`
+        前导空格不能丢。
+
+    packagegroup 中：
+        RDEPENDS:${PN}:remove = "connman connman-tools ..."
+
+14.8.3 override 和解析顺序
+
+推荐冒号语法：
+
+    MACHINE_FEATURES:append:use-nxp-bsp = " optee"
+    PACKAGECONFIG:remove:mx95-nxp-bsp = "xxx"
+
+MYIR 使用的 override 包括：
+
+    use-nxp-bsp / use-mainline-bsp
+    mx93 / mx93-nxp-bsp / mx9-nxp-bsp / imx-nxp-bsp
+    imx93-11x11-lpddr4x-evk 等 machine 名
+
+解析顺序大致：
+
+    bitbake.conf -> local.conf -> bblayers.conf -> distro conf
+    -> machine conf -> classes -> bbappend/recipe
+
+所以：
+
+    - machine 里 `=` 设置的值，recipe 里的强 `=` 会覆盖它；
+    - recipe 里的 `?=` 不会覆盖 machine 已设置的值；
+    - 多个 bbappend 按 layer 优先级从低到高应用；
+    - `:append` 在 recipe 主体/bbappend 之后生效，用 `bitbake -e` 看最终值。
+
+14.8.4 多个 bbappend 和同 recipe 文件冲突
+
+-learn 分支里会出现这些“同一 recipe 多个 bbappend”的情况：
+
+    libubootenv:
+        meta-freescale/recipes-bsp/u-boot/libubootenv_%.bbappend
+        你的 meta-imx-bsp/recipes-bsp/libubootenv/libubootenv_%.bbappend
+        -> 两者都会应用，不冲突；不要删官方的。
+
+    packagegroup-core-tools-testapps:
+        meta-imx-sdk/recipes-fsl/packagegroup/packagegroup-core-tools-testapps.bbappend
+        你的 meta-imx-bsp/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
+        -> 两者都应用；不要删官方的。
+
+    u-boot-imx:
+        meta-swupdate-imx/recipes-bsp/u-boot/u-boot-imx_%.bbappend（mx95 用）
+        你的 meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx_%.bbappend（AHAB）
+        -> 两者都应用，条件都是 override 限定，不冲突。
+
+    swupdate:
+        meta-swupdate 上游 swupdate.inc/bb
+        meta-swupdate-imx/recipes-support/swupdate/swupdate_%.bbappend（优先级 7）
+        你的 meta-imx-bsp/recipes-myir/swupdate/swupdate_%.bbappend（优先级 8）
+        -> 你的在最后应用，同名文件覆盖；依赖上游的 do_install 安装，
+           需要确认路径（见 17.11.4）。
+
+14.8.5 FILESEXTRAPATHS、同名文件覆盖和 ${UNPACKDIR}
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+    FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+    FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
+
+要求：FILESEXTRAPATHS 必须在 SRC_URI 解析前生效（bbappend 里通常写
+在文件顶部），否则 file:// 可能找不到。
+
+-learn 分支里三个“同名文件覆盖”的关键路径：
+
+    1) psplash:
+         recipes-core/psplash/files/myir_logo.png（新名字，不靠覆盖）
+         recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch
+    2) udev:
+         recipes-core/udev/udev-extraconf/mount.sh
+         （官方 bbappend FILESEXTRAPATHS = ${THISDIR}/${PN}
+           = recipes-core/udev/udev-extraconf，覆盖 poky 的同名 mount.sh）
+    3) busybox:
+         recipes-core/busybox/busybox/simple.script
+         （官方 bbappend FILESEXTRAPATHS = ${THISDIR}/${PN}
+           = recipes-core/busybox/busybox，覆盖 poky 的 simple.script）
+    4) swupdate:
+         recipes-myir/swupdate/swupdate/swupdate.cfg、swu_public.pem
+         （与 meta-swupdate-imx SRC_URI 中同名，靠 FILESEXTRAPATHS 和
+           优先级覆盖）
+
+在 Walnascar 中：
+
+    UNPACKDIR ??= "${WORKDIR}/sources-unpack"
+
+`file://` 文件默认放在 ${UNPACKDIR}；`subdir=${BP}` 时放在
+${UNPACKDIR}/${BP}。推荐新增/修改 recipe 时显式：
+
+    SRC_URI = "file://foo;subdir=${BP}"
+    S = "${UNPACKDIR}/${BP}"
+
+MYIR 很多 recipe 用 `${WORKDIR}/${BP}`（依赖 base.bbclass 把
+UNPACKDIR/${BP} 兼容搬回 WORKDIR/${BP}）或 `${WORKDIR}/sources-unpack`
+（因为 UNPACKDIR 默认等于它）。忠实移植可以保留原样；理解其原理，
+避免把路径写成 `${WORKDIR}/git` 之类不匹配的位置。
+
+14.8.6 LICENSE、FILES、QA、PACKAGE_ARCH、SYSTEMD
+
+这些不是新 layer 教程，而是你移植 MYIR recipe 时核对/修正的要点：
+
+    LICENSE / LIC_FILES_CHKSUM
+        每个 recipe 必须有；MYIR 有些 recipe 的 LICENSE 声明与文本不一致
+        （ppp-quectel 声明 MIT、LICENSE 文件写 LGPLv2），或 LICENSE 文件
+        只有一行占位文本；学习分支复制后要意识到这些是风险。
+    FILES:${PN}
+        do_install 安装的所有文件必须在 FILES:${PN}（或其子包）中，否则
+        QA installed-vs-shipped。
+    PACKAGE_ARCH
+        使用 ${MACHINE} 选择文件/内容的 recipe（uboot-env、myir-tools、
+        auto-wifi、autorun、myir-test-function 等）是机器相关包；
+        MYIR 有些设了 PACKAGE_ARCH = ${MACHINE_ARCH}，有些没有。
+        新分支多机器时要评估 sstate 复用与 COMPATIBLE_MACHINE。
+    SYSTEMD_PACKAGES / SYSTEMD_SERVICE / SYSTEMD_AUTO_ENABLE
+        服务文件必须安装到 ${systemd_system_unitdir}；服务名要和
+        SYSTEMD_SERVICE 完全一致；enable 由 systemd bbclass 生成链接。
+    INSANE_SKIP
+        myir-fac-burn 用 INSANE_SKIP 跳过 buildpaths；知道原因即可，
+        不要把这个当万能药。
+    DEPENDS / RDEPENDS
+        DEPENDS 是编译时；RDEPENDS 是运行时。MYIR 多个脚本 recipe 没有
+        写 RDEPENDS（killall/iptables/wpa_cli/gst-launch/media-ctl 等），
+        依赖镜像里其他包间接带入，裁剪镜像时容易缺命令。
+
+14.8.7 BBMASK、collection、dynamic-layers、hook_in_layer
+
+    BBFILE_COLLECTIONS 全局唯一：meta-imx-bsp = fsl-bsp-release，
+    meta-freescale = freescale-layer，meta-myir-bsp 也是 fsl-bsp-release。
+    所以 sources 和 hub 的 meta-imx/meta-myir 不能同时进 BBLAYERS。
+
+    BBFILES 通配 recipes-*：recipes-myir/ 放 meta-imx-bsp 下能被自动识别。
+
+    BBFILES_DYNAMIC：optee-examples_4.8.0.bb 在 dynamic-layers/meta-arm/
+    下，只有 meta-arm 的 collection 在 BBLAYERS 中才解析。
+
+    BBMASK：meta-myir-v2x 的 BBMASK 路径因为目录改名同步改成
+    meta-myir-v2x/...；在 -learn 分支不要复制这些改名，保留官方
+    meta-imx-v2x 的 layer.conf 即可。
+
+    hook_in_layer（官方 setup-utils.sh）：
+        hook_in_layer meta-imx/meta-imx-bsp
+    会把 meta-imx-bsp 的 conf/machine、conf/machine/include、classes
+    中与 meta-freescale 同 basename 的文件从 meta-freescale 删除并打印
+    WARNING。执行 setup 后检查：
+        git -C <upstream layer> status --short
+    不要把 hook 造成的删除误提交到你自己的 -learn 分支。
+
+14.9 每个阶段的验证、对照和完成检查清单
+
+14.9.1 每阶段都要执行的轻量检查
+
+    cd /home/pp/project/imx/build-learn
+
+    # 1) 解析所有配置
+    bitbake -p
+
+    # 2) layer 和 bbappend 路径
+    bitbake-layers show-layers | grep -E 'meta-imx|meta-freescale|meta-myir'
+
+    # 3) 关键变量
+    bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
+    bitbake -e u-boot-imx | grep -E '^SRC_URI=|^SRCREV=|^UBOOT_CONFIG='
+    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS='
+    bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e myir-image-emmc | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
+
+    # 4) 改动是否在正确仓库
+    git -C /home/pp/project/hub/meta-imx status --short
+    git -C /home/pp/project/hub/meta-freescale status --short
+
+14.9.2 与官方基线、MYIR 的双向对照
+
+和官方基线对比（看自己改了什么）：
+
+    cd /home/pp/project/hub/meta-imx
+    git diff --stat rel_imx_6.12.49_2.2.0..HEAD
+    git diff --name-status rel_imx_6.12.49_2.2.0..HEAD
+    git diff --summary rel_imx_6.12.49_2.2.0..HEAD | grep 'mode change' \
+        || true
+
+    cd /home/pp/project/hub/meta-freescale
+    git diff --stat 3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
+    git diff --name-status 3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
+
+预期（对应 INIT..HEAD 的 A70/D63/M7 跳过噪音后的净结果）：
+
+    meta-freescale:
+        A = 2：
+            A conf/machine/myd-lmx9x-11x11.conf
+            A conf/machine/include/myir-lmx9x-evk.inc
+        D = 0，M = 0（除非你额外修了官方文件）
+
+    meta-imx:
+        A = 68（MYIR 70 个新增文件中去掉 meta-freescale 的 2 个）
+        M = 7：
+            6 个 meta-imx-bsp 官方已有文件：
+                imx-boot_1.0.bb
+                u-boot-imx-common_2025.04.inc
+                psplash_git.bbappend
+                systemd_%.bbappend
+                udev-extraconf_%.bbappend
+                linux-imx_6.12.bb
+            + tools/imx-setup-release.sh（末尾 8 行）
+        D = 0（绝对不应有 MYIR 的 63 个 machine 删除）
+
+    两个仓库合计应为：
+        A = 70、M = 7、D = 0
+        （MYIR 原始 INIT..HEAD 是 A=70、D=63、M=7；其中 D=63 全跳过）
+
+    说明：上面按方案 1（machine/include 放 meta-freescale）计数。
+    如果你选方案 2（两个 machine 文件都放 meta-imx-bsp），则
+    meta-freescale A=0、M=0，meta-imx A=70、M=7；合计仍是 A=70/M=7/D=0。
+
+        不应出现：
+            README.md、SCR-6.12.49-2.2.0.txt、SBOM-NXP.spdx.json
+            0001-FEAT-add-DISTRO_FEATURES...patch
+            任何 100644 -> 100755 的 mode change
+
+和 MYIR 对照（逐文件看是否忠于实现）：
+
+    # 例如 machine conf
+    diff -u \
+      /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/conf/machine/myd-lmx9x-11x11.conf \
+      /home/pp/project/hub/meta-freescale/conf/machine/myd-lmx9x-11x11.conf
+
+    # 例如 systemd append（会把路径/注释差异也显示，靠人工判断）
+    diff -u \
+      /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/systemd/systemd_%.bbappend \
+      /home/pp/project/hub/meta-imx/meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
+
+    # 例如 image recipe
+    diff -u \
+      /home/pp/project/imx/sources/meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-emmc.bb \
+      /home/pp/project/hub/meta-imx/meta-imx-sdk/recipes-fsl/images/myir-image-emmc.bb
+
+预期差异只包括：路径/目录名（meta-myir vs meta-imx）、你特意做的
+修正（文件模式、可选 bug fix）、setup 脚本文件名/8 行等。
+
+14.9.3 完整构建和上板验证
+
+在 secure-boot 默认关闭的情况下：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake myir-image-emmc
+    bitbake myir-image-burn
+
+检查产物：
+
+    ls -l tmp/deploy/images/myd-lmx9x-11x11/
+    ls -l tmp/deploy/images/myd-lmx9x-11x11/cst-signing/   # 仅需时
+
+上板检查（与第 13.6 节类似）：
+
+    cat /proc/device-tree/model
+    lsblk; cat /proc/cmdline
+    fw_printenv; fw_printenv bootslot
+    systemctl show | grep -i watchdog
+    timedatectl; cat /etc/systemd/timesyncd.conf
+    ls -l /dev/input/touchscreen0
+    systemctl status myir-swupdate.service
+    cat /etc/swupdate/conf.d/99-myir-swupdate.conf
+    cat /etc/hwrevision /etc/sw-versions
+    pppd call quectel-dial      # 接模块时测试
+    myir_audio_play / myir_test # 测试私有工具
+
+如果构建默认 secure-boot 测试：
+
+    ls -l tmp/deploy/images/myd-lmx9x-11x11/os_cntr_signed*.bin
+    ls -l tmp/deploy/images/myd-lmx9x-11x11/cst-signing/
+    # 确认 4 个 os_cntr_signed 文件都在，且 imx-boot 产物存在；
+    # 不要忘记测试完恢复默认关闭。
+
+14.9.4 -learn 分支完成检查清单
+
+把下面每项都确认后再认为移植完成：
+
+    [ ] hub/meta-imx 在 -learn 分支，HEAD 基于 rel_imx_6.12.49_2.2.0
+    [ ] hub/meta-imx/meta-imx-bsp 是 BBLAYERS 唯一 fsl-bsp-release
+    [ ] hub/meta-freescale 在 walnascar-learn，HEAD 基于 3d2781ad
+    [ ] hub/meta-freescale 是 BBLAYERS 唯一 freescale-layer
+    [ ] BBLAYERS 没有 sources/meta-myir/*、sources/meta-imx/*、sources/meta-freescale
+    [ ] 没有修改 README/SCR/SBOM 或复制 63 个 machine 删除
+    [ ] machine/include 落点正确，require 路径可通过 bitbake -p
+    [ ] linux-imx_6.12.bb 的 IMX_KERNEL_CONFIG_* 是 ?=
+    [ ] U-Boot/Kernel SRC_URI/SRCBRANCH/SRCREV 是 MYIR 最终固定值
+    [ ] 7 个官方已有文件只含预期 hunk（imx-boot、u-boot inc、
+        psplash、systemd、udev、linux-imx、setup）
+    [ ] recipes-myir 自动被识别（bitbake-layers show-recipes）
+    [ ] optee-examples_4.8.0.bb 在 dynamic-layers/meta-arm 下，meta-arm 在 BBLAYERS
+    [ ] myir-image-emmc/myir-image-burn 在 meta-imx-sdk/recipes-fsl/images
+    [ ] myir-image-burn 能解析到 board-info、mmc-utils、myir-fac-burn
+    [ ] SWUpdate 三层顺序正确，/etc/swupdate.cfg 和 /etc/swu_public.pem 是 MYIR 版
+    [ ] setup 脚本只有末尾 8 行 SWUpdate 追加，未改名
+    [ ] secure-boot 默认关闭；默认构建不依赖 cst
+    [ ] 没有私钥进入公开 push（本地学习分支需明确风险）
+    [ ] 没有大二进制意外进入不需要的提交（mp3/wav/tar 有记录）
+    [ ] 所有文件模式正确（.bb/.inc/.conf/.txt/.patch 644；脚本 755）
+    [ ] git diff --summary 没有意外 mode change
+    [ ] bitbake myir-image-emmc 成功
+    [ ] bitbake myir-image-burn 成功
+    [ ] 上板基础功能和 SWUpdate/分区检查通过
+    [ ] 所有提交都有清晰 message，能对应到 MYIR commit/主题
+    [ ] git range-diff / diff 显示无遗漏
+
+14.10 同步官方新版本（rebase 流程）
+
+14.10.1 基线转移的基本步骤
+
+当 NXP 发布新 tag（或你想升级到新 manifest revision）：
+
+    # 1. 更新官方参考和 tag
+    cd /home/pp/project/hub/meta-imx
+    git fetch origin --tags
+    git tag --list 'rel_imx_*' | tail -20
+
+    # 2. 保存 rebase 前的分支指针，后面 range-diff 要用
+    git switch walnascar-6.12.49-2.2.0-learn
+    git branch -f learn-before-upgrade HEAD
+
+    # 3. rebase 你的 -learn 分支到新 tag
+    git rebase --onto rel_imx_<新tag> rel_imx_6.12.49_2.2.0
+
+    # 4. meta-freescale 同步到新 manifest 的 revision
+    cd /home/pp/project/hub/meta-freescale
+    git fetch origin
+    git switch walnascar-learn
+    git branch -f learn-before-upgrade HEAD
+    git rebase --onto <新manifest revision> \
+        3d2781ad200846183ee3f3391f49512d0ef1b529
+
+说明：
+
+    - `--onto rel_imx_新tag rel_imx_旧tag`：把旧基线之后的提交重放到
+      新 tag 上；如果分支上有 merge 提交，建议先整理成线性提交，否则
+      rebase 可能复杂；
+    - 新 manifest 的 meta-freescale revision 从
+      hub/imx-manifest/imx-<新版本>.xml 的 `<project name="meta-freescale">`
+      读取；
+    - 两个仓库的基线要配套更新，不要只升级 meta-imx 而 meta-freescale
+      仍停在旧 revision；
+    - 升级官方代码后，MYIR 的 Kernel/U-Boot fork 的 SRCREV 是否要换取决
+      于你是否同步升级 vendor 源码；如果仍用原来 fork 的 SRCREV，
+      需确认它和新的 meta-imx/poky 兼容。
+
+14.10.2 rebase 后必须逐项检查的冲突热点
+
+    meta-freescale:
+        conf/machine/include/imx-base.inc（默认变量/override 是否变）
+        conf/machine/include/imx93-evk.inc（虽然你不改它，但 myir include
+        是基于它裁剪的，要重新对照）
+        tune-cortexa55.inc
+        layer.conf（collection/依赖）
+    meta-imx:
+        meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb：
+            官方 do_compile/do_deploy 结构改动会直接影响签名 hunk
+            （17.9 的 3 个 hunk 最容易冲突）
+        meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc：
+            版本号/变量名可能从 2025.04 变到新版本
+        meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb：
+            SRC_URI/SRCREV/defconfig 变量/do_copy_defconfig
+        meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend：
+            systemd 版本、system.conf 注释文本、touchscreen.rules 位置
+        meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend 与 poky
+            的 mount.sh（poky 升级会带来 mount.sh 修复）
+        meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend：
+            SPLASH_IMAGES/数组、psplash-colors.h
+        meta-imx-bsp/recipes-core/busybox/busybox/simple.script：
+            poky 的 simple.script 可能变化，要重新合并 metric 逻辑
+        meta-imx-sdk/recipes-fsl/images/imx-image-core.bb：
+            IMAGE_FEATURES/IMAGE_INSTALL 变化会影响 myir-image-emmc
+        meta-imx-sdk/conf/distro/...：
+            fsl-imx-xwayland 配置变化
+        tools/imx-setup-release.sh：
+            末尾追加 8 行是否还在正确位置
+    meta-swupdate/meta-swupdate-imx（虽然不在你的两个 -learn 仓库里，
+        但它们也会更新）：
+        swupdate recipe 版本、defconfig 位置、swupdate-imx bbappend
+        的 do_install 路径（${WORKDIR}/sources-unpack vs ${UNPACKDIR}）、
+        swupdate.service 同名覆盖关系
+        —— 你的 swupdate bbappend/命名依赖它们，必须一起回归。
+
+14.10.3 range-diff 和测试
+
+rebase 后原分支名已经指向新历史，必须用 rebase 前保存的旧提交
+（14.10.1 建的 learn-before-upgrade 分支）和新分支做 range-diff：
+
+    cd /home/pp/project/hub/meta-imx
+    git range-diff \
+        rel_imx_6.12.49_2.2.0..learn-before-upgrade \
+        rel_imx_<新tag>..walnascar-6.12.49-2.2.0-learn
+
+    cd /home/pp/project/hub/meta-freescale
+    git range-diff \
+        3d2781ad200846183ee3f3391f49512d0ef1b529..learn-before-upgrade \
+        <新manifest revision>..walnascar-learn
+
+（如果 rebase 前的旧分支/提交没有保存，可以 reflog 找回：`git reflog`
+查看 `HEAD@{n}`，再建一个临时分支或直接填 commit hash。）
 
 检查：
 
-    bitbake-layers show-layers | grep -E 'meta-imx|meta-freescale|meta-myir'
-    bitbake-layers show-layers | grep fsl-bsp-release
+    - 每个自己的提交是否仍然一一对应；
+    - 有没有在 rebase 时把某个 commit 丢掉或合并错；
+    - 冲突解决是否改变了原意（重点看 imx-boot、systemd、swupdate）。
 
-应只看到一个 fsl-bsp-release，且路径位于 hub/meta-imx/meta-imx-bsp。
+然后：
 
-15.8.5 移植规则：哪些该带过去，哪些不要带
+    bitbake-layers show-layers
+    bitbake -p
+    bitbake myir-image-emmc
+    bitbake myir-image-burn
+    上板回归（启动、eMMC、串口、触摸、看门狗、网络/WiFi、PPP、OTA、
+    A/B 烧录、安全启动如启用）
 
-必须跳过（不要移植到 -learn）：
+如果官方改动导致某个 hunk 不再适用，不要硬把旧代码塞回去；按新版本
+API/变量重写，并单独用一个 commit 说明“upgrade adaptation”。
 
-    1. INIT 的 10 个前缀/注释改名差异；
-    2. meta-imx-* -> meta-myir-* 的目录/层改名；
-    3. tools/imx-setup-release.sh 改名为 myir-setup-release.sh；
-       只把 8 行 SWUpdate layer 追加到官方 imx-setup-release.sh；
-    4. 6061194346 删除 63 个官方 machine conf；
-    5. 6061194346 临时把 U-Boot/Kernel SRCREV 改成 ${AUTOREV}；
-    6. dc3062a4d9 临时把 Linux 源改成 bgithub.xyz 镜像；
-    7. ee83d9bbfe 误提交到仓库根目录的 461 行 patch；
-    8. 9 个文件从 100644 改成 100755 的模式噪音；
-    9. README.md / SCR / SBOM 的文本改名；
-   10. MYIR 的 keys/crts/私钥直接放在 git 的做法（学习可以保留在
-       本地测试分支，但不要推到公开仓库，量产必须换自己的密钥）。
+14.11 常见错误和遗漏（按阶段排查）
 
-一个实用细节：官方 meta-imx-bsp / meta-imx-sdk 的 conf/layer.conf 里
-BBFILES 同样写成：
+14.11.1 分支和构建环境
 
-    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
-                ${LAYERDIR}/recipes-*/*/*.bbappend"
+1) hub/meta-imx 是损坏/半成品 clone
+    症状：`failed to resolve HEAD`、`git status` 报错。
+    处理：确认没有需要的本地改动后重新 clone；有改动先备份 .git 或
+    从远端重新 fetch。
 
-所以把 MYIR 的 `recipes-myir/` 原样保留在
-meta-imx/meta-imx-bsp/recipes-myir/ 下也能被自动扫描，不需要改
-layer.conf。这正是“路径只把 meta-myir-bsp 换成 meta-imx-bsp”就能工作的
-原因之一。注意目录必须是 `recipes-myir/<recipe-name>/<file>.bb` 的
-两级结构，不能是 `recipes-myir/<file>.bb`。
+2) 在 detached HEAD 上修改
+    症状：`git status` 提示 HEAD detached；提交丢失风险。
+    处理：`git switch -c walnascar-6.12.49-2.2.0-learn <tag>` 建分支后
+    再改。
 
-必须带过去（真正功能）：
+3) BBLAYERS 同时有 sources/meta-imx 或 meta-myir
+    症状：`BBFILE_COLLECTIONS` 重复 / recipe 版本不确定。
+    处理：只保留 hub/meta-imx 和 hub/meta-freescale 一套；用
+    bitbake-layers show-layers 核对。
 
-    - 板级 machine/include、设备树列表、UBOOT_CONFIG；
-    - myir-image-emmc / myir-image-burn / myir-fac-burn；
-    - recipes-myir 下的私有 recipe；
-    - systemd 看门狗/触摸屏/NTP、udev mount 过滤、psplash logo/黑底、
-      busybox 网络 metric；
-    - imx-boot 的 secure-boot 签名流程、U-Boot AHAB fragment、
-      cst-signing-tools；
-    - SWUpdate bbappend/defconfig/swupdate.cfg/公钥、setup 8 行；
-    - board-info、myir-swupdate.sh、A/B 分区/mount 逻辑；
-    - U-Boot/Kernel 换成 MYIR 仓库及最终固定 SRCREV；
-    - optee-examples 4.8.0、myir-lvgl、myir-tools、myir-test-function。
+4) 只替换了 bblayers.conf，没改 bblayers.conf.org
+    症状：再 source setup 脚本后配置被打回原样。
+    处理：同步改 .org，或用不调用官方 setup 的独立 bootstrap。
 
-15.8.6 37 个功能提交的 -learn 落点表
+5) hook_in_layer 删掉 sources/meta-freescale 文件
+    症状：`git -C sources/meta-freescale status` 出现 D。
+    处理：这是 setup-utils 的 file replacement 机制；与 -learn 分支
+    无关，不要提交到 hub/meta-freescale；按需 `git restore`。
 
-下表的路径已经换算成官方仓库的路径。完整逐文件列表见第 16 章。
+6) 选了错误的 meta-freescale 基线
+    症状：diff 中出现很多社区新改动，不是 MYIR 相关。
+    处理：精确对照用 manifest 的 3d2781ad；追社区可以另开分支。
 
-    commit      功能                      -learn 分支落点 / 备注
-    ----------  ------------------------  --------------------------------------------
-    6061194346  增加 MYIR machine          只增加 board/include，不删 63 个官方 machine；
-                                          不改 SRCREV 为 AUTOREV
-    dc3062a4d9  machine 定稿               board 名称定稿；在 meta-imx 的
-                                          linux-imx_6.12.bb 把 IMX_KERNEL_CONFIG_*
-                                          改成 ?=；不要 bgithub 镜像
-    0ab6860308  myir-image-core            meta-imx-sdk/recipes-fsl/images/；
-                                          去掉两条 M33 boot 文件
-    ae1f7cba65  移除 connman              meta-imx-bsp/recipes-core/packagegroups
-    d6ded9302e  libubootenv/uboot-env     meta-imx-bsp/recipes-bsp/libubootenv,
-                                          uboot-env；image 增加包
-    517ccece96  psplash logo              meta-imx-bsp/recipes-core/psplash
-    46baff4da5  时区 + tzdata             machine DEFAULT_TIMEZONE；image tzdata
-    55da5976e3  image 改名                myir-image-core -> myir-image-emmc
-    90cc72ff5f  touchscreen symlink       meta-imx-bsp/recipes-core/systemd
-    0f2bc6d5ff  看门狗参数                meta-imx-bsp/recipes-core/systemd
-    a63ff6e580  调试包集合                meta-imx-sdk image
-    2829900627  ppp-quectel recipe        meta-imx-bsp/recipes-myir/ppp-quectel
-    1371ccb530  udhcpc metric              meta-imx-bsp/recipes-core/busybox/busybox/simple.script
-    0a2252ecef  auto-wifi                 meta-imx-bsp/recipes-myir/auto-wifi；image
-    7c900e172e  autorun-script            meta-imx-bsp/recipes-myir/autorun-script；image
-    2950ed887a  NTP 国内服务器            meta-imx-bsp/recipes-core/systemd
-    03837e82a1  image 加 ppp/ppp-quectel  meta-imx-sdk image
-    9eac16b3ab  myir-test-function        meta-imx-bsp/recipes-myir；image
-    3205e85461  myir-image-burn           meta-imx-bsp/recipes-myir/myir-fac-burn；
-                                          meta-imx-sdk/recipes-fsl/images/myir-image-burn.bb
-    eb10420cd5  增加 HDMI DTB              board machine 的 KERNEL_DEVICETREE
-    1bd36c6e44  psplash 黑底               meta-imx-bsp/recipes-core/psplash
-    59cdc86de3  A/B 四分区 + mmc-utils     dual 脚本；image-burn；KERNEL_DTB_SIZE
-                                          在 ee83 才从 100 改到 200
-    8c22911f8a  SWUpdate 接入              meta-imx-bsp/recipes-myir/swupdate；
-                                          image；imx-setup-release.sh 末尾 8 行
-    db3cb7b1c5  SWU 签名校验              swupdate/defconfig
-    ee83d9bbfe  secure-boot + ext4        board machine；imx-boot_1.0.bb；
-                                          optee-examples_4.8.0.bb；u-boot append/
-                                          ahab.cfg；cst-signing-tools（后来被 922 重写）；
-                                          KERNEL_DTB_SIZE 100->200；image OPTEE_TEST；
-                                          不移植根目录误提交 patch
-    e115137304  依赖条件控制              imx-boot_1.0.bb
-    b7de25d6c5  myir-lvgl                 meta-imx-bsp/recipes-myir/myir-lvgl；
-                                          不创建/不删除根目录 patch
-    39457ea7f7  myir-tools                meta-imx-bsp/recipes-myir/myir-tools
-    de0d81c955  默认关闭 secure-boot      board machine 注释 DISTRO_FEATURES
-    33dd334c27  切换 MYIR U-Boot/Kernel   meta-imx-bsp 的 u-boot-common 和 linux-imx
-                                          recipe（最终固定 SRCREV）
-    b099f9ef62  cst openssl-native 依赖   最终 922 已不再需要，可只在中间复现时加
-    f0b711ad11  SWUpdate 算法/HTTPS        swupdate/defconfig
-    6306e66387  board-info                meta-imx-bsp/recipes-myir/board-info；
-                                          image-burn / image-emmc 加包
-    e7c63ecf70  mount.sh 过滤 A/B 分区    meta-imx-bsp/recipes-core/udev
-    7ae0dfb139  MYIR 公钥 + HTTP OTA      board-info 脚本/配置；swupdate 配置/公钥
-    78ba402379  Kernel DM crypto          linux-imx_6.12.bb 的最终 SRCREV
-    922e0f02a3  cst 改成本地 files 部署   cst-signing-tools 最终实现 + files/
+14.11.2 文件落点和移植
 
-15.8.7 建议的提交分组
+7) 把板级 machine 放错层/require 路径不对
+    症状：bitbake 找不到 machine 或 include。
+    处理：推荐两个文件都放 meta-freescale/conf/machine/{,include/}；
+    保持 `require include/myir-lmx9x-evk.inc`；或显式写可解析路径并
+    bitbake -p 验证。
 
-如果目的只是“学习并得到与 MYIR HEAD 等价的 -learn 分支”，可以按
-37 个顺序逐提交做，也可以按主题合并为更清晰的历史：
+8) 忘记改 linux-imx_6.12.bb 的 ?=
+    症状：bitbake -e 显示 IMX_KERNEL_CONFIG_AARCH64 仍是 imx_v8_defconfig。
+    处理：按阶段 1 把 AARCH32/AARCH64 改 ?=。
 
-    commit 1: add myd-lmx9x machine (meta-freescale + meta-imx 的 ?= 调整)
-    commit 2: add myir-image-emmc / myir-image-burn
-    commit 3: add myir-fac-burn / board-info / OTA 分区脚本
-    commit 4: add MYIR user recipes (ppp, auto-wifi, autorun, tools, lvgl,
-              test-function)
-    commit 5: system integration (systemd, udev, psplash, busybox, packagegroup)
-    commit 6: SWUpdate integration (bbappend, defconfig, cfg, pubkey)
-    commit 7: secure boot (imx-boot, u-boot ahab, cst, optee-examples)
-    commit 8: switch U-Boot/Kernel sources and pin SRCREVs
+9) 复制了 MYIR 的 63 个 machine 删除
+    症状：官方板 machine 全没了，后续无法同步官方。
+    处理：只新增两个 MYIR machine/include 文件，不删官方任何文件。
 
-无论怎么分组，原则是：
+10) 复制了 README/SCR/SBOM 改名或 setup 脚本改名
+    症状：diff 出现大量无关文本差异，setup 路径全变。
+    处理：只改官方脚本末尾 8 行；不复制 INIT 的 10 个差异。
 
-    - 每个提交可单独解释、可单独回滚；
-    - 不把“上游文件修改”和“新私有文件”混在一个无法阅读的提交里；
-    - 每次提交后尽量能 bitbake -p 或 bitbake-layers 验证解析正常；
-    - 关键提交写明来源 commit hash，便于回头查 MYIR 原始实现。
+11) 只复制 recipe，不复制它引用的文件
+    例如：
+        myir-tools 需要 files/myd-lmx9x-11x11/...（含 17MB 音频）
+        myir-fac-burn 需要 fac-burn-emmc.service + 单/双脚本 + licenses
+        auto-wifi 需要 hostapd/udhcpd 配置和脚本
+        board-info 需要 service/script/conf/hwrevision
+    处理：按第 16/18 章逐文件核对；建议直接 `cp -a` 整个目录，
+    再统一改权限。
 
-15.8.8 同步官方新版本
+12) recipes-myir 目录层级不对
+    症状：bitbake-layers show-recipes 看不到 recipe。
+    处理：必须是 recipes-myir/<recipe>/<file>.bb；不能直接
+    recipes-myir/<file>.bb。
 
-以后 NXP 发新 tag 时，推荐：
+13) optee-examples 放在 dynamic-layers 但 meta-arm 不在 BBLAYERS
+    症状：recipe 不解析/Nothing PROVIDES optee-examples。
+    处理：确认 meta-arm collection 存在（官方 setup 会挂）。
 
-    cd /home/pp/project/hub/meta-imx
-    git fetch origin --tags
-    git switch walnascar-6.12.49-2.2.0-learn
-    git rebase --onto rel_imx_<新tag> rel_imx_6.12.49_2.2.0
+14) uboot-env/uboot-imx/patch 文件权限或模式
+    症状：git diff 出现 mode change，或脚本无法执行。
+    处理：.bb/.inc/.conf/.txt/.patch 644；需要执行的脚本 755；
+    `git diff --summary` 检查 mode change。
 
-    cd /home/pp/project/hub/meta-freescale
-    git fetch origin --tags
-    git switch walnascar-learn
-    git rebase --onto <新manifest revision> 3d2781ad200846183ee3f3391f49512d0ef1b529
+14.11.3 系统集成/同名覆盖
 
-rebase 后重点检查：
+15) mount.sh 放错位置或 udev append 没加 SRC_URI
+    症状：镜像里 mount.sh 还是 poky 原版，bootslot 过滤不生效。
+    处理：放 recipes-core/udev/udev-extraconf/mount.sh（FILESEXTRAPATHS
+    = ${THISDIR}/${PN}），并在 bbappend 加 SRC_URI += file://mount.sh；
+    0755。
 
-    - machine/include 中 imx-base.inc、tune、uboot config 变量是否改名；
-    - linux-imx / u-boot-imx recipe 的 SRC_URI、SRCBRANCH、defconfig 变量；
-    - systemd/udev/psplash/busybox 的 bbappend 是否仍匹配 recipe 版本；
-    - imx-boot 的 do_compile 结构是否变化，签名 patch 是否冲突；
-    - SWUpdate bbappend 是否仍匹配 swupdate 版本；
-    - setup 脚本末尾的 8 行是否还在正确位置。
+16) simple.script 放错位置
+    症状：udhcpc 还是默认 metric，无 10/20/30。
+    处理：放 recipes-core/busybox/busybox/simple.script（与官方
+    bbappend 的 FILESEXTRAPATHS 对应）；不需要改 busybox_%.bbappend。
 
-同步完成后用：
+17) packagegroup / libubootenv 误删官方已有 bbappend
+    症状：官方修复丢失。
+    处理：保留 meta-imx-sdk/packagegroup 与 meta-freescale/libubootenv
+    的 bbappend；你的新 bbappend 是叠加。
 
-    git range-diff rel_imx_6.12.49_2.2.0..walnascar-6.12.49-2.2.0-learn \
-                    rel_imx_<新tag>..walnascar-<新>-learn
+18) psplash patch 不适用或 logo 路径错
+    症状：do_configure/do_patch 失败，或 splash 没变。
+    处理：确认 psplash_git.bbappend 在 recipes-core/psplash，文件放
+    recipes-core/psplash/files/，不要覆盖官方文件；patch 基于当前
+    psplash 版本核对。
 
-检查每个自己的补丁是否仍然一一对应，避免 rebase 时悄悄丢改动。
+19) systemd timesyncd/watchdog 改动没有生效
+    症状：目标上 RuntimeWatchdogSec 还是 off，或 NTP 没变。
+    处理：检查 do_install 中的 system.conf/timesyncd.conf 是否存在、
+    sed 文本是否匹配；检查 systemd-timesyncd 是否安装/启动；
+    在 -learn 分支修复时建议用 drop-in 替代 sed。
+
+14.11.4 SWUpdate/OTA
+
+20) meta-swupdate/meta-swupdate-imx 不在 BBLAYERS
+    症状：myir-image-emmc 的 ${SWUPDATE} 展开后 Nothing PROVIDES；
+    或 board-info 需要 SWUpdate 运行环境缺失。
+    处理：确保 build-learn 的 BBLAYERS 保留 swupdate 层；官方 setup
+    末尾 8 行在目录存在时添加，自定义 bblayers 手动加。
+
+21) 同名 swupdate.cfg/swu_public.pem 覆盖未生效
+    症状：镜像里 /etc/swupdate.cfg 是 NXP 两行版，或公钥不是 MYIR 的。
+    处理：检查 `bitbake -e swupdate | grep FILESEXTRAPATHS` 和
+    `SRC_URI` 是否含 hub 路径；检查实际安装的内容：
+        bitbake -c rootfs swupdate / 解包 image 的 /etc/swupdate.cfg
+    如果上游改了 do_install 路径，按 17.11.4 改成显式安装自己的文件。
+
+22) 把私钥/crts-key.tar.gz 当普通文件推到公开仓库
+    风险：密钥泄露。
+    处理：先在本地决定是否推送；公开前移除/替换私钥，量产换自己 PKI。
+
+23) swupdate.cfg 的 no-reinstalling 或 sw-versions 不对
+    症状：升级被拒绝/重复安装。
+    处理：检查 no-reinstalling="1.0" 与 sw-versions 三行；
+    升级测试时用新版本号并同步 .swu 的 sw-versions/hwrevision。
+
+24) myir-swupdate.service / swupdate.service 竞态
+    症状：重启后 swupdate 启动时还没生成 99-myir-swupdate.conf，
+    参数为空或升级不启动。
+    处理：忠实复现后，在收尾修正提交加 Before=swupdate.service 或
+    在 swupdate.service 上加 After=myir-swupdate.service。
+
+25) myir-swupdate.sh 在 /bin/sh 下运行失败
+    症状：日志报 `[[: not found` 或 `=~` 相关错误。
+    处理：改成 #!/bin/bash 并给 board-info 加 RDEPENDS bash，
+    或改写成 POSIX shell；同时检查 /proc/cmdline root= 格式。
+
+14.11.5 安全启动
+
+26) 默认误开 secure-boot
+    症状：普通 bitbake imx-boot 需要 cst/密钥，构建变慢或失败。
+    处理：确认 machine 里 #DISTRO_FEATURES:append = " secure-boot"
+    保持注释；需要测试时用 local.conf 临时加并在之后恢复。
+
+27) UBOOT_CONFIG_FRAGMENT 没有生效
+    处理：知道真正生效的是 SRC_URI 中 file://ahab.cfg 被
+    find_cfgs() 合并；验证可查看构建后的 .config 中有
+    CONFIG_AHAB_BOOT=y 或用 bitbake -e u-boot-imx 确认 SRC_URI 含 ahab.cfg。
+
+28) cst-signing-tools 最终版和首版混用
+    症状：既要 git SRC_URI 又要本地 files；或还保留 do_generate_keys。
+    处理：最终版只有本地 files/ 和 do_deploy，见 17.12；
+    b099 的 openssl-native 依赖只属于历史中间版。
+
+29) secure-boot 打开后没有 os_cntr_signed*.bin / imx-boot 静默未签名
+    症状：DEPLOY 目录缺文件，或虽生成 imx-boot 但没签名。
+    处理：检查 imx-boot 的 3 个 hunk 是否完整、cst 是否可执行、
+    KERNEL_DEVICETREE 的 4 个 dtb 是否存在、DEPLOY 目录 csf/keys 是否齐全；
+    建议在 -learn 收尾修正中把 cst 缺失的静默 fallback 改成 bbfatal。
+
+30) 烧录镜像分区/内核大小不对
+    症状：A/B 系统分区错位、burn 失败。
+    处理：使用最终 HEAD 的 dual 脚本（4 分区、KERNEL_DTB_SIZE=200）；
+    检查 board-info 的 ROOTFS_A_PART=2/ROOTFS_B_PART=4 与脚本一致；
+    mount.sh 硬编码 p1..p4 也一致；
+    注意 DUAL_ROOTFS="_dual" 才使用双分区脚本，默认 "" 是单分区。
+
+14.12 与第 16、17、18 章配合阅读
+
+建议使用顺序：
+
+    1) 读 14.2~14.5，建好两个 -learn 分支和 build-learn；
+    2) 按 14.6 的阶段逐阶段移文件/改文件；
+       每做完一个阶段，对照第 16 章对应 commit 的“文件清单”和
+       “关键 hunk”确认没有漏文件；
+       遇到不确定的 hunk，直接看第 17 章对应文件的逐行分析；
+    3) 全部完成后，按第 18 章的 140 文件清单逐项勾选：
+       - 哪些是 meta-freescale 新增；
+       - 哪些是 meta-imx 新增；
+       - 哪些是 meta-imx 修改；
+       - 哪些是“不移植”的 63 个 machine 删除；
+    4) 按 14.9 的命令验证，按 14.10 准备后续升级；
+    5) 如果发现 MYIR 文件有缺陷，先保留“忠实复现”提交，再单独做
+       “learn 修正”提交，不要把两者混在一个 commit 里。
+
+===============================================================================
+十五、维护和升级策略
+===============================================================================
+
+本章只讲“看懂差异、排查问题、跟进官方/MYIR 新版本”的维护策略；
+具体的 -learn 分支创建、文件落点、分阶段复现步骤在第 14 章。
+
+15.1 保留三层基线，不把对照仓库当构建层
+
+建议在文件系统中保留：
+
+    /home/pp/project/imx/sources/meta-imx       官方 NXP 基线（只读对照）
+    /home/pp/project/imx/sources/meta-myir      MYIR 厂商 fork（只读对照）
+    /home/pp/project/hub/meta-imx              你的官方 -learn 分支
+    /home/pp/project/hub/meta-freescale        你的官方 -learn 分支
+
+不要把 sources/meta-imx 删掉，也不要把 sources/meta-myir 当成要改的
+目标仓库。它们的价值：
+
+    - 对照官方实现和 NXP 原始 recipe
+    - 提取 MYIR 的 vendor delta（有效改动）
+    - 升级时做 diff / range-diff
+    - 查 MYIR 每个文件是从哪个官方文件复制/改来的
+
+注意：真正参与 build-learn 编译的只有 hub/meta-imx 和
+hub/meta-freescale 等层；sources/meta-myir 和 sources/meta-imx 只用于
+查资料，不能同时挂进 BBLAYERS（fsl-bsp-release 会重复）。
+
+15.2 提取 MYIR 的 vendor delta
+
+常用命令：
+
+    cd /home/pp/project/imx/sources
+
+    # 1. MYIR 从 INIT 开始的全部提交
+    git -C meta-myir log --reverse --oneline b7ebc3e3bb..HEAD
+
+    # 2. 每个提交的文件清单和 diff
+    git -C meta-myir show --stat --find-renames <commit>
+    git -C meta-myir show --find-renames <commit>
+
+    # 3. INIT..HEAD 的净差异（140 个文件，A70/D63/M7）
+    git -C meta-myir diff --stat --find-renames b7ebc3e3bb HEAD
+    git -C meta-myir diff --name-status --find-renames b7ebc3e3bb HEAD
+
+    # 4. 对照官方 tag 和 MYIR INIT 的 10 个内容差异
+    #    （最好写脚本按路径前缀映射后比较，见第 4 章）
+    diff -ru --exclude=.git meta-imx/meta-imx-bsp meta-myir/meta-myir-bsp | less
+    diff -ru --exclude=.git meta-imx/meta-imx-sdk meta-myir/meta-myir-sdk | less
+
+    # 5. 只看文件名/状态差异
+    diff -rq --exclude=.git meta-imx/meta-imx-bsp meta-myir/meta-myir-bsp
+
+    # 6. 看你的 -learn 分支相对官方改了什么
+    git -C /home/pp/project/hub/meta-imx \
+        diff --stat rel_imx_6.12.49_2.2.0..HEAD
+    git -C /home/pp/project/hub/meta-freescale \
+        diff --stat 3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
+
+记住三套口径不要混：
+
+    INIT 相对官方 tag：10 个内容差异 + setup 脚本 1 个改名
+    INIT..HEAD：140 个路径变化（A=70、D=63、M=7）
+    官方 tag..HEAD：上面两组之和（其中 63 个删除的 machine 是 MYIR 为
+                    精简仓库删的，不是产品功能）
+
+15.3 升级 NXP 官方版本
+
+推荐流程：
+
+    1. 取新版本官方 meta-imx 和 meta-freescale 的 tag/revision；
+    2. 对比旧版本官方和新版本官方，得到 NXP 的变更；
+    3. 对比旧版本官方和 MYIR，得到 MYIR 的 vendor delta（第 16/18 章）；
+    4. 把 vendor delta 重新应用到新版本官方上：
+       如果你按第 14 章维护 -learn 分支，这一步就是在 hub/meta-imx 和
+       hub/meta-freescale 上做 git rebase（详细命令和冲突热点见 14.10）；
+    5. 重点检查：
+        - machine/include 与 imx-base.inc、tune、UBOOT_CONFIG 变量
+        - imx-boot 签名流程（do_compile/do_deploy 结构是否变化）
+        - systemd/udev/psplash/busybox 的同名文件/do_install append
+        - U-Boot/Kernel 的 SRC_URI/SRCBRANCH/SRCREV/defconfig 变量
+        - SWUpdate bbappend、swupdate.cfg 覆盖、服务文件
+        - image recipe 与 EXTRA_IMAGE_FEATURES
+        - distro feature
+    6. 编译、上板、回归测试；
+    7. 用 `git range-diff` 检查自己的每个提交没有在 rebase 中丢失。
+
+不要直接把新 meta-imx 覆盖到 meta-myir 上，也不要把新官方文件直接
+覆盖到 -learn 分支而不看冲突：前者丢失官方历史，后者丢失你的提交。
+
+15.4 升级 MYIR BSP（跟随新的 meta-myir）
+
+如果 MYIR 发布新版本：
+
+    1. 先看它的 git log，找出从旧版本以来的新增提交；
+    2. 重点看 machine、recipes-myir、imx-boot、systemd、udev、swupdate、
+       board-info、myir-image-*；
+    3. 按第 16 章的方法逐个理解新提交：
+       - 哪些是机械改名/临时值（跳过）；
+       - 哪些是功能改动（提取 hunk，落到 -learn 分支对应文件）；
+       - 哪些依赖新的 Kernel/U-Boot SRCREV 或新分区布局；
+    4. 若你的 -learn 分支已按主题提交，优先用 diff 取新提交的 hunk，
+       再运行第 14.9 的验证清单；
+    5. 对比时注意 MYIR 可能又把中间提交修正/重写（如 cst/swupdate），
+       以新 HEAD 的最终状态为准。
+
+15.5 版本管理建议
+
+    - 每个官方基线一个 -learn 分支（分支名带版本/tag，便于识别）；
+    - 每个产品/实验一个分支或 worktree，不要混在一起；
+    - 每个提交只做一件事：一个主题一个提交；
+    - commit message 写清楚改的是哪个 machine/recipe 以及来源
+      （MYIR commit hash、官方 tag、参考文件）；
+    - 不要把所有本地修改堆在一个 commit；
+    - 保留官方 tag 和 manifest revision 记录；
+    - 记录 U-Boot/Kernel 的 SRCREV；
+    - 记录测试过的镜像版本、是否启用 secure-boot、DUAL_ROOTFS 值；
+    - 私钥、口令、大 tar/音频文件不要在公开分支中长期保留。
+
+15.6 构建配置不要只改 build 目录
+
+再次强调：build 目录的 conf 会被 setup 脚本从 .org 恢复。
+
+    build-lmx9x/conf/local.conf
+    build-lmx9x/conf/bblayers.conf
+    build-learn/conf/local.conf
+    build-learn/conf/bblayers.conf
+
+如果反复 source myir-setup-release.sh 或 imx-setup-release.sh，脚本会：
+
+    1) 如果 local.conf.org 存在，用 .org 覆盖 local.conf；
+    2) 如果 bblayers.conf.org 存在，用 .org 覆盖 bblayers.conf；
+    3) 重新追加脚本里的配置和 BBLAYERS。
+
+所以长期配置应放在：
+
+    - 你自己的 bootstrap 脚本（推荐，生成 build-learn/conf）；
+    - hub/meta-imx 或 hub/meta-freescale 的 -learn 分支里的
+      machine/include/distro 配置；
+    - 或者同时维护 build-learn/conf/*.org；
+    - site.conf（跨 build 共享的少量设置）。
+
+不要把手工改的 bblayers.conf 当作唯一来源；第 14.4 节有具体方案。
+
+15.7 安全启动、OTA 和烧录脚本的维护
+
+    - 密钥、证书、公钥要版本化并和代码分开管理；
+    - 私钥不要进 git/公开仓库；MYIR crts-key.tar.gz 仅作为学习参考，
+      量产必须换自己的 PKI；
+    - SWUpdate 公钥要和打包 .swu 的私钥匹配，且 swupdate.cfg 的
+      public-key-file 路径要正确；
+    - U-Boot 环境偏移要和 fw_env.config（uboot-env、libubootenv）一致；
+    - A/B 分区大小、KERNEL_DTB_SIZE=200、board_part_info 的 2/4、
+      mount.sh 的 p1..p4 要四处一致；
+    - 烧录脚本固定 /dev/mmcblk0 只适合工厂烧录，不能放进正常可启动
+      镜像误执行；
+    - 升级失败要能回滚，量产前做断电测试；
+    - secure-boot 默认保持关闭；测试开启时记得清理 sstate 并恢复；
+    - SWUpdate/myir-swupdate 服务启动顺序、/bin/sh bashism、硬编码
+      URL/版本号等坑点见 17.13、14.11，修正时每个问题单独提交。
 
 ===============================================================================
 十六、38 个 commit 逐提交台账
@@ -4471,7 +5421,7 @@ commit：dc3062a4d9a5db09d772ebde8695585a1c208e1b
     - bgithub.xyz 是临时代理地址，官方公开仓库仍是 github.com/nxp-imx；
     - 这个 commit 让两个文件保留了 100644->100644 没变（rename 不改模式），
       但之前 100755 的 machine/include 模式仍带过来；
-    - `?=` 的作用在第 14.16 节有解释：不是“和 ??= 一样”，而是给 machine
+    - `?=` 的作用在第 14.8.1 节有解释：不是“和 ??= 一样”，而是给 machine
       留出覆盖机会。
 
 16.4 0ab6860308（2026-03-13）FEAT: add myir-image-core
@@ -9709,9 +10659,9 @@ B.11 -learn 分支的参考文件地图
 
     1) 板级 machine/include：meta-freescale（与官方专用板同构）；
     2) 产品 recipe/镜像/系统集成：meta-imx 的对应子层；
-    3) 若想更干净地升级，可把 recipes-myir、myir-image-*、bbappend 等
-       再抽到独立 meta-mine；但当前你的 -learn 方案先放在 meta-imx/
-       meta-freescale 的 -learn 分支上也完全可行。
+    3) 当前你的 -learn 方案就是直接把上述文件放在 meta-imx /
+       meta-freescale 的 -learn 分支上；重点是提交干净、路径正确、
+       随时能和官方 diff。
 
 B.12 常用对比命令（MYIR vs 官方 vs -learn）
 
@@ -9733,9 +10683,10 @@ B.12 常用对比命令（MYIR vs 官方 vs -learn）
     git -C /home/pp/project/hub/meta-freescale diff --stat 3d2781ad..HEAD
 
     # 5) rebase 后检查补丁是否一一对应
+    #    （rebase 前先 git branch -f learn-before-upgrade HEAD）
     git -C /home/pp/project/hub/meta-imx range-diff \
-        rel_imx_6.12.49_2.2.0..walnascar-6.12.49-2.2.0-learn \
-        rel_imx_<新tag>..walnascar-<新tag>-learn
+        rel_imx_6.12.49_2.2.0..learn-before-upgrade \
+        rel_imx_<新tag>..walnascar-6.12.49-2.2.0-learn
 
     # 6) 查某变量最终值
     bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
@@ -9962,7 +10913,7 @@ SSTATE_DIR / DL_DIR
 但对你自己的目标（跟随官方更新）来说，正确结论不是“再 fork 一份”：
 
     1. 官方 meta-imx / meta-freescale 作为长期基线，保留完整 git 历史；
-    2. 在 hub 下从官方对应版本创建 -learn 分支（见 15.8 节）；
+    2. 在 hub 下从官方对应版本创建 -learn 分支（见第 14 章）；
     3. 只移植 MYIR 真正有功能的改动，跳过 63 个 machine 删除、目录改名、
        10 个 INIT 文本差异、根目录误提交 patch、AUTOREV/bgithub 临时写法；
     4. 板级 machine/include 建议落到 meta-freescale（或统一放
@@ -9977,7 +10928,8 @@ MYIR 的改造可以分成四类：
        移植最终状态，不要 AUTOREV，不要 bgithub 镜像。
     C. 产品化 recipe/镜像（myir-image-emmc/burn、myir-fac-burn、
        board-info、swupdate、cst、auto-wifi、pn 等）：
-       按第 16、17 章逐文件移植，并修复其中的明显问题。
+       按第 14~18 章逐文件移植；先保留“忠实复现 MYIR”的提交，明显问题
+       另起“learn 修正”提交，不要混在一起。
     D. 系统集成侵入修改（systemd/udev/psplash/busybox/imx-boot）：
        落点明确但最容易和官方升级冲突，建议保留独立小提交、逐 hunk 对照。
 
@@ -9997,25 +10949,29 @@ MYIR 的改造可以分成四类：
 
     第 4 章      INIT 复制与准确差异
     第 5~13 章   MYIR 各步骤的实现
-    第 14 章     自己写 layer 的模板、检查清单、语法坑
-    第 15 章     维护升级 + 15.8 节 -learn 分支复现方法
+    第 14 章     路线 C：官方 -learn 分支上的精简修改（重点）
+    第 15 章     维护、升级和排查策略
     第 16 章     38 个 commit 逐提交台账（含 -learn 落点）
     第 17 章     关键文件逐 hunk 分析（含安全/缺陷提示）
     第 18 章     140 文件完整净差异表（含每行 -learn 落点）
     第 19~20 章  官方参考文件地图和变量速查
 
-自己写 meta / 修改 -learn 分支时建议：
+在官方 -learn 分支上复现和维护时建议：
 
-    1. 官方 meta 作为只读基线（通过 -learn 分支或独立 overlay 修改，
-       不要同时把 meta-myir 和 meta-imx 放进 BBLAYERS）；
-    2. 不要复制 707 个文件，也不要把 meta-myir 的改名搬过去；
-    3. 自己的改动放独立提交/独立分支，升级方便；
-    4. 用 bbappend、include、distro append、image append 覆盖；
-    5. 所有 SRCREV 固定；
-    6. 所有本地修改进 git，但不提交私钥/大二进制；
-    7. 所有长期配置放 layer，不要只改 build 目录；
-    8. 每加一个功能，先想清楚它属于 machine、distro、image 还是 recipe；
-    9. 每次从官方 rebase 后，按第 13.8 节和 14.17 节自查清单验证。
+    1. 官方 meta-imx / meta-freescale 作为只读基线，通过 hub 下的
+       -learn 分支修改，不要同时把 meta-myir 和 meta-imx 放进 BBLAYERS；
+    2. 不复制 707 个文件，不移植 MYIR 的目录改名、63 个 machine 删除、
+       README/SCR/SBOM 文本替换和 10 个 INIT 噪音差异；
+    3. 板级 machine/include 落 meta-freescale（或统一放 meta-imx-bsp），
+       其余 recipe/image/系统集成/OTA/安全启动落 meta-imx 对应子层；
+    4. 每个主题单独提交，commit message 标注来源 MYIR commit/tag，
+       不要把所有改动堆成一个大提交；
+    5. 所有 SRCREV 固定，不用 AUTOREV/bgithub 临时地址；
+    6. 修改官方已有文件时只取有效 hunk；同步官方后用 range-diff 和
+       第 13.8、14.9 节检查清单验证；
+    7. 私钥、口令、大 tar/音频文件谨慎处理，不要误推到公开分支；
+    8. 忠实复现和缺陷修正分成不同 commit，便于以后升级和对比；
+    9. 每次官方 rebase 后重新 bitbake 构建并上板回归。
 
 这样你既能看懂 meta-myir 的每一步改造，也能把需要的部分干净地落到
 官方 meta-imx / meta-freescale 的 -learn 分支上，持续同步官方更新。
