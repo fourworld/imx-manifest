@@ -1707,7 +1707,8 @@ MYIR 的该文件不是 require 官方文件，而是把官方 imx93-evk.inc 整
       imx93-evk-learn.inc 并 require conf/machine/include/imx93-evk.inc；
     - 用 :remove 去掉 bluetooth、nxpiw612-sdio、nxpwifi-all-sdio、
       ethos-u-firmware；
-    - 在 learn include 中设置 UBOOT_CONFIG_BASENAME 和 sd_1g/sd_2g 的
+    - 在 3.3 的 board conf 中把官方 UBOOT_CONFIG_BASENAME 修改为
+      imx93_11x11_evk_learn；在 learn include 中设置 sd_1g/sd_2g 的
       UBOOT_CONFIG，并覆盖 IMXBOOT_TARGETS；
     - 4 个 DTB、UBOOT_DTB_NAME 等板级差异放到 3.3 的 board conf 中。
 
@@ -1722,7 +1723,6 @@ MYIR 的该文件不是 require 官方文件，而是把官方 imx93-evk.inc 整
     MACHINE_FEATURES:remove = "bluetooth nxpiw612-sdio nxpwifi-all-sdio"
     MACHINE_FIRMWARE:remove = "ethos-u-firmware"
 
-    UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
     UBOOT_CONFIG = "sd_2g"
     UBOOT_CONFIG[sd_1g] = "${UBOOT_CONFIG_BASENAME}_1g_defconfig,sdcard"
     UBOOT_CONFIG[sd_2g] = "${UBOOT_CONFIG_BASENAME}_2g_defconfig,sdcard"
@@ -1754,23 +1754,21 @@ MYIR 的该文件不是 require 官方文件，而是把官方 imx93-evk.inc 整
        官方 include 通过 append 加入 ethos-u-firmware，这里移除；最终
        MACHINE_FIRMWARE 中不再包含它，和 MYIR 的空 firmware 列表等价。
 
-    4) UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
-       这是 U-Boot defconfig 的文件名前缀，按官方命名规则加 _learn。
-       它最终生成：
+    4) UBOOT_CONFIG 与 UBOOT_CONFIG[sd_1g]/[sd_2g]
+       UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn" 仍在 3.3 的 board
+       conf 中按官方结构设置（官方那一行原本是 "imx93_11x11_evk"，只修改
+       值）。这里用强赋值 UBOOT_CONFIG = "sd_2g" 覆盖官方 include 的
+       `UBOOT_CONFIG ??= "sd"`，并新增两个配置项，最终只选 sd_2g：
            UBOOT_CONFIG[sd_1g] = imx93_11x11_evk_learn_1g_defconfig,sdcard
            UBOOT_CONFIG[sd_2g] = imx93_11x11_evk_learn_2g_defconfig,sdcard
+       如果板子是 1G 版本，只把 UBOOT_CONFIG = "sd_2g" 改为 "sd_1g"。
 
-    5) UBOOT_CONFIG = "sd_2g"
-       强赋值覆盖官方 include 的 `UBOOT_CONFIG ??= "sd"`。最终只选 sd_2g
-       一项；如果板子是 1G 版本，只把这一行改为 UBOOT_CONFIG = "sd_1g"，
-       其他行不动。
-
-    6) IMXBOOT_TARGETS 覆盖
+    5) IMXBOOT_TARGETS 覆盖
        官方 include 的表达式只识别 sd/ecc/fspi；这里改成识别 sd_1g 和
        sd_2g，二者都使用 IMXBOOT_TARGETS_SD（flash_singleboot 等三个目标）。
        如果 UBOOT_CONFIG 是别的值，会得到 INVALID，作为错误提示。
 
-    7) 官方 include 中的 KERNEL_DEVICETREE = "freescale/${KERNEL_DEVICETREE_BASENAME}.dtb"
+    6) 官方 include 中的 KERNEL_DEVICETREE = "freescale/${KERNEL_DEVICETREE_BASENAME}.dtb"
        会在后面的 board conf 里被覆盖为 4 个 DTB，见 3.3。
 
 #### 3.2.3 文件检查（解析验证统一推迟到 3.3 之后）
@@ -1861,10 +1859,8 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
                                           freescale/${KERNEL_DEVICETREE_BASENAME}-lvds.dtb \
                                           freescale/${KERNEL_DEVICETREE_BASENAME}-rgb.dtb \
                                       "
-    第 30 行          删除        UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
-                                  （改由 3.2.2 的 imx93-evk-learn.inc 统一设置）
-    第 31 行之后      添加        UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
-                                  （放在 DDR_FIRMWARE_NAME 之前）
+    第 30 行          修改        UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
+                                  -> UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
     第 32~37 行       保持        DDR_FIRMWARE_NAME 不变
     第 39 行          保持        WKS_FILE_DEPENDS:append:imx-nxp-bsp 不变
     第 41~42 行       删除        两个不需要的 M33 demo：
@@ -1934,7 +1930,7 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
     +"
 
     -UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
-    +UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+    +UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
 
      DDR_FIRMWARE_NAME = " \
          lpddr4_dmem_1d_v202201.bin \
@@ -1996,11 +1992,13 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
        目录前缀用 freescale/，与官方一致；所以 kernel 源码里这 4 个 dts
        必须放到 arch/arm64/boot/dts/freescale/ 下（见 3.4）。
 
-    5) UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
-       值为 imx93-11x11-evk-learn.dtb；官方 include 已有同名的默认赋值，
-       这里在 board conf 里显式写出，便于阅读和核对。U-Boot 和 imx-boot
-       都按这个名字找 U-Boot 自己的 dtb，所以 U-Boot 源码也要有同名 dtb
-       （见 3.4）。
+    5) UBOOT_DTB_NAME 由官方 include 自动派生
+       官方 include 已定义
+           UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+       board conf 设置 KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk-learn"
+       后，该变量自动展开为 imx93-11x11-evk-learn.dtb，无需在 board conf
+       重复写一遍。U-Boot 和 imx-boot 都按这个名字找 U-Boot 自己的 dtb，
+       所以 U-Boot 源码也要有同名 dtb（见 3.4）。
 
     6) DDR_FIRMWARE_NAME
        与官方/MYIR 相同的 4 个 Synopsys LPDDR4 firmware 文件名，imx-boot
@@ -2027,12 +2025,14 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
        IMAGE_BOOT_FILES 里 secure-boot 追加块和 M33 追加块都带
        :imx-nxp-bsp 条件，最终都生效（两个 :append 会依次追加）。
 
-    10) 官方 UBOOT_CONFIG_BASENAME 行已删除
-       官方 board conf 第 30 行原本是
+    10) 官方 UBOOT_CONFIG_BASENAME 行改为 learn 值
+       官方 board conf 第 30 行：
            UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
-       本方案在 3.2.2 的 imx93-evk-learn.inc 中统一设置为
+       修改为：
            UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
-       因此 board conf 不再重复定义。
+       保持 U-Boot defconfig 前缀与 MACHINE/BASENAME 的 learn 命名一致；
+       3.2.2 的 imx93-evk-learn.inc 直接引用 ${UBOOT_CONFIG_BASENAME}，
+       不再重复定义该变量。
 
 ### 3.4 命名映射表与源码侧必须做的改名
 
