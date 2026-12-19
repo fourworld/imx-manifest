@@ -37,8 +37,8 @@
   <project name="meta-virtualization" remote="yp" path="sources/meta-virtualization" revision="38008d99d5bedc7d9769b9e95e3d6019a2df1698" upstream="walnascar" />
 
   <project name="meta-imx" remote="fourworld_dev" path="sources/meta-imx" revision="walnascar-6.12.49-2.2.0-learn" upstream="walnascar-6.12.49-2.2.0-learn">
-     <linkfile src="tools/imx-setup-release.sh" dest="imx-setup-release.sh" />
-     <linkfile src="README.md" dest="README.md" />
+     <!-- <linkfile src="tools/imx-setup-release.sh" dest="imx-setup-release.sh" /> -->
+     <!-- <linkfile src="README.md" dest="README.md" /> -->
   </project>
 
   <project name="meta-nxp-connectivity" remote="imx" path="sources/meta-nxp-connectivity" revision="refs/tags/rel_imx_6.12.49_2.2.0" upstream="imx_matter_2025_q3-post" />
