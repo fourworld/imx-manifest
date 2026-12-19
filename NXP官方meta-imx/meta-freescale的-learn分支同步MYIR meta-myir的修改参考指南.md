@@ -946,14 +946,14 @@ learn/sources/meta-imx 里还没有 meta-learn 目录和 setup 脚本，不能�
     git -C ~/project/learn/sources/meta-imx \
         commit -m "learn: add meta-learn layer and setup-learn script"
     git -C ~/project/learn/sources/meta-imx \
-        push -u origin walnascar-6.12.49-2.2.0-learn
+        push -u fourworld_dev walnascar-6.12.49-2.2.0-learn
 
     git -C ~/project/learn/sources/meta-freescale status --short
     git -C ~/project/learn/sources/meta-freescale add conf/machine
     git -C ~/project/learn/sources/meta-freescale \
         commit -m "learn: add imx93-11x11-lpddr4x-evk-learn machine"
     git -C ~/project/learn/sources/meta-freescale \
-        push -u origin walnascar-learn
+        push -u fourworld_dev walnascar-learn
 
     # 推送后验证 repo 同步拿到最新提交：
     cd ~/project/learn
@@ -1521,14 +1521,25 @@ learn/sources/meta-freescale 里的 2 个同名文件（imx95-19x19-verdin.conf�
 include/imx95-evk.inc），所以该仓库 git status --short 可能显示两行 D；
 这是预期现象，不影响我们的 learn machine，也不要提交这两行删除。
 
-然后执行解析检查：
+关于 bitbake -p 解析检查（重要）：
+    此时 3.2/3.3 的 machine 文件还没有创建：
+        sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+    因此不要在本节执行 bitbake -p。提前执行会报：
 
-    bitbake -p
+        ERROR: OE-core's config sanity checker detected a potential misconfiguration.
+        MACHINE=imx93-11x11-lpddr4x-evk-learn is invalid.
 
-期望最后一行没有 ERROR，且没有 “collection ... is already registered”
-或 “Layer ... depends on ... which is not in BBLAYERS” 之类的错误。
-如果报某个 path 不存在，说明 repo sync 还没拉全或路径写错；先执行
-cd ~/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
+    这是 Yocto sanity checker 找不到 conf/machine/<MACHINE>.conf 导致的，
+    不是 layer.conf、meta-learn 或 setup 脚本配置错误。
+    正确顺序是：本节只确认 show-layers 中包含 meta-learn 且没有禁止路径；
+    完成 3.2/3.3 创建两个 machine 文件后，再在 3.5 首次执行 bitbake -p。
+    如果已经提前运行过并看到上面的 ERROR，不需要重跑 setup 脚本，继续
+    完成 3.2/3.3 后重新执行 bitbake -p 即可。
+
+另外，运行 setup 脚本时看到 hook_in_layer 的
+“Overrides by file replacement ... discouraged” WARNING 属于预期；
+打印 BSPDIR= 为空也是官方脚本行为，不影响 bblayers.conf 中的路径，
+以 bitbake-layers show-layers 的结果为准。
 
 ### 2.6 与 -learn manifest、repo 分支的维护关系
 
@@ -1711,17 +1722,20 @@ cd ~/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
     7) 官方 include 中的 KERNEL_DEVICETREE = "freescale/${KERNEL_DEVICETREE_BASENAME}.dtb"
        会在后面的 board conf 里被覆盖为 4 个 DTB，见 3.3。
 
-#### 3.2.4 验证（每改完一个 machine 文件都先解析）
+#### 3.2.4 文件检查（解析验证统一推迟到 3.3 之后）
 
 
-    cd ~/project/learn/build-learn
-    bitbake -e u-boot-imx | grep -E '^MACHINE_FEATURES=|^MACHINE_FIRMWARE='
-    bitbake -e virtual/kernel | grep '^MACHINE_FEATURES='
+先确认 include 文件已经创建：
 
-    期望 MACHINE_FEATURES 中：
-        有 pci wifi optee jailhouse dpdk
-        没有 bluetooth/nxpiw612-sdio/nxpwifi-all-sdio
-    期望 MACHINE_FIRMWARE 中不包含 ethos-u-firmware。
+    cd ~/project/learn
+    ls -l sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
+    cat sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
+
+注意：本节完成时还没有
+sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf，
+因此不能运行 bitbake -p / bitbake -e；提前执行会报
+MACHINE=imx93-11x11-lpddr4x-evk-learn is invalid。
+等 3.3 创建 board conf 后，统一在 3.5 执行解析和变量验证。
 
 ### 3.3 imx93-11x11-lpddr4x-evk-learn.conf（以官方 board conf 为模板）
 
@@ -2039,6 +2053,12 @@ learn manifest / repo 只同步 layer、poky 等目录；linux-imx 和 u-boot-im
 
 ### 3.5 machine 验证
 
+
+前置条件：3.2 的 imx93-evk-learn.inc 和 3.3 的
+imx93-11x11-lpddr4x-evk-learn.conf 都已创建。这是第一次执行 bitbake -p
+解析检查的合适位置；如果在 2.5 提前执行，会因
+conf/machine/<MACHINE>.conf 尚不存在而报 MACHINE invalid，属于章节顺序
+造成的预期错误，不是配置问题。
 
 在源码侧改名完成之前，bitbake -p 可以解析通过，但真正编译 kernel/
 u-boot 会因找不到新文件名失败——这是预期现象，说明 machine 变量已经
@@ -5258,23 +5278,23 @@ hub 分支推送、manifest 推送和 learn repo sync。
     bitbake-layers show-layers | tee /tmp/learn-layers.txt
     grep -E 'meta-learn|fsl-bsp-release|fsl-sdk-release|freescale-layer|swupdate' /tmp/learn-layers.txt
     grep -E "$HOME/project/hub/|$HOME/project/imx/sources/meta-imx|$HOME/project/imx/sources/meta-freescale|meta-myir" /tmp/learn-layers.txt
-    bitbake -p
 
 期望：
     meta-learn 路径 ~/project/learn/sources/meta-imx/meta-learn，priority 10；
     fsl-bsp-release/fsl-sdk-release 路径 ~/project/learn/sources/meta-imx，priority 8；
     freescale-layer 路径 ~/project/learn/sources/meta-freescale，priority 5；
     swupdate priority 6、meta-swupdate-ad priority 7，路径在 learn/sources 下；
-    第二条 grep 无输出；
-    bitbake -p 无 ERROR（如果报 layer 路径不存在，先在 learn 执行
-    repo sync -j4，再按 2.3 清单检查目录，再重跑 setup 脚本）。
+    第二条 grep 无输出。
+    阶段 0 不执行 bitbake -p：3.2/3.3 的 machine conf 尚未创建，此时运行
+    会报 MACHINE=imx93-11x11-lpddr4x-evk-learn is invalid（Yocto sanity
+    checker 的正常检查）；首次 bitbake -p 放到阶段 1（3.5 / 7.1）。
 
 提交：
     cd ~/project/learn/sources/meta-imx
     git add meta-learn/conf/layer.conf meta-learn/COPYING.MIT meta-learn/README.md \
             tools/imx-setup-release-learn.sh
     git commit -m "learn: add meta-learn layer and setup-learn script"
-    git push -u origin walnascar-6.12.49-2.2.0-learn
+    git push -u fourworld_dev walnascar-6.12.49-2.2.0-learn
 
 ### 7.1 阶段 1：meta-freescale 新 machine 文件
 
@@ -5290,7 +5310,7 @@ hub 分支推送、manifest 推送和 learn repo sync。
        分支和实际 SRCREV。源码改名是构建成功的前提；不做源码改名时
        bitbake -p 可以解析，但编译 kernel/u-boot 会找不到新文件失败。
 
-验证：
+验证（此时 3.2/3.3 的 machine conf 已创建，首次运行 bitbake -p 应通过）：
     cd ~/project/learn/build-learn
     bitbake -p
     bitbake -e virtual/kernel | grep -E '^MACHINE=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
@@ -5308,7 +5328,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
     git add conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
             conf/machine/include/imx93-evk-learn.inc
     git commit -m "learn: add imx93-11x11-lpddr4x-evk-learn machine"
-    git push -u origin walnascar-learn
+    git push -u fourworld_dev walnascar-learn
 
 ### 7.2 阶段 2：kernel/U-Boot/libubootenv/packagegroup 元数据增量
 
@@ -5940,10 +5960,10 @@ rebase 后核对每个 learn 提交是否完整保留、有没有意外改变：
 rebase 完成并验证后，把重写后的分支推到你的 fork：
 
     cd ~/project/learn/sources/meta-imx
-    git push --force-with-lease origin walnascar-6.12.49-2.2.0-learn
+    git push --force-with-lease fourworld_dev walnascar-6.12.49-2.2.0-learn
 
     cd ~/project/learn/sources/meta-freescale
-    git push --force-with-lease origin walnascar-learn
+    git push --force-with-lease fourworld_dev walnascar-learn
 
 注意：--force-with-lease 只用于你自己的 fork 上的 -learn 分支，绝不要推到
 官方 nxp/community 上游。
@@ -6291,9 +6311,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 
 29) repo sync 后处于 detached HEAD，直接提交或 push 失败
     症状：git branch --show-current 为空；git push 报没有当前分支。
-    处理：先 git branch -a 查看分支；按 2.0.3 切回/创建跟踪 origin 的
-          -learn 分支（git switch ... 或 git switch -c ... --track origin/...），
-          再提交并 git push -u origin <分支>；避免在 detached HEAD 上直接改。
+    处理：先 git branch -a 查看分支；按 2.0.4 切回/创建跟踪 fourworld_dev 的
+          -learn 分支（git switch ... 或 git switch -c ... --track fourworld_dev/...），
+          再提交并 git push -u fourworld_dev <分支>；避免在 detached HEAD 上直接改。
 
 ### 30) 把含私钥的 learn-crts-key.tar.gz 提交/推送到公开 fork
     检查：
