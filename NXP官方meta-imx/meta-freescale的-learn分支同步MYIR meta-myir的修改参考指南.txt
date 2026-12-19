@@ -364,9 +364,58 @@
 
 2.1 meta-learn/conf/layer.conf
 
-新建 hub/meta-imx/meta-learn/conf/layer.conf：
+2.1.1 以哪个现存官方文件为模板
 
-    # layer metadata
+最直接的模板是 poky 自带的骨架 layer：
+
+    sources/poky/meta-skeleton/conf/layer.conf
+
+它是最小、最干净的 layer.conf 示例：
+
+    # We have a conf and classes directory, add to BBPATH
+    BBPATH .= ":${LAYERDIR}"
+
+    # We have recipes-* directories, add to BBFILES
+    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb ${LAYERDIR}/recipes-*/*/*.bbappend"
+
+    BBFILE_COLLECTIONS += "skeleton"
+    BBFILE_PATTERN_skeleton = "^${LAYERDIR}/"
+    BBFILE_PRIORITY_skeleton = "1"
+
+    LAYERVERSION_skeleton = "1"
+    LAYERDEPENDS_skeleton = "core"
+    LAYERSERIES_COMPAT_skeleton = "walnascar"
+
+NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例如
+hub/meta-imx/meta-imx-bsp/conf/layer.conf 的前几行：
+
+    BBPATH .= ":${LAYERDIR}"
+    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
+                ${LAYERDIR}/recipes-*/*/*.bbappend"
+    BBFILE_COLLECTIONS += "fsl-bsp-release"
+    BBFILE_PATTERN_fsl-bsp-release := "^${LAYERDIR}/"
+    BBFILE_PRIORITY_fsl-bsp-release = "8"
+    LAYERSERIES_COMPAT_fsl-bsp-release = "mickledore nanbield scarthgap styhead walnascar"
+    LAYERDEPENDS_fsl-bsp-release = "freescale-layer"
+    ...（后面是 NXP 专用的 EULA/MIRROR/变量，meta-learn 不需要复制）
+
+hub/meta-imx/meta-imx-sdk/conf/layer.conf 也是同样开头，后面多了
+BBFILES_DYNAMIC/BBMASK 等 SDK 专用内容；hub/meta-freescale/conf/layer.conf
+同理。
+
+因此：
+
+    meta-learn/conf/layer.conf = 复制 meta-skeleton 的结构，
+                                把名字改成 meta-learn，
+                                删掉 skeleton 的 LAYERVERSION 行（可选保留），
+                                按需要写 LAYERDEPENDS/LAYERSERIES_COMPAT，
+                                不复制 NXP 的 EULA、MIRROR、BBFILES_DYNAMIC、
+                                BBMASK、机器变量等。
+
+2.1.2 直接写入下面这份最小内容
+
+hub/meta-imx/meta-learn/conf/layer.conf：
+
     BBPATH .= ":${LAYERDIR}"
 
     BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
@@ -376,39 +425,106 @@
     BBFILE_PATTERN_meta-learn := "^${LAYERDIR}/"
     BBFILE_PRIORITY_meta-learn = "20"
 
-    LAYERSERIES_COMPAT_meta-learn = "walnascar"
     LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
+    LAYERSERIES_COMPAT_meta-learn = "walnascar"
 
-逐项说明：
+这份文件就足够了。逐行解释：
 
-    BBPATH/BBFILES
-        标准 layer 配置；recipes-* 通配所有 recipes-xxx 目录。meta-learn
-        里不需要动态层时，不写 BBFILES_DYNAMIC；optee-examples-learn
-        直接放 recipes-security/optee/，依赖 meta-arm collection。
+    BBPATH .= ":${LAYERDIR}"
+        把 meta-learn 根目录加入 BBPATH；Yocto 才能在该层里找
+        conf/、classes/、include 等。
 
-    BBFILE_COLLECTIONS = "meta-learn"
-        全局唯一，不能与 fsl-bsp-release/fsl-sdk-release/freescale-layer 重名。
+    BBFILES += ...
+        注册本层的 recipe/bbappend 文件：任何
+        recipes-xxx/yyy/*.bb 和 *.bbappend 都会被扫描。
 
-    BBFILE_PRIORITY = "20"
-        高于官方 BSP/SDK（8）和 meta-swupdate-imx（7），保证我们的
-        bbappend 在官方 append 之后应用；同名 bbappend 在不同 layer
-        同时生效时，我们的变量/任务覆盖生效。实际优先级效果用
-        bitbake-layers show-appends 和 bitbake -e 验证。
+    BBFILE_COLLECTIONS += "meta-learn"
+        layer 的唯一 collection 名。不能和官方层的 collection 重名。
 
-    LAYERSERIES_COMPAT = "walnascar"
-        与 poky walnascar 对齐。
+    BBFILE_PATTERN_meta-learn := "^${LAYERDIR}/"
+        告诉 BitBake 哪些路径属于 meta-learn collection。
 
-    LAYERDEPENDS = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
-        依赖 collection 名，不是目录名：
-            core                  = poky/meta
-            freescale-layer       = meta-freescale
-            fsl-bsp-release       = meta-imx-bsp
-            fsl-sdk-release       = meta-imx-sdk
-            meta-arm              = meta-arm 层（optee 公共 include）
-        如果构建中包含 SWUpdate（core-image-learn 需要），还必须有
-        swupdate / meta-swupdate-ad collection 对应的层在 BBLAYERS 中；
-        是否把它们写进 LAYERDEPENDS 可按需要决定（不写则无 swupdate 时
-        也能解析 meta-learn，但构建 image 时会缺包）。
+    BBFILE_PRIORITY_meta-learn = "20"
+        层优先级。官方 BSP/SDK 是 8，meta-swupdate-imx 是 7；
+        20 更高，表示我们的 bbappend 在官方 append 之后应用。
+        （实际生效顺序用 bitbake-layers show-appends / bitbake -e 验证。）
+
+    LAYERSERIES_COMPAT_meta-learn = "walnascar"
+        声明兼容 walnascar。
+
+    LAYERDEPENDS_meta-learn = ...
+        声明 meta-learn 解析时依赖哪些 collection（注意：写 collection
+        名，不是目录名）：
+            core            = sources/poky/meta
+            freescale-layer = hub/meta-freescale
+            fsl-bsp-release = hub/meta-imx/meta-imx-bsp
+            fsl-sdk-release = hub/meta-imx/meta-imx-sdk
+            meta-arm        = sources/meta-arm/meta-arm
+                            （optee-examples-learn.bb require 了 meta-arm
+                             的 optee-examples.inc）
+
+2.1.3 SWUpdate 层的 collection 和 LAYERDEPENDS 到底怎么写
+
+先把各层 collection 名字列清楚（collection 是 BBFILE_COLLECTIONS 里
+写的名字，不是目录名）：
+
+    目录                                 BBFILE_COLLECTIONS 名
+    -----------------------------------  -------------------------
+    hub/meta-imx/meta-imx-bsp            fsl-bsp-release
+    hub/meta-imx/meta-imx-sdk            fsl-sdk-release
+    hub/meta-freescale                   freescale-layer
+    sources/meta-swupdate                swupdate
+    sources/meta-swupdate-imx            meta-swupdate-ad
+    sources/meta-arm/meta-arm            meta-arm
+    hub/meta-imx/meta-learn              meta-learn
+
+官方和 MYIR 分别怎么处理 SWUpdate 的可选依赖：
+
+    1) NXP 官方 meta-imx 的 layer.conf：
+         meta-imx-bsp 的 LAYERDEPENDS = "freescale-layer"
+         meta-imx-sdk 的 LAYERDEPENDS = "freescale-distro fsl-bsp-release perl-layer"
+       两个 layer.conf 都没有把 swupdate/meta-swupdate-ad 写进
+       LAYERDEPENDS。因为 SWUpdate 是两个独立的外部 layer，不是
+       meta-imx 自身解析所必需的。
+
+    2) NXP 官方 setup 脚本（以及 MYIR 改写后的 myir-setup-release.sh）：
+       在 BBLAYERS 末尾按目录是否存在来追加：
+           if [ -d ../sources/meta-swupdate-imx ]; then ... fi
+           if [ -d ../sources/meta-swupdate ]; then ... fi
+       MYIR 的 8c22911f8a 提交就是给 setup 脚本加了这 8 行；
+       MYIR 自己的 meta-myir-bsp/conf/layer.conf 和 meta-myir-sdk/conf/layer.conf
+       里的 LAYERDEPENDS 和官方一样，没有写 swupdate/meta-swupdate-ad。
+       MYIR 只在 myir-image-emmc 中用：
+           SWUPDATE ?= ""
+           SWUPDATE:mx9-nxp-bsp = "lua swupdate ... systemd-swusys ..."
+       SWUPDATE 包存在的前提是 BBLAYERS 里有 meta-swupdate 和
+       meta-swupdate-imx 两个 layer。
+
+    3) 我们自己的 meta-learn/conf/layer.conf：
+       也不要把 swupdate 或 meta-swupdate-ad 写进 LAYERDEPENDS_meta-learn。
+       原因：写进 LAYERDEPENDS 意味着“必须存在该 collection 才能解析
+       meta-learn”；如果某次构建不挂 SWUpdate 层，bitbake 会直接报
+       layer 依赖错误，哪怕你并不编译 core-image-learn。
+       正确做法和官方/MYIR 相同：
+         - meta-learn 的 LAYERDEPENDS 只写
+           core/freescale-layer/fsl-bsp-release/fsl-sdk-release/meta-arm；
+         - meta-swupdate-imx、meta-swupdate 只放在 build-learn 的
+           BBLAYERS 里（见 2.3 的列表；我们的 tools/imx-setup-release-learn.sh
+           会显式写入）；
+         - 构建 core-image-learn 时，IMAGE_INSTALL 里的 SWUPDATE 包
+           需要这两个 layer；如果没有加入 BBLAYERS，会在 recipe/rootfs
+           阶段报找不到 recipe/包，这是期望的行为（因为不是所有构建都要
+           SWUpdate）。
+         - 注意 meta-swupdate-imx 的 collection 名是 meta-swupdate-ad，
+           不是 swupdate-imx；它的 layer.conf 里还有一行
+           LAYERDEPENDS_swupdate-imx（collection 不存在，属于上游遗留/typo），
+           我们不需要去复制或修改它。
+
+一句话总结：
+
+    LAYERDEPENDS 只写 meta-learn 自身解析必需的核心层；
+    SWUpdate 两个层只放到 BBLAYERS 中（由 setup-learn 脚本或手工写入）；
+    meta-learn 不因为 SWUpdate 是可选功能而强制依赖它。
 
 2.2 COPYING.MIT 和 README.md
 
