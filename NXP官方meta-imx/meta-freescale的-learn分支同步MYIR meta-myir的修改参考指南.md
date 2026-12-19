@@ -1305,7 +1305,7 @@ MYIR 怎么做：
 模板来源（只读，不修改）：
 
     ~/project/learn/sources/meta-imx/tools/imx-setup-release.sh
-        （主模板：整份复制后只改下面 4 处；用法、参数解析、
+        （主模板：整份复制后只改下面 3 处；用法、参数解析、
           setup-environment 调用、local.conf/bblayers.conf 备份恢复、
           hook_in_layer 追加各 layer 的写法全部保持官方原样）
     ~/project/learn/sources/meta-imx/tools/setup-utils.sh
@@ -1330,8 +1330,6 @@ cp -p 会保留官方脚本的 0755 可执行权限）：
     ---------------- ---------- ------------------------------------------------
     第 35 行         修改       echo -e "\nUsage: source imx-setup-release.sh
                                 -> echo -e "\nUsage: source imx-setup-release-learn.sh
-    第 107 行        修改       MACHINE='imx6qpsabresd'
-                                -> MACHINE='imx93-11x11-lpddr4x-evk-learn'
     第 170 行之后    添加 1 行  在 hook_in_layer meta-imx/meta-imx-v2x 之后添加：
                                 hook_in_layer meta-imx/meta-learn
     第 189 行之前    添加 8 行  在 echo BSPDIR=$BSPDIR 之前添加两个 if 块：
@@ -1345,14 +1343,16 @@ cp -p 会保留官方脚本的 0755 可执行权限）：
                                 fi
 
 只修改第 35 行 usage 中的脚本名，避免显示成官方脚本名造成歧义；
-不修改第 38 行默认目录帮助文字、默认 BUILD_DIR='build'（第 102 行），
+不修改官方默认 BUILD_DIR='build'（第 102 行）、默认
+MACHINE='imx6qpsabresd'（第 107 行）以及第 38 行默认目录帮助文字，
 理由：
     - 第 38 行帮助文字与保留的默认 BUILD_DIR='build' 保持一致；
-    - 文档所有调用命令都显式带 -b build-learn，BUILD_DIR 已有值，不会使用
-      默认的 build；这样与官方脚本的差异最小；
-    - 若以后手工运行脚本时漏写 -b build-learn，会使用官方默认的 build/，
-      后续命令找不到 build-learn；请始终按 2.0.4/2.5/7.0 的命令带
-      -b build-learn。
+    - 文档所有调用命令都显式带 -b build-learn 和
+      MACHINE=imx93-11x11-lpddr4x-evk-learn，BUILD_DIR/MACHINE 已有值，
+      不会使用官方默认值；这样与官方脚本的差异最小；
+    - 若以后手工运行脚本时漏写 -b build-learn 或 MACHINE=...，会落到官方
+      默认的 build/ 和 imx6qpsabresd；请始终按 2.0.4/2.5/7.0 的命令带
+      -b build-learn 与 MACHINE=imx93-11x11-lpddr4x-evk-learn。
 
 说明：不修改官方 hook_in_layer，也不新增自定义函数；官方脚本原有的
 meta-arm、meta-clang、meta-openembedded、meta-qt6、meta-security、
@@ -1371,15 +1371,6 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
          Optional parameters: [-b build-dir] [-h]"
      echo "
          * [-b build-dir]: Build directory, if unspecified script uses 'build' as output directory
-    @@ -104,7 +104,7 @@
-
-     if [ -z "$MACHINE" ]; then
-         echo setting to default machine
-    -    MACHINE='imx6qpsabresd'
-    +    MACHINE='imx93-11x11-lpddr4x-evk-learn'
-     fi
-
-     case $MACHINE in
     @@ -168,6 +168,7 @@
      hook_in_layer meta-imx/meta-imx-sdk
      hook_in_layer meta-imx/meta-imx-ml
@@ -1409,10 +1400,10 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
     1) 为什么以官方脚本整份为模板：
        learn 工作区中 repo 同步后的目录布局与官方一致（sources/meta-imx、
        sources/meta-freescale、sources/base/setup-environment 等），所以
-       官方脚本主体全部保留；相对官方脚本只有上面改动表中的 4 处。
+       官方脚本主体全部保留；相对官方脚本只有上面改动表中的 3 处。
        没有额外添加脚本头部注释，也没有工作区预检查块，也没有改官方默认
-       BUILD_DIR='build' 和第 38 行默认目录帮助文字；只改第 35 行显示脚本名
-       避免歧义，尽量保持最小差异。
+       BUILD_DIR='build'、默认 MACHINE='imx6qpsabresd' 和第 38 行默认目录
+       帮助文字；只改第 35 行显示脚本名避免歧义，尽量保持最小差异。
     2) 为什么保留官方 hook_in_layer（跟随 NXP 做法）：
        hook_in_layer 除了追加 BBLAYERS 外，还会调用 machine_overrides /
        bbclass_overrides，把 sources/meta-freescale 中与当前层同名的
@@ -5202,10 +5193,10 @@ hub 分支推送、manifest 推送和 learn repo sync。
 操作：
     1) 按 2.1 复制 meta-skeleton 的 layer.conf 后按改动表和 diff 修改；
        按 2.2 复制 COPYING.MIT、创建 README.md；
-    2) 按 2.4 复制官方 imx-setup-release.sh 后按改动表和 diff 修改 4 处
-       （usage 脚本名、默认 MACHINE、meta-learn hook、swupdate 条件块）；
-       cp -p 保留 0755
-       权限，无需再 chmod；调用时始终带 -b build-learn；
+    2) 按 2.4 复制官方 imx-setup-release.sh 后按改动表和 diff 修改 3 处
+       （usage 脚本名、meta-learn hook、swupdate 条件块）；cp -p 保留 0755
+       权限，无需再 chmod；调用时始终显式带 -b build-learn 和
+       MACHINE=imx93-11x11-lpddr4x-evk-learn；
     3) 在 ~/project/learn 下以 source 方式运行（先完成 2.0 的 repo sync）：
            cd ~/project/learn
            EULA=1 DISTRO=fsl-imx-xwayland MACHINE=imx93-11x11-lpddr4x-evk-learn \
@@ -6040,8 +6031,11 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     处理：只用 learn/sources/meta-imx/tools/imx-setup-release-learn.sh，
           它以官方脚本为模板并保留官方 hook_in_layer（因此同样会按 NXP
           行为删除 meta-freescale 中两个同名文件，这是预期行为），额外加入
-          meta-learn 与 swupdate 条件层；以 source 方式在 ~/project/learn 下运行：
+          meta-learn 与 swupdate 条件层；以 source 方式在 ~/project/learn 下运行，
+          并显式传入 MACHINE/DISTRO/build 目录：
               cd ~/project/learn
+              EULA=1 DISTRO=fsl-imx-xwayland \
+              MACHINE=imx93-11x11-lpddr4x-evk-learn \
               source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
 
 6) setup-learn 脚本执行方式或备份行为不对
