@@ -323,7 +323,7 @@ recipe/bbappend/layer 会看不懂。
     meta-learn 放在 learn/sources/meta-imx/meta-learn，作为独立 layer：
         - 有独立 conf/layer.conf；
         - 独立 collection（meta-learn）；
-        - priority 20（高于官方 8）；
+        - priority 10（高于当前 BBLAYERS 中最高的官方层 priority 9）；
         - 内部按官方相同风格的 recipes-* 目录组织；
         - 可以在里面使用同名 bbappend 扩展官方 recipe，不会与官方层
           文件系统路径冲突，也不修改官方文件。
@@ -951,8 +951,8 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
                 ${LAYERDIR}/recipes-*/*/*.bbappend"
 
     BBFILE_COLLECTIONS += "meta-learn"
-    BBFILE_PATTERN_meta-learn := "^${LAYERDIR}/"
-    BBFILE_PRIORITY_meta-learn = "20"
+    BBFILE_PATTERN_meta-learn = "^${LAYERDIR}/"
+    BBFILE_PRIORITY_meta-learn = "10"
 
     LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
     LAYERSERIES_COMPAT_meta-learn = "walnascar"
@@ -970,13 +970,25 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
     BBFILE_COLLECTIONS += "meta-learn"
         layer 的唯一 collection 名。不能和官方层的 collection 重名。
 
-    BBFILE_PATTERN_meta-learn := "^${LAYERDIR}/"
+    BBFILE_PATTERN_meta-learn = "^${LAYERDIR}/"
         告诉 BitBake 哪些路径属于 meta-learn collection。
+        写法说明：新版 poky 的 bitbake-layers create-layer 模板以及
+        meta-skeleton、meta-arm 等官方层都用 `=`；NXP 的 meta-imx-bsp/sdk
+        使用 `:=`。两者在这里等价：`${LAYERDIR}` 在解析 layer.conf 时已经
+        确定，后面不会改变；`=` 会延迟到使用时展开，`:=` 立即展开。
+        按新版本模板趋势统一写 `=`。
 
-    BBFILE_PRIORITY_meta-learn = "20"
-        层优先级。官方 BSP/SDK 是 8，meta-swupdate-imx 是 7，
-        meta-swupdate 是 6，meta-freescale 是 5；20 更高，表示我们的
-        append 在官方 append 之后应用。
+    BBFILE_PRIORITY_meta-learn = "10"
+        层优先级（数字越大越晚解析，bbappend 越靠后应用）。
+        当前 BBLAYERS 中官方层优先级为：
+            poky/meta、meta-openembedded、meta-freescale、meta-arm 等 5
+            meta-swupdate 6
+            meta-swupdate-imx 7
+            meta-imx-bsp / meta-imx-sdk 8
+            meta-imx-ml / meta-imx-v2x 9
+        因此 10 已经高于当前所有官方层（包括 priority 9 的 ml/v2x），
+        足以保证我们的 append 在官方 append 之后应用；不需要写 20。
+        bitbake-layers create-layer 默认生成 priority 6，这里手动改成 10。
         （实际生效顺序用 bitbake-layers show-appends / bitbake -e 验证。）
 
     LAYERSERIES_COMPAT_meta-learn = "walnascar"
@@ -1352,7 +1364,7 @@ MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在�
 
 第一条 grep 期望看到（路径和优先级逐项核对）：
 
-    meta-learn          ... 20   ~/project/learn/sources/meta-imx/meta-learn
+    meta-learn          ... 10   ~/project/learn/sources/meta-imx/meta-learn
     fsl-bsp-release     ... 8    ~/project/learn/sources/meta-imx/meta-imx-bsp
     fsl-sdk-release     ... 8    ~/project/learn/sources/meta-imx/meta-imx-sdk
     freescale-layer     ... 5    ~/project/learn/sources/meta-freescale
@@ -2719,7 +2731,7 @@ bbappend 完整内容：
     FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 
     # 上游 swupdate.inc 的 SRC_URI 已有 file://defconfig；
-    # 本层 priority 20 + FILESEXTRAPATHS，使 file://defconfig 先命中
+    # 本层 priority 10 + FILESEXTRAPATHS，使 file://defconfig 先命中
     # meta-learn/recipes-support/swupdate/swupdate/defconfig。
     # 不再重复追加 file://defconfig。
 
@@ -4781,7 +4793,7 @@ hub 分支推送、manifest 推送和 learn repo sync。
     bitbake -p
 
 期望：
-    meta-learn 路径 ~/project/learn/sources/meta-imx/meta-learn，priority 20；
+    meta-learn 路径 ~/project/learn/sources/meta-imx/meta-learn，priority 10；
     fsl-bsp-release/fsl-sdk-release 路径 ~/project/learn/sources/meta-imx，priority 8；
     freescale-layer 路径 ~/project/learn/sources/meta-freescale，priority 5；
     swupdate priority 6、meta-swupdate-ad priority 7，路径在 learn/sources 下；
@@ -5214,7 +5226,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
     bitbake-layers show-layers | tee /tmp/learn-layers.txt
     grep -E 'meta-learn|fsl-bsp-release|fsl-sdk-release|freescale-layer|swupdate' /tmp/learn-layers.txt
     grep -E "$HOME/project/hub/|$HOME/project/imx/sources/meta-imx|$HOME/project/imx/sources/meta-freescale|meta-myir" /tmp/learn-layers.txt
-    # 期望：meta-learn priority 20 在 ~/project/learn/sources/meta-imx；
+    # 期望：meta-learn priority 10 在 ~/project/learn/sources/meta-imx；
     #       fsl-bsp-release/fsl-sdk-release priority 8 在 learn/sources/meta-imx；
     #       freescale-layer priority 5 在 learn/sources/meta-freescale；
     #       swupdate priority 6、meta-swupdate-ad priority 7，均在 learn/sources 下；
@@ -5801,7 +5813,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] learn/sources/meta-freescale 只有 2 个新增 machine 文件，无 M/D/mode change
     [ ] learn/sources/meta-imx 官方四个子层无 M/D；变更只在 meta-learn/ 和
         tools/imx-setup-release-learn.sh
-    [ ] meta-learn 在 BBLAYERS 中，priority 20，collection 唯一
+    [ ] meta-learn 在 BBLAYERS 中，priority 10，collection 唯一
     [ ] BBLAYERS 全部在 learn/sources 下；不含 hub 路径、旧 imx 路径或 meta-myir
     [ ] setup-learn 脚本在 ~/project/learn 下以 source 方式运行成功，
         build-learn 目录生成
