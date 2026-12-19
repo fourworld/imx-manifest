@@ -1,0 +1,2927 @@
+===============================================================================
+ NXP官方meta-imx/meta-freescale的-learn分支同步MYIR meta-myir的修改参考指南
+ 目标：官方原文件只读 + meta-learn 增量层 + core-image-learn / core-image-burn-learn
+===============================================================================
+
+文档目的
+--------
+本文是《NXP官方meta-imx/meta-freescale被MYIR改造为meta-myir的分析.txt》
+（简称 A 文档）的配套操作指南，说明如何把 MYIR meta-myir 中真正有效的
+修改同步到官方 meta-imx / meta-freescale 的 -learn 分支上，而不 fork
+整份 meta-myir。
+
+本文解决的核心问题：
+
+    1. 官方 meta-imx / meta-freescale 的原始文件一行都不改；
+    2. 所有 MYIR 改动转换为新增文件：新 recipe、新 bbappend、新配置、
+       新 drop-in、新服务、新 patch（由新 recipe/bbappend 携带）；
+    3. 新增一个独立的增量层 meta-learn，放在 hub/meta-imx/meta-learn；
+    4. 新镜像不再使用 MYIR 的 myir-image-emmc / myir-image-burn，而是：
+           core-image-learn
+           core-image-burn-learn
+    5. MACHINE 不再使用 myd-lmx9x-11x11，而是按官方板卡命名加 -learn：
+           MACHINE = "imx93-11x11-lpddr4x-evk-learn"
+    6. 所有新增 recipe / package / image / 服务 / 非固定契约配置文件统一
+       -learn 后缀；bbappend 文件名必须保持官方 recipe 名，这是唯一例外；
+    7. 修改/移除官方 recipe 的行为优先用新 recipe 或 meta-learn 层中的
+       bbappend，不复制官方 recipe，不直接改官方文件。
+
+本文和 A 文档的关系：
+
+    A 文档  解释 MYIR 改了什么、为什么改、参照了哪些官方文件、
+            每个提交/文件的逐行分析和坑点；
+    本文    给出按新方案落地的文件命名、目录、recipe/bbappend 代码骨架、
+            分阶段步骤、验证命令、升级维护方法。
+
+详细背景、逐 hunk 原因、38 个提交台账、关键文件逐行分析请看 A 文档；
+本文只保留落地必需的信息，不重复长篇历史分析。
+
+基线约定
+--------
+你已经在 hub 下准备好：
+
+    /home/pp/project/hub/meta-imx
+        branch: walnascar-6.12.49-2.2.0-learn
+        base:   rel_imx_6.12.49_2.2.0
+                (commit 1cfbbb8f9ce1d6071775ea6083b79d98597c8206)
+
+    /home/pp/project/hub/meta-freescale
+        branch: walnascar-learn
+        base:   3d2781ad200846183ee3f3391f49512d0ef1b529
+
+    -learn 的 manifest 文件由你后续按本文说明手动更新；本文不依赖 manifest
+    是否已经改成 hub 路径，只要求 build-learn 的 BBLAYERS 正确。
+
+本文的约定：
+
+    官方 meta-imx 原文件：  hub/meta-imx/meta-imx-bsp、sdk、ml、v2x 内的
+                            原有文件（不改）
+    官方 meta-freescale：   hub/meta-freescale 内原有文件（不改）
+    新增增量层：            hub/meta-imx/meta-learn
+    新增 setup 脚本：       hub/meta-imx/tools/imx-setup-release-learn.sh
+    构建目录示例：          /home/pp/project/imx/build-learn
+    新 MACHINE：            imx93-11x11-lpddr4x-evk-learn
+    新镜像：                core-image-learn、core-image-burn-learn
+
+全文结构速览：
+
+    一、总体方案和命名规则
+    二、meta-learn 层、BBLAYERS 与 build-learn 接入
+    三、machine/include 新文件（meta-freescale）
+    四、官方 recipe 的增量扩展（bbappend / 独立配置 recipe）
+    五、新镜像与 factory burn 配方
+    六、MYIR 私有 recipe 的 -learn 重命名与落点
+    七、分阶段落地步骤与每阶段验证
+    八、官方文件零修改验收、升级与维护
+    九、常见错误与最终检查清单
+    附录 A：MYIR → -learn 命名总表
+    附录 B：官方目标文件 → meta-learn 文件速查表
+
+
+===============================================================================
+一、总体方案和命名规则
+===============================================================================
+
+1.1 三条硬规则
+
+规则 1：官方原文件只读
+
+    hub/meta-imx/meta-imx-bsp/...   原文件不改
+    hub/meta-imx/meta-imx-sdk/...   原文件不改
+    hub/meta-imx/meta-imx-ml/...    原文件不改
+    hub/meta-imx/meta-imx-v2x/...   原文件不改
+    hub/meta-freescale/...          原文件不改（只允许新增 machine 文件）
+
+    验收命令的核心结论应该是：
+
+        git -C hub/meta-imx diff --name-status <base>..HEAD
+        git -C hub/meta-freescale diff --name-status <base>..HEAD
+
+    官方原文件不应出现 M 或 D；只应出现新增（A）。新增内容包括：
+        - hub/meta-freescale 下 2 个 machine 文件；
+        - hub/meta-imx/meta-learn/ 整个新增目录；
+        - hub/meta-imx/tools/imx-setup-release-learn.sh 新增文件。
+
+规则 2：所有增量都放在 meta-learn 层（machine 文件除外）
+
+    meta-learn 放在 hub/meta-imx/meta-learn，作为独立 layer：
+        - 有独立 conf/layer.conf；
+        - 独立 collection（meta-learn）；
+        - priority 20（高于官方 8）；
+        - 内部按官方相同风格的 recipes-* 目录组织；
+        - 可以在里面使用同名 bbappend 扩展官方 recipe，不会与官方层
+          文件系统路径冲突，也不修改官方文件。
+
+    meta-freescale 只新增两个 machine 文件（因为它们的参照母本在
+    meta-freescale）。
+
+规则 3：不复制 MYIR 的目录，只写必要增量
+
+    不把 recipes-myir/ 整目录复制进 meta-learn；
+    每个 MYIR 改动都问三个问题：
+        1) 官方是否已有 recipe/配置可作为参照或 require 基础？
+        2) 需要“修改/移除配置”还是“新增功能”？
+        3) 最小新增文件是什么？
+    能用官方 recipe + meta-learn 层同名 bbappend 实现的，不复制官方
+    recipe；能用独立 *-learn.bb 配置 recipe 实现的，不建整份重复 recipe。
+
+1.2 命名规则
+
+1) MACHINE 和 machine 文件
+
+    旧（MYIR）:
+        MACHINE = myd-lmx9x-11x11
+        conf/machine/myd-lmx9x-11x11.conf
+        conf/machine/include/myir-lmx9x-evk.inc
+
+    新（-learn）:
+        MACHINE = imx93-11x11-lpddr4x-evk-learn
+        conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+        conf/machine/include/imx93-evk-learn.inc
+
+    所有 ${MACHINE} 自动派生的路径/内容同步变化：
+        - fw_env.config.${MACHINE}
+        - myir-tools/files/${MACHINE}/
+        - burn_emmc_${MACHINE}.sh / _dual.sh
+        - /etc/hwrevision 内容 <MACHINE> 1.0
+        - 镜像/rootfs 部署文件名 ...-${MACHINE}.rootfs.ext4
+        - SWUpdate .swu 的 hardware-compatibility
+        - 所有脚本/文档里的旧 MACHINE 字符串。
+
+2) Kernel DTB / defconfig / U-Boot defconfig 名称
+
+    按官方 imx93-11x11-lpddr4x-evk 的命名结构派生加 -learn：
+        官方 KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk"
+        新   KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk-learn"
+        新 DTB 基础文件：imx93-11x11-evk-learn.dtb，以及 -hdmi/-lvds/-rgb
+        新 defconfig：imx93-11x11-evk-learn_defconfig
+        官方 UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
+        新   UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
+        新 U-Boot defconfig：imx93_11x11_evk_learn_1g_defconfig /
+                             imx93_11x11_evk_learn_2g_defconfig
+
+    重要：这些名字对应 MYIR Kernel/U-Boot 源码仓库中的实际文件。你计划
+    按官方命名规则统一修改源码侧文件名时，上述变量直接对齐；如果源码
+    侧还没改名，要暂时在 machine 中映射到实际文件名，直到源码改名完成
+    （详见 3.4 节）。
+
+3) 镜像
+
+    core-image-learn.bb
+    core-image-burn-learn.bb
+    IMAGE_BASENAME = "core-image-learn" / "core-image-burn-learn"
+    产物：
+        core-image-learn-${MACHINE}.rootfs.ext4
+        core-image-burn-learn-${MACHINE}.rootfs.ext4
+        core-image-learn-${MACHINE}.rootfs.tar.bz2（如启用）
+    不再出现 myir-image-emmc / myir-image-burn。
+
+4) 新 recipe / package / service / 配置文件
+
+    统一 -learn 后缀，例如：
+
+        MYIR 名称                      新名称
+        ------------------------------  ------------------------------------
+        myir-image-emmc                 core-image-learn
+        myir-image-burn                 core-image-burn-learn
+        myir-fac-burn                   fac-burn-learn
+        board-info                      board-info-learn
+        auto-wifi                       auto-wifi-learn
+        autorun-script                  autorun-script-learn
+        ppp-quectel                     ppp-quectel-learn
+        myir-test-function              myir-test-function-learn
+        myir-tools                      myir-tools-learn
+        myir-lvgl                       lvgl-demo-learn
+        uboot-env                       uboot-env-learn
+        cst-signing-tools               cst-signing-tools-learn
+        optee-examples 4.8.0            optee-examples-learn
+        fac-burn-emmc.service           fac-burn-learn.service
+        myir-swupdate.service           learn-swupdate.service
+        myir-swupdate.sh                learn-swupdate.sh
+        99-myir-swupdate.conf           99-learn-swupdate.conf
+        board_part_info.conf            learn-board-part-info.conf（可保留原名见下）
+        swupdate cfg/pem/defconfig      见第 4.8 节
+
+    固定契约文件名例外（不要随意改，否则要和 SWUpdate/官方接口同步改）：
+        /etc/hwrevision
+        /etc/sw-versions
+        /etc/swupdate.cfg
+        /etc/swu_public.pem
+        /etc/fw_env.config
+        /etc/udhcpc.d/50default
+        /etc/systemd/system.conf.d/...
+        /etc/systemd/timesyncd.conf.d/...
+        内核/U-Boot 官方约定的文件路径（按第 3.4 节映射）
+        这些是 SWUpdate/systemd/udev 等工具固定读取的接口名；其内部
+        配置内容可以是 learn 的内容，但路径保持官方契约。
+
+    运行时自定义文件名（如 myir_audio_play、myir_camera_capture、
+    myir_hostapd.conf、quectel-dial 等）：建议同步改用 learn 前缀
+    （例如 learn-audio-play、learn-camera-capture、learn-hostapd.conf、
+    learn-quectel-dial），并同步修改所有引用；本文附录 A 给出完整映射。
+    若你希望保留某些通用命令名（如 ifup_wifi_ap），附录 A 会标注，最终
+    以“无冲突、引用一致”为准。
+
+5) bbappend 文件名例外（必须理解）
+
+    bbappend 必须匹配官方 recipe 名，不能写成 xxx-learn.bbappend：
+
+        正确：meta-learn/recipes-core/systemd/...
+        错：  systemd-learn.bbappend（不会作用于 systemd_257.6.bb）
+        错：  psplash-learn.bbappend（不会作用于 psplash_git.bb）
+
+    我们在 meta-learn 层里放官方 recipe 名的同名 .bbappend（如
+    systemd_%.bbappend / psplash_git.bbappend / imx-boot_1.0.bbappend），
+    因为它是不同 layer 中的新增文件，所以不会覆盖/修改官方文件；
+    BitBake 会把官方 recipe 和 meta-learn 的 append 叠加起来。
+
+1.3 最终目录布局
+
+1) hub/meta-freescale（walnascar-learn 分支）新增：
+
+    conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+    conf/machine/include/imx93-evk-learn.inc
+
+2) hub/meta-imx（walnascar-6.12.49-2.2.0-learn 分支）新增：
+
+    tools/imx-setup-release-learn.sh
+
+    meta-learn/
+        COPYING.MIT
+        README.md
+        conf/layer.conf
+
+        recipes-core/
+            systemd/
+                systemd-config-learn.bb
+                files/
+                    10-learn-watchdog.conf
+                    10-learn-ntp.conf
+                    99-learn-touchscreen.rules
+            udev/
+                udev-extraconf_%.bbappend
+                udev-extraconf/
+                    mount.sh
+            psplash/
+                psplash_git.bbappend
+                files/
+                    learn_logo.png
+                    0001-learn-set-psplash-background-black.patch
+            busybox/
+                busybox_%.bbappend
+                files/
+                    simple-learn.script
+            packagegroups/
+                packagegroup-core-tools-testapps.bbappend
+            board-info-learn/
+                board-info-learn.bb
+                board-info-learn/...
+            autorun-script-learn/
+                autorun-script-learn.bb
+                files/...
+
+        recipes-bsp/
+            libubootenv/
+                libubootenv_%.bbappend
+                files/
+                    0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
+            uboot-env-learn/
+                uboot-env-learn.bb
+                files/
+                    fw_env.config.imx93-11x11-lpddr4x-evk-learn
+            u-boot/
+                u-boot-imx_%.bbappend
+                files/ahab.cfg
+            imx-mkimage/
+                imx-boot_1.0.bbappend
+                files/
+                    learn-sign-imx-boot.sh
+                    csf_*.txt
+            cst-signing-tools-learn/
+                cst-signing-tools-learn.bb
+                files/...
+            fac-burn-learn/
+                fac-burn-learn.bb
+                fac-burn-learn/...
+
+        recipes-kernel/
+            linux/
+                linux-imx_6.12.bbappend
+                files/
+                    （如有 kernel source patch）
+
+        recipes-connectivity/
+            auto-wifi-learn/
+            ppp-quectel-learn/
+
+        recipes-devtools/
+            myir-test-function-learn/
+
+        recipes-graphics/
+            lvgl-demo-learn/
+
+        recipes-support/
+            myir-tools-learn/
+            swupdate/
+                swupdate_%.bbappend
+                swupdate/
+                    defconfig
+                    learn-swupdate.cfg
+                    learn-swu_public.pem
+
+        recipes-security/
+            optee/
+                optee-examples-learn_4.8.0.bb
+
+        recipes-fsl/
+            images/
+                core-image-learn.bb
+                core-image-burn-learn.bb
+
+    注意：meta-learn 层内部目录尽量按官方 recipes-* 语义组织；不再使用
+    一个混杂的 recipes-myir 作为默认落点（个别无法归类的也放在对应
+    recipes-* 分类下）。
+
+1.4 验收口径
+
+文档完成后，以下条件应同时成立：
+
+    1) 官方 meta-imx 子层（meta-imx-bsp/sdk/ml/v2x）没有任何 M/D；
+    2) 官方 meta-freescale 没有任何 M/D，只有 2 个新增 A；
+    3) meta-imx 的新增集中在 meta-learn/ 和 tools/imx-setup-release-learn.sh；
+    4) 没有 myir-image-emmc / myir-image-burn / myd-lmx9x-11x11 这些旧名字
+       残留在新的 machine/recipe/image 引用中（A 文档中的历史分析除外）；
+    5) core-image-learn 和 core-image-burn-learn 可以成功构建；
+    6) bitbake -e 中官方 recipe 的变量被 meta-learn 层正确扩展；
+    7) 功能上等价于 MYIR 的有效修改（看门狗、NTP、触摸屏、udev 过滤、
+       psplash、udhcpc metric、libubootenv、SWUpdate、安全启动（默认关）、
+       烧录、私有工具）。
+
+
+===============================================================================
+二、meta-learn 层、BBLAYERS 与 build-learn 接入
+===============================================================================
+
+2.1 meta-learn/conf/layer.conf
+
+新建 hub/meta-imx/meta-learn/conf/layer.conf：
+
+    # layer metadata
+    BBPATH .= ":${LAYERDIR}"
+
+    BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
+                ${LAYERDIR}/recipes-*/*/*.bbappend"
+
+    BBFILE_COLLECTIONS += "meta-learn"
+    BBFILE_PATTERN_meta-learn := "^${LAYERDIR}/"
+    BBFILE_PRIORITY_meta-learn = "20"
+
+    LAYERSERIES_COMPAT_meta-learn = "walnascar"
+    LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
+
+逐项说明：
+
+    BBPATH/BBFILES
+        标准 layer 配置；recipes-* 通配所有 recipes-xxx 目录。meta-learn
+        里不需要动态层时，不写 BBFILES_DYNAMIC；optee-examples-learn
+        直接放 recipes-security/optee/，依赖 meta-arm collection。
+
+    BBFILE_COLLECTIONS = "meta-learn"
+        全局唯一，不能与 fsl-bsp-release/fsl-sdk-release/freescale-layer 重名。
+
+    BBFILE_PRIORITY = "20"
+        高于官方 BSP/SDK（8）和 meta-swupdate-imx（7），保证我们的
+        bbappend 在官方 append 之后应用；同名 bbappend 在不同 layer
+        同时生效时，我们的变量/任务覆盖生效。实际优先级效果用
+        bitbake-layers show-appends 和 bitbake -e 验证。
+
+    LAYERSERIES_COMPAT = "walnascar"
+        与 poky walnascar 对齐。
+
+    LAYERDEPENDS = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
+        依赖 collection 名，不是目录名：
+            core                  = poky/meta
+            freescale-layer       = meta-freescale
+            fsl-bsp-release       = meta-imx-bsp
+            fsl-sdk-release       = meta-imx-sdk
+            meta-arm              = meta-arm 层（optee 公共 include）
+        如果构建中包含 SWUpdate（core-image-learn 需要），还必须有
+        swupdate / meta-swupdate-ad collection 对应的层在 BBLAYERS 中；
+        是否把它们写进 LAYERDEPENDS 可按需要决定（不写则无 swupdate 时
+        也能解析 meta-learn，但构建 image 时会缺包）。
+
+2.2 COPYING.MIT 和 README.md
+
+    meta-learn/COPYING.MIT
+        Yocto 标准 MIT 许可证文本（可复制 poky/meta/COPYING.MIT）。
+
+    meta-learn/README.md
+        写明这是 meta-learn 增量层、基于官方分支、包含哪些改动、
+        命名约定、不要和 meta-myir 同时加入 BBLAYERS。
+
+2.3 BBLAYERS 目标清单
+
+build-learn/conf/bblayers.conf 应包含（顺序大致如下）：
+
+    # 基础 Yocto / OE
+    ${BSPDIR}/sources/poky/meta
+    ${BSPDIR}/sources/poky/meta-poky
+    ${BSPDIR}/sources/meta-openembedded/meta-oe
+    ${BSPDIR}/sources/meta-openembedded/meta-multimedia
+    ${BSPDIR}/sources/meta-openembedded/meta-python
+
+    # 官方 meta-freescale（-learn 分支的 hub 副本）
+    /home/pp/project/hub/meta-freescale
+    ${BSPDIR}/sources/meta-freescale-3rdparty
+    ${BSPDIR}/sources/meta-freescale-distro
+
+    # 官方 meta-imx（-learn 分支的 hub 副本）
+    /home/pp/project/hub/meta-imx/meta-imx-bsp
+    /home/pp/project/hub/meta-imx/meta-imx-sdk
+    /home/pp/project/hub/meta-imx/meta-imx-ml
+    /home/pp/project/hub/meta-imx/meta-imx-v2x
+
+    # 我们的增量层
+    /home/pp/project/hub/meta-imx/meta-learn
+
+    # 官方 setup 结果中其他层（从 sources 使用）
+    ${BSPDIR}/sources/meta-nxp-demo-experience
+    ${BSPDIR}/sources/meta-nxp-connectivity/meta-nxp-matter-baseline
+    ${BSPDIR}/sources/meta-nxp-connectivity/meta-nxp-openthread
+    ${BSPDIR}/sources/meta-arm/meta-arm
+    ${BSPDIR}/sources/meta-arm/meta-arm-toolchain
+    ${BSPDIR}/sources/meta-clang
+    ${BSPDIR}/sources/meta-openembedded/meta-gnome
+    ${BSPDIR}/sources/meta-openembedded/meta-networking
+    ${BSPDIR}/sources/meta-openembedded/meta-filesystems
+    ${BSPDIR}/sources/meta-openembedded/meta-perl
+    ${BSPDIR}/sources/meta-qt6
+    ${BSPDIR}/sources/meta-security/meta-parsec
+    ${BSPDIR}/sources/meta-security/meta-tpm
+    ${BSPDIR}/sources/meta-virtualization
+    ${BSPDIR}/sources/meta-freescale-ml
+
+    # SWUpdate（core-image-learn 的 SWUPDATE 包和 meta-learn swupdate append 需要）
+    ${BSPDIR}/sources/meta-swupdate-imx
+    ${BSPDIR}/sources/meta-swupdate
+
+绝不能同时出现：
+
+    ${BSPDIR}/sources/meta-imx/meta-imx-*      （与 hub/meta-imx 同名 collection）
+    ${BSPDIR}/sources/meta-freescale           （与 hub/meta-freescale 重复）
+    ${BSPDIR}/sources/meta-myir/meta-myir-*    （meta-myir collection 冲突）
+
+为什么要有绝对路径/相对 hub 路径：
+
+    hub/meta-imx 和 hub/meta-freescale 在 /home/pp/project/hub 下，不在
+    imx/sources 下；所以不能照抄官方 setup 脚本的 ${BSPDIR}/sources/...
+    路径，必须显式指向 hub（或建立自己的 BSPDIR 变量/软链接，推荐显式
+    写路径，避免同步 repo 时搞混）。
+
+2.4 新增 tools/imx-setup-release-learn.sh
+
+不修改官方 hub/meta-imx/tools/imx-setup-release.sh；在它的同级新增：
+
+    hub/meta-imx/tools/imx-setup-release-learn.sh
+
+建议内容（可按需调整，核心是 EULA、MACHINE/DISTRO、BBLAYERS 写入）：
+
+    #!/bin/sh
+    # Usage (run from /home/pp/project/imx):
+    #   EULA=1 DISTRO=fsl-imx-xwayland \
+    #   MACHINE=imx93-11x11-lpddr4x-evk-learn \
+    #   source ../hub/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
+
+    CWD="$(pwd)"
+    BUILD_DIR="build-learn"
+    while getopts "b:" opt; do
+        case "$opt" in
+            b) BUILD_DIR="$OPTARG" ;;
+            *) echo "Usage: source ... [-b build-dir]"; return 1 ;;
+        esac
+    done
+    shift $((OPTIND - 1))
+
+    : "${DISTRO:=fsl-imx-xwayland}"
+    : "${MACHINE:=imx93-11x11-lpddr4x-evk-learn}"
+
+    # 指向官方 meta-imx 的 EULA 文件
+    export FSL_EULA_FILE="${CWD}/sources/meta-imx/LICENSE.txt"
+
+    # 用 base/setup-environment 创建 build dir 与 local.conf
+    # （不调用 meta-imx/meta-myir 的 setup 脚本，不触发 hook_in_layer）
+    EULA="${EULA:-1}" DISTRO="$DISTRO" MACHINE="$MACHINE" \
+        . "${CWD}/sources/base/setup-environment" "$BUILD_DIR"
+    rc=$?
+    [ $rc -ne 0 ] && return $rc
+
+    # 注意：setup-environment 会把当前目录切到 build dir；这里用绝对路径
+    cd "${CWD}/${BUILD_DIR}" || return 1
+
+    # 与官方 i.MX setup 一致的 Debian 打包 + package-management
+    # （local.conf 模板通常已有 PACKAGE_CLASSES ?= package_rpm，
+    #   追加强赋值覆盖它；如反复运行脚本，先自行去重或手工编辑）
+    cat >> conf/local.conf <<'EOF'
+
+# ---- learn build settings ----
+PACKAGE_CLASSES = "package_deb"
+EXTRA_IMAGE_FEATURES += "package-management"
+EOF
+
+    HUBDIR="$(cd "${CWD}/../hub" && pwd)"
+    cat > conf/bblayers.conf <<EOF
+    LCONF_VERSION = "7"
+    BBPATH = "\${TOPDIR}"
+    BSPDIR := "${CWD}"
+    BBFILES ?= ""
+    BBLAYERS = " \\
+      \${BSPDIR}/sources/poky/meta \\
+      \${BSPDIR}/sources/poky/meta-poky \\
+      \${BSPDIR}/sources/meta-openembedded/meta-oe \\
+      \${BSPDIR}/sources/meta-openembedded/meta-multimedia \\
+      \${BSPDIR}/sources/meta-openembedded/meta-python \\
+      ${HUBDIR}/meta-freescale \\
+      \${BSPDIR}/sources/meta-freescale-3rdparty \\
+      \${BSPDIR}/sources/meta-freescale-distro \\
+      ${HUBDIR}/meta-imx/meta-imx-bsp \\
+      ${HUBDIR}/meta-imx/meta-imx-sdk \\
+      ${HUBDIR}/meta-imx/meta-imx-ml \\
+      ${HUBDIR}/meta-imx/meta-imx-v2x \\
+      ${HUBDIR}/meta-imx/meta-learn \\
+      \${BSPDIR}/sources/meta-nxp-demo-experience \\
+      \${BSPDIR}/sources/meta-nxp-connectivity/meta-nxp-matter-baseline \\
+      \${BSPDIR}/sources/meta-nxp-connectivity/meta-nxp-openthread \\
+      \${BSPDIR}/sources/meta-arm/meta-arm \\
+      \${BSPDIR}/sources/meta-arm/meta-arm-toolchain \\
+      \${BSPDIR}/sources/meta-clang \\
+      \${BSPDIR}/sources/meta-openembedded/meta-gnome \\
+      \${BSPDIR}/sources/meta-openembedded/meta-networking \\
+      \${BSPDIR}/sources/meta-openembedded/meta-filesystems \\
+      \${BSPDIR}/sources/meta-openembedded/meta-perl \\
+      \${BSPDIR}/sources/meta-qt6 \\
+      \${BSPDIR}/sources/meta-security/meta-parsec \\
+      \${BSPDIR}/sources/meta-security/meta-tpm \\
+      \${BSPDIR}/sources/meta-virtualization \\
+      \${BSPDIR}/sources/meta-freescale-ml \\
+      \${BSPDIR}/sources/meta-swupdate-imx \\
+      \${BSPDIR}/sources/meta-swupdate \\
+    "
+    EOF
+
+    cd "${CWD}" || return 1
+    echo "build-learn ready: ${CWD}/${BUILD_DIR}"
+    echo "MACHINE=${MACHINE} DISTRO=${DISTRO}"
+
+说明：
+
+    - 不 source 官方 imx-setup-release.sh，因为它会调用 hook_in_layer
+      并写 sources/meta-imx 路径、删除 sources/meta-freescale 同名文件；
+    - 也不 source myir-setup-release.sh（manifest linkfile 指向 meta-myir）；
+    - 本脚本只写 build-learn 的 conf，不改任何 layer 源文件；
+    - 如果某层文件不存在（例如 meta-swupdate 未同步），按实际删掉
+      对应 BBLAYERS 行或先 repo sync；
+    - 脚本可反复执行，但会重新生成 bblayers.conf；上面的 local.conf
+      设置是追加写入，重复运行可能产生重复行，注意去重或把配置放进
+      自己的 site.conf/local.conf 模板；
+    - 代码块左侧的 4 个空格是文档缩进，复制/写入实际脚本时请去掉这层
+      公共缩进，heredoc 内不要保留额外缩进。
+
+2.5 验证 meta-learn 接入
+
+    cd /home/pp/project/imx
+    EULA=1 DISTRO=fsl-imx-xwayland MACHINE=imx93-11x11-lpddr4x-evk-learn \
+        source ../hub/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
+
+    cd /home/pp/project/imx/build-learn
+    bitbake-layers show-layers | tee /tmp/learn-layers.txt
+    grep -E 'meta-imx|meta-freescale|meta-learn|meta-myir' /tmp/learn-layers.txt
+    grep -E 'fsl-bsp-release|fsl-sdk-release|meta-learn' /tmp/learn-layers.txt
+
+期望：
+
+    meta-learn 出现，路径 hub/meta-imx/meta-learn，priority 20；
+    fsl-bsp-release / fsl-sdk-release 只出现一次，路径在 hub/meta-imx；
+    freescale-layer 只出现一次，路径在 hub/meta-freescale；
+    看不到 sources/meta-imx、sources/meta-freescale、meta-myir。
+
+    bitbake -p
+
+应无 collection 重复错误；如果提示 layer 不存在，核对 2.3 的路径。
+
+2.6 与 -learn manifest 的关系
+
+    imx-6.12.49-2.2.0_learn.xml（你后续会手动更新）不直接参与
+    BBLAYERS 的生成；build-learn 的 bblayers.conf 以 2.4 脚本/2.3 清单
+    为准。后续更新 manifest 时注意：
+        - 保持 meta-imx / meta-freescale 的路径指向你的 -learn 工作区
+          （或保持 sources 原位而 build-learn 显式用 hub 路径）；
+        - 如果 manifest 仍把官方 meta-imx 同步在 sources/meta-imx，
+          build-learn 不要同时把 sources/meta-imx 放进 BBLAYERS；
+        - meta-learn 是你新增的 layer，manifest 里没有它也可以，只要
+          build-learn bblayers.conf 手动包含即可；如果想纳入 manifest，
+          再单独添加 project/linkfile 配置。
+
+
+===============================================================================
+三、machine/include 新文件（meta-freescale）
+===============================================================================
+
+3.1 参考的官方文件
+
+    meta-freescale/conf/machine/include/imx93-evk.inc
+    meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf
+
+新文件：
+
+    meta-freescale/conf/machine/include/imx93-evk-learn.inc
+    meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+
+不修改官方上述两个文件。
+
+3.2 imx93-evk-learn.inc 建议内容
+
+以官方 imx93-evk.inc 为基础，使用 require 复用 + 覆盖：
+
+    require conf/machine/include/imx93-evk.inc
+
+    # 去掉官方 EVK 有、MYIR 板不需要的特性/固件
+    MACHINE_FEATURES:remove = "bluetooth nxpiw612-sdio nxpwifi-all-sdio"
+    MACHINE_FIRMWARE:remove = "ethos-u-firmware"
+
+    # 覆盖官方 include 中的 UBOOT_CONFIG：改为 MYIR 的 1G/2G 版本
+    UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
+    UBOOT_CONFIG = "sd_2g"
+    UBOOT_CONFIG[sd_1g] = "${UBOOT_CONFIG_BASENAME}_1g_defconfig,sdcard"
+    UBOOT_CONFIG[sd_2g] = "${UBOOT_CONFIG_BASENAME}_2g_defconfig,sdcard"
+
+    # 覆盖官方 include 的 IMXBOOT_TARGETS 条件（识别 sd_1g/sd_2g）
+    IMXBOOT_TARGETS = \
+        "${@bb.utils.contains('UBOOT_CONFIG', 'sd_1g', '${IMXBOOT_TARGETS_SD}', \
+            bb.utils.contains('UBOOT_CONFIG', 'sd_2g', '${IMXBOOT_TARGETS_SD}', \
+                'INVALID', d), d)}"
+
+    # optional: 若你的板卡仍用 sd_1g 默认，把 UBOOT_CONFIG = "sd_1g"
+    # 或在 build-learn/local.conf 覆盖 UBOOT_CONFIG = "sd_1g"
+
+说明：
+
+    - require 官方 include 会沿用：
+        MACHINEOVERRIDES =. "mx93:"
+        imx-base.inc、tune-cortexa55.inc
+        UBOOT_CONFIG[sd]/[ecc]/[fspi]（数组 flags）
+        LOADADDR/UBOOT_SUFFIX/SPL_BINARY/ATF_PLATFORM/IMX_BOOT_SOC_TARGET/
+        IMX_BOOT_SEEK/SERIAL_CONSOLES/IMX_DEFAULT_BSP 等
+      所以新 include 只写增量，不重复粘贴官方通用配置。
+    - `UBOOT_CONFIG = "sd_2g"` 会覆盖官方列表；官方 [sd]/[ecc]/[fspi]
+      数组条目没有被删除，但不在 UBOOT_CONFIG 列表中，因此不会被编译。
+      用 bitbake -e u-boot-imx 确认最终 UBOOT_CONFIG 值。
+    - 如果官方 include 未来更新了基础变量，此方式可自动继承新值；遇到
+      变量冲突按 bitbake -e 结果调整。
+    - MACHINE_FEATURES:remove 这里使用的是普通变量（官方写的是
+      `MACHINE_FEATURES +=` 和 `:append:use-nxp-bsp`），remove 在
+      finalize 时移除词；用 `bitbake -e | grep MACHINE_FEATURES` 验证。
+    - 不包含 `MACHINE_FIRMWARE:append = " "` 这种空 append 残留。
+
+3.3 imx93-11x11-lpddr4x-evk-learn.conf 建议内容
+
+    require include/imx93-evk-learn.inc
+
+    KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk-learn"
+    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+    # 覆盖官方 KERNEL_DEVICETREE（官方 include 里是单个基础 dtb）
+    KERNEL_DEVICETREE = " \
+        freescale/${KERNEL_DEVICETREE_BASENAME}.dtb \
+        freescale/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
+        freescale/${KERNEL_DEVICETREE_BASENAME}-lvds.dtb \
+        freescale/${KERNEL_DEVICETREE_BASENAME}-rgb.dtb \
+    "
+
+    UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+
+    # 与官方一致的 DDR firmware 列表可以沿用官方 board conf/默认值；
+    # 如需要显式写：
+    DDR_FIRMWARE_NAME = " \
+        lpddr4_dmem_1d_v202201.bin \
+        lpddr4_dmem_2d_v202201.bin \
+        lpddr4_imem_1d_v202201.bin \
+        lpddr4_imem_2d_v202201.bin \
+    "
+
+    DEFAULT_TIMEZONE = "Asia/Shanghai"
+    IMAGE_FSTYPES:append = " ext4"
+
+    # secure boot 变量：默认注释 distro feature，保持关闭
+    #DISTRO_FEATURES:append = " secure-boot"
+    UBOOT_SIGN_ENABLE = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+    KERNEL_CONTAINER_TARGETS = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+    SECURE_BOOT_FILES = " \
+        os_cntr_signed.bin \
+        os_cntr_signed_lvds.bin \
+        os_cntr_signed_rgb.bin \
+        os_cntr_signed_hdmi.bin \
+    "
+    IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+        ${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '${SECURE_BOOT_FILES}', '', d)} \
+    "
+
+    WKS_FILE_DEPENDS:append:imx-nxp-bsp = " imx-m33-demos"
+    IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+        mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_pingpong_rtos_linux_remote.bin \
+        mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_str_echo_rtos.bin \
+        mcore-demos/imx93-11x11-evk_m33_TCM_sai_low_power_audio.bin \
+    "
+
+说明：
+
+    - 这里没有 `require imx93-11x11-lpddr4x-evk.conf`，因为官方 board conf
+      里那串 17 个 EVK DTB 需要全部移除；直接按官方结构自写 DTB 列表
+      更清晰，且仍然复用 include 的 SoC 配置。
+    - `M33 demo` 文件路径仍是 NXP demo 资源名（imx93-11x11-evk_m33_*），
+      这是官方 NXP 资源命名，不是 MYIR 板名；应保留，除非你连 NXP demo
+      资源也重命名。
+    - `MACHINE = imx93-11x11-lpddr4x-evk-learn` 由 conf 文件名（或 build
+      环境 MACHINE 变量）决定；machine conf 里一般不重复写 MACHINE。
+    - 若你想把 HDMI/LVDS/RGB 变量做成可配置，可另加变量；这里按
+      MYIR 最终集合固定列出。
+
+3.4 命名映射表（MACHINE / DTB / defconfig / 运行时文件）
+
+    MYIR 旧名/默认值                           -learn 目标名/做法
+    -----------------------------------------  ------------------------------------------------
+    MACHINE=myd-lmx9x-11x11                    MACHINE=imx93-11x11-lpddr4x-evk-learn
+    myd-lmx9x-11x11.conf                       imx93-11x11-lpddr4x-evk-learn.conf
+    myir-lmx9x-evk.inc                         imx93-evk-learn.inc
+    myd-lmx9x-11x11.dtb 等（kernel）           imx93-11x11-evk-learn.dtb 等
+    myd-lmx9x-11x11_defconfig（kernel）        imx93-11x11-evk-learn_defconfig
+    myd-lmx9x-11x11_1g/2g_defconfig（u-boot）  imx93_11x11_evk_learn_1g/2g_defconfig
+    myd-lmx9x-11x11_hdmi.dtb                   imx93-11x11-evk-learn-hdmi.dtb
+    fw_env.config.myd-lmx9x-11x11              fw_env.config.imx93-11x11-lpddr4x-evk-learn
+    myir-tools/files/myd-lmx9x-11x11/          myir-tools-learn/files/<新MACHINE>/
+    burn_emmc_myd-lmx9x-11x11.sh               burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
+    burn_emmc_myd-lmx9x-11x11_dual.sh          burn_emmc_..._learn_dual.sh
+    /etc/hwrevision: myd-lmx9x-11x11 1.0       /etc/hwrevision: imx93-11x11-lpddr4x-evk-learn 1.0
+    .swu hardware-compatibility 旧 MACHINE      新 MACHINE（重新生成 .swu 或同步 config）
+    KERNEL_DEVICETREE 路径 myir/...            按官方规则 freescale/...
+
+注意：若你当前使用的 MYIR Kernel/U-Boot 源码还没有把 DTS/defconfig 改成
+上述 -learn 名称，那么只改 meta 层会因找不到 DTS/defconfig 而构建失败。
+两种处理：
+
+    方案 A（推荐，符合你“全部按官方命名规则修改”的目标）：
+        在 Kernel/U-Boot 源码侧把 DTS、defconfig 文件同步改名为
+        官方命名加 -learn，然后 meta 层直接使用上述名字。
+
+    方案 B（过渡）：
+        暂时在 machine conf 中用变量指向源码中实际文件名（例如
+        KERNEL_DEVICETREE = "myir/myd-lmx9x-11x11*.dtb"），并在
+        machine 注释中标明“待源码改名后切换为 -learn 官方名”，
+        同时修正 imx-boot 签名后缀逻辑使其不依赖 MACHINE 与 DTB 名
+        严格一致（见 4.9 节）。
+
+3.5 machine 验证
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e virtual/kernel | grep -E '^MACHINE=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
+    bitbake -e u-boot-imx | grep -E '^UBOOT_CONFIG=|^UBOOT_DTB_NAME=|^MACHINE='
+    bitbake-layers show-layers | grep -E 'meta-learn|meta-freescale|meta-imx'
+
+预期：
+
+    MACHINE=imx93-11x11-lpddr4x-evk-learn
+    KERNEL_DEVICETREE 包含新的 4 个 -learn DTB
+    IMX_KERNEL_CONFIG_AARCH64=imx93-11x11-evk-learn_defconfig
+    UBOOT_CONFIG=sd_2g（或你选择的 sd_1g）
+    UBOOT_CONFIG_BASENAME=imx93_11x11_evk_learn
+===============================================================================
+四、官方 recipe 的增量扩展（bbappend / 独立配置 recipe）
+===============================================================================
+
+4.0 逐项总表
+
+官方文件（全部保持原样）                          meta-learn 层新增/处理方式
+-----------------------------------------------  ---------------------------------------------
+meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+                                                 recipes-kernel/linux/linux-imx_6.12.bbappend
+meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+                                                 recipes-bsp/u-boot/u-boot-imx_%.bbappend
+                                                 + files/ahab.cfg
+meta-freescale/recipes-bsp/u-boot/libubootenv_%.bbappend
+                                                 recipes-bsp/libubootenv/libubootenv_%.bbappend
+                                                 + files/0001-learn-...patch
+meta-imx-sdk/recipes-fsl/packagegroup/packagegroup-core-tools-testapps.bbappend
+                                                 recipes-core/packagegroups/
+                                                 packagegroup-core-tools-testapps.bbappend
+meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
+                                                 recipes-core/udev/udev-extraconf_%.bbappend
+                                                 + udev-extraconf/mount.sh
+meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend
+                                                 recipes-core/psplash/psplash_git.bbappend
+                                                 + files/learn_logo.png
+                                                 + files/0001-learn-set-psplash-background-black.patch
+meta-imx-bsp/recipes-core/busybox/busybox_%.bbappend
+                                                 recipes-core/busybox/busybox_%.bbappend
+                                                 + files/simple-learn.script
+meta-swupdate-imx/recipes-support/swupdate/swupdate_%.bbappend
+                                                 recipes-support/swupdate/swupdate_%.bbappend
+                                                 + swupdate/defconfig
+                                                 + swupdate/learn-swupdate.cfg
+                                                 + swupdate/learn-swu_public.pem
+meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+                                                 recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
+                                                 + files/learn-sign-imx-boot.sh
+                                                 + files/csf_*.txt
+meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
+                                                 不改官方 append；新增独立配方
+                                                 recipes-core/systemd/systemd-config-learn.bb
+                                                 + files/10-learn-watchdog.conf
+                                                 + files/10-learn-ntp.conf
+                                                 + files/99-learn-touchscreen.rules
+meta-arm/.../optee-examples_4.3.0/4.4.0.bb
+                                                 新增独立配方
+                                                 recipes-security/optee/optee-examples-learn_4.8.0.bb
+（无官方对应）                                   新增 recipes-bsp/cst-signing-tools-learn/
+
+重要说明：
+
+    - 这些 bbappend 都在 meta-learn 层，文件路径和官方层不冲突；
+    - 官方已有同名 bbappend 仍正常应用，加上 meta-learn 的 append 一起
+      生效（例如 udev-extraconf 官方 append + 我们的 append；swupdate
+      meta-swupdate-imx append + 我们的 append）；
+    - 每个 append 都要用 bitbake -e / bitbake-layers show-appends 验证
+      最终变量/函数顺序，不能只看文件内容。
+
+4.1 linux-imx_6.12.bbappend
+
+新增文件：
+
+    hub/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
+
+内容（只写增量，不改官方 recipe）：
+
+    # 仅当构建本 board/machine 时使用 MYIR kernel fork 和自定义 defconfig
+    IMX_KERNEL_CONFIG_AARCH32 = "imx_v7_defconfig"
+    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+    LINUX_IMX_SRC = "git://github.com/MYiR-Dev/myir-imx-linux.git;protocol=https;branch=${SRCBRANCH}"
+    SRCBRANCH = "develop_6.12.49"
+    SRCREV = "6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a"
+    #SRCREV = "${AUTOREV}"   # 不要启用，生产/可复现构建必须固定
+
+说明：
+
+    1) 官方 linux-imx_6.12.bb 里原本是：
+           IMX_KERNEL_CONFIG_AARCH64 = "imx_v8_defconfig"
+       因为 bbappend 在 recipe 之后应用，这里用强赋值 `=` 覆盖它，
+       不需要修改官方 recipe 的 `?=`（官方原文件不动）。
+    2) 官方 recipe 中 SRC_URI = "${LINUX_IMX_SRC}"，KBRANCH =
+       "${SRCBRANCH}"，KBUILD_DEFCONFIG:mx9-nxp-bsp =
+       "${IMX_KERNEL_CONFIG_AARCH64}"。这些是递归变量；append 里强赋值
+       后，最终扩展结果需要 bitbake -e 验证：
+           bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^KBRANCH=|^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG:mx9'
+    3) 如果 `SRC_URI` 在某些版本里是立即展开而不是递归，可以改用：
+           SRC_URI = "${LINUX_IMX_SRC}"
+       但这样可能覆盖其他 append 的 SRC_URI；先在 -learn 分支测试，
+       优先保持官方/其他层的 SRC_URI 增量。
+    4) 如果 Kernel 源码需要额外补丁（例如 DM crypto 相关以后新增），
+       在 meta-learn/recipes-kernel/linux/files/ 下新增 patch，并在此
+       bbappend 里 `SRC_URI:append = " file://xxx.patch"`；不要修改
+       官方 recipe。
+    5) 如果配合源码侧改名（把 myd-lmx9x-11x11_defconfig 改为
+       imx93-11x11-evk-learn_defconfig），这里变量无需再改；如果暂时
+       没改源码名，临时把值指向旧名并标记待办。
+
+4.2 u-boot-imx_%.bbappend 与 ahab.cfg
+
+新增文件：
+
+    meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend
+    meta-learn/recipes-bsp/u-boot/files/ahab.cfg
+
+bbappend 建议内容：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    UBOOT_SRC = "git://github.com/MYiR-Dev/myir-imx-uboot.git;protocol=https"
+    SRCBRANCH = "develop_v2025.04"
+    SRCREV = "fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee"
+    #SRCREV = "${AUTOREV}"   # 不要启用
+
+    SRC_URI:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' file://ahab.cfg', '', d)}"
+
+    # MYIR 原 bbappend 中还有这一行；当前 poky 通过 find_cfgs() 读取 SRC_URI
+    # 里的 *.cfg 生效，这行没有实际消费者，保留/删除都不影响 SRC_URI 生效。
+    UBOOT_CONFIG_FRAGMENT:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' ahab.cfg', '', d)}"
+
+ahab.cfg 内容：
+
+    CONFIG_AHAB_BOOT=y
+
+说明：
+
+    - 官方 u-boot-imx_2025.04.bb 会 require u-boot-imx-common_2025.04.inc，
+      其中的 UBOOT_SRC ?=/SRCBRANCH/SRCREV 是弱值；meta-learn 层 append
+      的强赋值覆盖它。注意官方 meta-imx-sdk 和 meta-swupdate-imx 也各有
+      u-boot-imx append，它们都同时生效，不要删除；
+    - 官方 U-Boot 配置过程（poky 的 u-boot-configure.inc）会调用
+      find_cfgs() 找 SRC_URI 中 .cfg 文件并 merge_config；因此
+      DISTRO_FEATURES 含 secure-boot 时，ahab.cfg 生效，CONFIG_AHAB_BOOT=y。
+    - 验证：
+        bitbake -e u-boot-imx | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^UBOOT_SRC='
+        bitbake -e u-boot-imx | grep ahab.cfg
+      如果 `SRC_URI` 扩展早于 append 导致未更新，可改用
+      `do_configure:prepend` 或其他 metadata 方式，但不要改官方 recipe。
+    - ahab.cfg 文件末尾要补一个换行。
+
+4.3 libubootenv_%.bbappend 与默认 env 文件 patch
+
+新增文件：
+
+    meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend
+    meta-learn/recipes-bsp/libubootenv/files/
+      0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
+
+bbappend：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+    SRC_URI += "file://0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch"
+
+patch 内容（基于 MYIR 的 0001-FEAT-change-default-env-file...，重命名并
+加 learn 注释）：
+
+    From <your-commit> Mon Sep 17 00:00:00 2001
+    From: learn <learn@example.com>
+    Date: ...
+    Subject: [PATCH] learn: change default env file to /etc/u-boot-imx-initial-env
+    Upstream-Status: Inappropriate [learn board configuration]
+
+    --- a/src/fw_printenv.c
+    +++ b/src/fw_printenv.c
+    @@ -21,7 +21,7 @@
+     #endif
+
+     #ifndef DEFAULT_ENV_FILE
+    -#define DEFAULT_ENV_FILE "/etc/u-boot-initial-env"
+    +#define DEFAULT_ENV_FILE "/etc/u-boot-imx-initial-env"
+     #endif
+
+    --
+    2.25.1
+
+说明：
+
+    - 官方 meta-freescale 也有 libubootenv_%.bbappend（用于 uboot-config
+      fixup），它在另一个 layer，和我们的 append 同时生效；
+    - patch 只改 libubootenv C 源码中的默认路径，不修改任何官方 meta 文件；
+    - `LICENSE`/`LIC_FILES_CHKSUM` 沿用官方 recipe；
+    - 验证：
+        bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+        bitbake libubootenv
+      并确认 rootfs `/etc/u-boot-imx-initial-env` 与 `/etc/fw_env.config` 配套。
+
+4.4 packagegroup-core-tools-testapps.bbappend
+
+新增文件：
+
+    meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
+
+内容：
+
+    RDEPENDS:${PN}:remove = "connman connman-tools connman-tests connman-client"
+
+说明：
+
+    - 官方 meta-imx-sdk 已经有同名 bbappend，它仍然生效；我们的 append
+      在另一个 layer 里追加移除，三个 append 最终按 layer 优先级合并；
+    - 验证：
+        bitbake-layers show-appends | grep packagegroup-core-tools-testapps
+        bitbake -e packagegroup-core-tools-testapps | grep -E '^RDEPENDS'
+    - 如果未来官方把 connman 从原 packagegroup 移走，此 remove 无害。
+
+4.5 udev-extraconf_%.bbappend 与 mount.sh
+
+新增文件：
+
+    meta-learn/recipes-core/udev/udev-extraconf_%.bbappend
+    meta-learn/recipes-core/udev/udev-extraconf/mount.sh
+
+bbappend 内容：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+
+    # poky recipe 的 SRC_URI 已有 file://mount.sh；通过 FILESEXTRAPATHS
+    # 优先级让 file://mount.sh 解析到 meta-learn 下的同名文件。
+    # 不要用 SRC_URI:remove + SRC_URI += 同值（:remove 在 finalize 时
+    # 可能把新加的也删掉）；若解析顺序不理想，用 bitbake -e 排查或把
+    # 新文件放唯一文件名并另写 do_install 覆盖逻辑。
+
+mount.sh：
+
+    - 以 poky/meta/recipes-core/udev/udev-extraconf/mount.sh 为底；
+    - 加入 MYIR 的 should_ignore_mmcblk0_partition() 以及 ACTION=add
+      入口的过滤调用；
+    - 新文件放在 meta-learn/recipes-core/udev/udev-extraconf/mount.sh，
+      权限 0755；不改官方/poky 的 mount.sh；
+    - 完整逐行代码见 A 文档 15.8.2；注意新文件属于 meta-learn 新增文件，
+      不是对官方 meta-imx/poky 文件的修改。
+
+mount.sh 的 bootslot 逻辑保持与 MYIR 等价：
+
+    fw_printenv bootslot -> dualA 时忽略 p3/p4，dualB 时忽略 p1/p2；
+    只针对 /dev/mmcblk0p*；fw_printenv 不存在/失败则不过滤（返回 1）。
+
+可选的 learn 适配：
+
+    - 如果 board_part_info 的设备/分区号改成 learn 配置，mount.sh 目前
+      硬编码 mmcblk0/p1..p4；为了等价复现可以先保持；后续可在新文件
+      mount.sh 中改读 `/etc/learn-board-part-info.conf`，这仍只是修改
+      meta-learn 新增文件。
+    - 注意 FILESEXTRAPATHS:prepend 与官方 append（若有）顺序；确保最终
+      SRC_URI 中没有两个同名的 mount.sh 解析混乱：
+        bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+      必要时用 `bitbake -c unpack -f udev-extraconf` 检查
+      `sources-unpack/mount.sh` 内容是否为我们的版本。
+
+4.6 psplash_git.bbappend、logo 和背景 patch
+
+新增文件：
+
+    meta-learn/recipes-core/psplash/psplash_git.bbappend
+    meta-learn/recipes-core/psplash/files/learn_logo.png
+    meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch
+
+bbappend 内容：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
+    SRC_URI += "file://0001-learn-set-psplash-background-black.patch"
+
+logo 文件：
+
+    - 从 MYIR myir_logo.png 复制为 learn_logo.png（新文件、新名字）；
+    - 0644；
+    - 不要覆盖官方 meta-imx-bsp/recipes-core/psplash/files/imx.conf 等。
+
+patch 内容：
+
+    diff --git a/psplash-colors.h b/psplash-colors.h
+    --- a/psplash-colors.h
+    +++ b/psplash-colors.h
+    @@ -12,7 +12,7 @@
+     #define _HAVE_PSPLASH_COLORS_H
+
+     /* This is the overall background color */
+    -#define PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1
+    +#define PSPLASH_BACKGROUND_COLOR 0x0,0x0,0x0
+
+说明：
+
+    - 官方 meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend 仍然
+      生效（imx.conf、PACKAGECONFIG 等）；我们层优先级 20，在其后应用；
+    - `SPLASH_IMAGES` 使用强赋值覆盖默认图；如果官方 append 也设置了
+      SPLASH_IMAGES，需要确认我们的最终值：
+        bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
+    - patch 只改 psplash 源码，不修改官方 meta 文件；如果 psplash 升级
+      后 PSPLASH_BACKGROUND_COLOR 变化，重新生成 patch（见 8.4 节）。
+
+4.7 busybox_%.bbappend 与 udhcpc metric 脚本
+
+新增文件：
+
+    meta-learn/recipes-core/busybox/busybox_%.bbappend
+    meta-learn/recipes-core/busybox/files/simple-learn.script
+
+bbappend 内容：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SRC_URI += "file://simple-learn.script;subdir=${BP}"
+
+    do_install:append() {
+        install -d ${D}${sysconfdir}/udhcpc.d
+        install -m 0755 ${UNPACKDIR}/${BP}/simple-learn.script \
+            ${D}${sysconfdir}/udhcpc.d/50default
+        # busybox 的 do_install 里之前已经对 poky simple.script 做过
+        # /SBIN_DIR 替换；我们的 do_install:append 在其后执行，必须自己再做：
+        sed -i "s:/SBIN_DIR/:${base_sbindir}/:" \
+            ${D}${sysconfdir}/udhcpc.d/50default
+    }
+
+simple-learn.script：
+
+    - 内容以 MYIR 的 simple.script 为基础，保留 udhcpc deconfig/bound
+      逻辑，只改默认路由的 metric（eth* 10、wlan0 20、ppp0 30，多路由
+      递增 1）；
+    - 脚本开头保持 `#!/bin/sh` 和 `[ -z "$1" ] ...`；
+    - 0644 或 0755 源文件都可以（install 时统一 0755）；建议 0755；
+    - 不要修改官方 busybox recipe/append。
+
+说明：
+
+    - 官方 meta-imx-bsp 已有 busybox_%.bbappend（ftpget 配置）和
+      FILESEXTRAPATHS；我们的 append 在其后应用；
+    - 用新文件名 simple-learn.script 避免与官方/资源中 simple.script
+      重名；通过 do_install:append 覆盖最终 /etc/udhcpc.d/50default；
+    - 验证：
+        bitbake busybox
+        bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+      解包/rootfs 查看 /etc/udhcpc.d/50default 中 metric 与 /SBIN_DIR
+      是否被正确替换（不应残留 /SBIN_DIR 字面量）。
+
+4.8 swupdate_%.bbappend 与配置覆盖
+
+新增文件：
+
+    meta-learn/recipes-support/swupdate/swupdate_%.bbappend
+    meta-learn/recipes-support/swupdate/swupdate/defconfig
+    meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg
+    meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
+
+bbappend 内容：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
+
+    # 上游 swupdate.inc 的 SRC_URI 已有 file://defconfig；
+    # 这里只靠 FILESEXTRAPATHS 优先级（meta-learn priority 20）覆盖，
+    # 不重复追加 file://defconfig，避免同名 URI 解析歧义。
+    # （如实测 defconfig 未覆盖，再按 4.8 末尾的排查方法调整）
+
+    SRC_URI += "file://learn-swupdate.cfg"
+    SRC_URI += "file://learn-swu_public.pem"
+
+    DEPENDS:append = " gpgme"
+
+    do_install:append() {
+        install -d ${D}${sysconfdir}
+        # 在 meta-swupdate-imx do_install:append 之后再覆盖固定契约路径
+        install -m 0644 ${UNPACKDIR}/learn-swupdate.cfg ${D}${sysconfdir}/swupdate.cfg
+        install -m 0644 ${UNPACKDIR}/learn-swu_public.pem ${D}${sysconfdir}/swu_public.pem
+    }
+
+learn-swupdate.cfg：
+
+    globals :
+    {
+            public-key-file = "/etc/swu_public.pem";
+            loglevel = 4;
+            syslog = true;
+            no-reinstalling = "1.0";
+    };
+
+learn-swu_public.pem：
+
+    - 使用 MYIR 的 swu_public.pem 内容作为学习测试公钥（9 行 PEM）；
+    - 量产替换为自己的公钥；私钥不进仓库。
+
+defconfig：
+
+    - 内容采用 MYIR HEAD 的最终 swupdate/defconfig（A 文档 15.11.2）；
+    - 关键：CONFIG_HASH_VERIFY=y、CONFIG_SIGNED_IMAGES=y、
+      CONFIG_ENCRYPTED_IMAGES=y、CONFIG_SIGALG_RAWRSA=y、
+      CONFIG_DOWNLOAD_SSL=y、CONFIG_UBOOT_FWENV="/etc/fw_env.config"、
+      CONFIG_UBOOT_DEFAULTENV="/etc/u-boot-imx-initial-env"、
+      CONFIG_HW_COMPATIBILITY_FILE="/etc/hwrevision"、
+      CONFIG_SW_VERSIONS_FILE="/etc/sw-versions" 等；
+    - 如果不确定最终 Kconfig 展开，`bitbake -c menuconfig swupdate` 或
+      查看构建生成的 .config 验证。
+
+覆盖机制说明：
+
+    1) 官方 meta-swupdate / meta-swupdate-imx 的 recipe/append 仍然生效：
+       - meta-swupdate-imx do_install:append 安装
+         ${WORKDIR}/sources-unpack/swupdate.cfg 和 swu_public.pem 到 /etc；
+       - 它使用同名文件机制；
+    2) 我们的 meta-learn 层 priority 20 > meta-swupdate-imx 7：
+       - FILESEXTRAPATHS 优先级高，使上游 file://defconfig 解析到我们的
+         defconfig；
+       - 我们自己的 do_install:append 在它之后，显式覆盖
+         /etc/swupdate.cfg 和 /etc/swu_public.pem 为 learn 版本；
+    3) 验证：
+         bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
+         bitbake -c unpack -f swupdate
+         # 查看 tmp/work/.../swupdate/.../sources-unpack/defconfig 是否 ours
+         bitbake swupdate
+         # 查看 rootfs /etc/swupdate.cfg、/etc/swu_public.pem、/etc/sw-versions
+      如果 defconfig 未覆盖，检查 FILESEXTRAPATHS 顺序/是否有重复
+      file://defconfig，并在不改官方 recipe 的前提下调整 FILESEXTRAPATHS
+      或 do_configure 前的文件替换（必须在 meta-learn 的 bbappend 中做）。
+
+注意：
+    - `/etc/swupdate.cfg`、`/etc/swu_public.pem`、`/etc/hwrevision`、
+      `/etc/sw-versions`、`/etc/fw_env.config` 是 SWUpdate 的固定契约路径，
+      保持这些名字不变；变化的是内容（以及源文件 learn-* 名称）。
+    - SWUpdate 的 `myir-swupdate.sh` 改成 `learn-swupdate.sh` 后生成的
+      conf.d 路径按固定约定 `/etc/swupdate/conf.d/99-learn-swupdate.conf`；
+      详见第六章。
+
+4.9 imx-boot_1.0.bbappend 与安全启动签名
+
+新增文件：
+
+    meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
+    meta-learn/recipes-bsp/imx-mkimage/files/learn-sign-imx-boot.sh
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_boot_image.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_uboot_atf.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_img.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_hdmi_img.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_lvds_img.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_rgb_img.txt
+
+设计原则：
+
+    - 不改官方 imx-boot_1.0.bb；
+    - 不复制官方 recipe 全文；
+    - 在 meta-learn 层新增同名 imx-boot_1.0.bbappend（官方已有
+      imx-boot_1.0.bbappend 也仍生效，两者不同 layer，叠加应用）；
+    - 用任务追加（do_compile:append / do_deploy:append）+ 辅助脚本实现
+      签名，不修改官方 do_compile 内部的循环代码。
+
+bbappend 结构示意：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+    SRC_URI += "file://learn-sign-imx-boot.sh"
+    SRC_URI += "file://csf_boot_image.txt"
+    SRC_URI += "file://csf_uboot_atf.txt"
+    SRC_URI += "file://csf_linux_img.txt"
+    SRC_URI += "file://csf_linux_hdmi_img.txt"
+    SRC_URI += "file://csf_linux_lvds_img.txt"
+    SRC_URI += "file://csf_linux_rgb_img.txt"
+
+    CST_SIGN_DIR = "${DEPLOY_DIR_IMAGE}/cst-signing-learn"
+
+    # 条件依赖：默认 secure-boot 关闭时不引入额外依赖
+    do_compile[depends] += "${@bb.utils.contains('UBOOT_SIGN_ENABLE', '1', 'cst-signing-tools-learn:do_deploy', '', d)}"
+    do_compile[depends] += "${@bb.utils.contains('KERNEL_CONTAINER_TARGETS', '1', 'virtual/kernel:do_deploy', '', d)}"
+
+    do_compile:append() {
+        if [ "${UBOOT_SIGN_ENABLE}" = "1" ]; then
+            if [ ! -x "${CST_SIGN_DIR}/linux64/bin/cst" ]; then
+                bbfatal "cst not found in ${CST_SIGN_DIR}"
+            fi
+            sh "${UNPACKDIR}/learn-sign-imx-boot.sh" "${S}" "${BOOT_STAGING}" \
+                "${DEPLOY_DIR_IMAGE}" "${CST_SIGN_DIR}" "${KERNEL_DEVICETREE}"
+        fi
+    }
+
+    do_deploy:append() {
+        if [ "${UBOOT_SIGN_ENABLE}" = "1" ]; then
+            install -m 0644 ${S}/os_cntr_signed*.bin ${DEPLOYDIR}/
+        fi
+    }
+
+`learn-sign-imx-boot.sh` 需要完成的逻辑（按 MYIR 的效果重写，不依赖
+`${MACHINE}` 与 DTB 名的巧合）：
+
+    1) 准备目录：
+         mkdir -p <S>
+         ln -sfn ${CST_SIGN_DIR}/keys  ${BOOT_STAGING}/keys
+         ln -sfn ${CST_SIGN_DIR}/crts  ${BOOT_STAGING}/crts
+    2) kernel container（对 KERNEL_DEVICETREE 中每个 dtb 做一次）：
+         - 复制 ${DEPLOY_DIR_IMAGE}/Image 到 ${BOOT_STAGING}
+         - 对每个 dtb：
+             dtb_base=$(basename "${dtb}" .dtb)
+             如果 dtb_base 等于 ${KERNEL_DEVICETREE_BASENAME}：
+                 suffix=""; signed=os_cntr_signed.bin; csf=csf_linux_img.txt
+             否则如果以 "${KERNEL_DEVICETREE_BASENAME}-" 开头：
+                 suffix=${dtb_base#${KERNEL_DEVICETREE_BASENAME}-}
+                 signed=os_cntr_signed_${suffix}.bin
+                 csf=csf_linux_${suffix}_img.txt
+             否则 bbfatal "unexpected dtb basename: $dtb_base"
+             # 关键：用 KERNEL_DEVICETREE_BASENAME 推导，不用 ${MACHINE}！
+             把 dtb 复制为 ${BOOT_STAGING}/<mkimage 输入名>.dtb
+             执行 make ... dtbs=<该名> flash_kernel
+             mv ${BOOT_STAGING}/flash.bin ${BOOT_STAGING}/flash_os.bin
+             # CSF 模板里 File = "flash_os.bin"
+             进入 BOOT_STAGING，用 cst -i ${CST_SIGN_DIR}/${csf} \
+                 -o ${S}/${signed}
+         - 注意：MYIR 把 DTB 复制为 imx93-11x11-evk.dtb；你可以保留这个
+           中间名，也可以用 learn 名称，但必须和 make 的 dtbs= 参数一致。
+           CSF 模板里固定写的是 flash_os.bin / flash.bin，不要随意改名，
+           除非同时更新 CSF 模板。
+    3) 按 UBOOT_CONFIG 和 IMXBOOT_TARGETS 重新构建并签最终 flash：
+         - for type in ${UBOOT_CONFIG}; do
+             ... 同官方循环逻辑，准备 BOOT_STAGING/u-boot.bin、bl31.bin、
+                 ddr firmware、dtb 等（如果官方 do_compile 已经跑完，
+                 BOOT_STAGING 里可能只保留最后一个 type/target 的状态，
+                 因此脚本应显式执行与 compile_${SOC_FAMILY} 等价的准备
+                 步骤，或调用可用的同名 shell 函数；先确认 run.do_compile
+                 中 compile_${SOC_FAMILY} 可见性，必要时在脚本内完成复制）
+             对每个 target：
+                 进行第一次 make 生成 flash.bin
+                 如果存在 BOOT_STAGING/u-boot-atf-container.img：
+                     用 cst -i csf_uboot_atf.txt 签它，输出 signed-u-boot-atf-container.img，
+                     mv 覆盖原文件
+                 再 make 一次，用签名后的 u-boot-atf-container.img 重建 flash.bin
+                 用 cst -i csf_boot_image.txt 签 flash.bin -> signed-flash.bin
+                 cp signed-flash.bin ${S}/${BOOT_CONFIG_MACHINE_EXTRA}-${target}
+                   （与官方 do_compile 输出的 imx-boot-...-${target} 同名，覆盖成已签名版本）
+           done
+    4) 所有临时/中间文件放在 ${BOOT_STAGING}，不要把私钥复制到镜像里；
+        cst 可用 host 的 x86_64 binary 需要确认与构建机兼容。
+
+为什么必须重写这个脚本而不是照抄 MYIR imx-boot hunk：
+
+    - MYIR 的签名代码是直接插进官方 do_compile 的 for 循环内部；
+    - 在我们“不改官方文件”的约束下，只能在 meta-learn 层用 append + helper
+      脚本扩展，因此把同样的逻辑移到脚本中；
+    - 同时修正 MYIR 的两个问题：
+        1) `${MACHINE}` 与 DTB basename 假设不一致（见 3.4）；
+        2) 官方重复执行/缺少 cst 时静默跳过签名的行为（我们的 append 在
+           cst 不存在时 bbfatal）。
+    - 先做 `do_compile:append` 方案；若实际测试发现无法复用官方生成的
+      中间文件，可再调整脚本，但不退回复制官方 recipe。
+
+默认关闭：
+
+    - machine 中 #DISTRO_FEATURES:append = " secure-boot" 保持注释；
+    - 默认构建 `UBOOT_SIGN_ENABLE=0`，不会走这个 append 的签名分支；
+    - 测试开启方式：
+          # build-learn/conf/local.conf 临时加
+          DISTRO_FEATURES:append = " secure-boot"
+      然后 cleansstate imx-boot / u-boot-imx / cst-signing-tools-learn /
+      virtual/kernel 再构建；测试后恢复并清理。
+
+验证：
+
+    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^CST_SIGN_DIR=|^do_compile\[depends\]'
+    bitbake cst-signing-tools-learn
+    bitbake imx-boot
+    ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/
+    # 开 secure-boot 测试后：
+    ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin
+    # 确认 4 个 os_cntr_signed 文件和签名后的 imx-boot 产物都存在
+
+4.10 systemd-config-learn.bb（独立配方，不改 systemd_%.bbappend）
+
+新增目录：
+
+    meta-learn/recipes-core/systemd/systemd-config-learn.bb
+    meta-learn/recipes-core/systemd/files/10-learn-watchdog.conf
+    meta-learn/recipes-core/systemd/files/10-learn-ntp.conf
+    meta-learn/recipes-core/systemd/files/99-learn-touchscreen.rules
+
+recipe：
+
+    SUMMARY = "Learn systemd and udev configuration (watchdog, NTP, touchscreen)"
+    LICENSE = "MIT"
+    LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SRC_URI = " \
+        file://10-learn-watchdog.conf;subdir=${BP} \
+        file://10-learn-ntp.conf;subdir=${BP} \
+        file://99-learn-touchscreen.rules;subdir=${BP} \
+    "
+
+    S = "${UNPACKDIR}/${BP}"
+
+    do_install() {
+        install -d ${D}${sysconfdir}/systemd/system.conf.d
+        install -m 0644 ${S}/10-learn-watchdog.conf \
+            ${D}${sysconfdir}/systemd/system.conf.d/
+        install -d ${D}${sysconfdir}/systemd/timesyncd.conf.d
+        install -m 0644 ${S}/10-learn-ntp.conf \
+            ${D}${sysconfdir}/systemd/timesyncd.conf.d/
+        install -d ${D}${sysconfdir}/udev/rules.d
+        install -m 0644 ${S}/99-learn-touchscreen.rules \
+            ${D}${sysconfdir}/udev/rules.d/
+    }
+
+    FILES:${PN} += " \
+        ${sysconfdir}/systemd/system.conf.d/10-learn-watchdog.conf \
+        ${sysconfdir}/systemd/timesyncd.conf.d/10-learn-ntp.conf \
+        ${sysconfdir}/udev/rules.d/99-learn-touchscreen.rules \
+    "
+
+    RDEPENDS:${PN} += "systemd udev"
+
+配置文件内容：
+
+    10-learn-watchdog.conf：
+        [Manager]
+        RuntimeWatchdogSec=30
+
+        也可以改成用 recipe 变量生成：
+            WATCHDOG_RUNTIME_SEC ?= "30"
+            echo "[Manager]" > ...
+            echo "RuntimeWatchdogSec=${WATCHDOG_RUNTIME_SEC}" >> ...
+
+    10-learn-ntp.conf：
+        [Time]
+        NTP=ntp.ntsc.ac.cn cn.ntp.org.cn
+
+    99-learn-touchscreen.rules：
+        SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_TOUCHSCREEN}=="1", SYMLINK+="input/touchscreen0"
+
+说明：
+
+    - 这是独立配置 recipe，不修改官方 systemd_%.bbappend，也不需要覆盖
+      system.conf 的 sed；挂机由 systemd 读取 drop-in，NTP 由
+      systemd-timesyncd 读取 drop-in，避开了 MYIR 修改主配置文件的侵入
+      式做法；
+    - 安装后加入镜像：core-image-learn 的 IMAGE_INSTALL 增加
+      `systemd-config-learn`；
+    - 验证生成文件存在、systemd-timesyncd 服务启用，看门狗实际超时：
+        systemctl show | grep -i watchdog
+        timedatectl
+        cat /etc/systemd/system.conf.d/10-learn-watchdog.conf
+        cat /etc/systemd/timesyncd.conf.d/10-learn-ntp.conf
+        ls -l /dev/input/touchscreen0
+
+4.11 optee-examples-learn_4.8.0.bb
+
+新增文件：
+
+    meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
+
+内容：
+
+    require recipes-security/optee/optee-examples.inc
+
+    COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
+
+    # v4.8.0，与 meta-imx 中 optee-test_4.8.0.imx.bb 匹配
+    SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
+
+说明：
+
+    - 官方 meta-arm 只有 optee-examples 4.3.0/4.4.0，没有 4.8.0；
+    - 新增 recipe 文件名带 -learn，PN=optee-examples-learn，输出包也
+      带 -learn；因此 core-image-learn 的 OPTEE_TEST 包列表要写
+      `optee-examples-learn`（或按需要给 RDEPENDS 加兼容），不要再写
+      `optee-examples`；
+    - meta-learn 的 layer.conf 依赖 meta-arm collection；验证：
+        bitbake-layers show-recipes | grep optee-examples-learn
+        bitbake optee-examples-learn
+
+4.12 cst-signing-tools-learn.bb 与签名材料
+
+新增目录：
+
+    meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb
+    meta-learn/recipes-bsp/cst-signing-tools-learn/files/
+        learn-crts-key.tar.gz（从 MYIR crts-key.tar.gz 改名；顶层目录保持 crts-key/）
+        Release_Notes.txt
+        Software_Content_Register_CST.txt
+        csf_boot_image.txt
+        csf_uboot_atf.txt
+        csf_linux_img.txt
+        csf_linux_hdmi_img.txt
+        csf_linux_lvds_img.txt
+        csf_linux_rgb_img.txt
+        licenses/GPL-2
+
+recipe 骨架：
+
+    SUMMARY = "Learn CST signing tools and keys for i.MX AHAB"
+    LICENSE = "GPL-2.0-only"
+    LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=54859035e4a74627c5fc90dd17a62132"
+
+    inherit deploy
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SRC_URI = " \
+        file://learn-crts-key.tar.gz \
+        file://licenses/GPL-2;subdir=${BP} \
+        file://csf_boot_image.txt \
+        file://csf_uboot_atf.txt \
+        file://csf_linux_img.txt \
+        file://csf_linux_hdmi_img.txt \
+        file://csf_linux_lvds_img.txt \
+        file://csf_linux_rgb_img.txt \
+        file://Release_Notes.txt \
+        file://Software_Content_Register_CST.txt \
+    "
+
+    S = "${WORKDIR}/crts-key"
+
+    do_compile[noexec] = "1"
+    do_install[noexec] = "1"
+
+    do_deploy() {
+        install -d ${DEPLOYDIR}/cst-signing-learn
+        cp -r ${S}/keys ${DEPLOYDIR}/cst-signing-learn/
+        cp -r ${S}/crts ${DEPLOYDIR}/cst-signing-learn/
+        cp -r ${S}/linux64 ${DEPLOYDIR}/cst-signing-learn/
+        for f in ${THISDIR}/files/*.txt; do
+            install -m 0644 "$f" ${DEPLOYDIR}/cst-signing-learn/
+        done
+    }
+
+    addtask deploy after do_unpack before do_build
+
+说明：
+
+    - `S = ${WORKDIR}/crts-key` 依赖 tar 包顶层目录为 crts-key；如果改名
+      压缩包但不改内部顶层目录，仍能工作；确认 `tar tzf` 顶层是 crts-key/；
+    - 部署目录用 learn 名 `cst-signing-learn`，与 4.9 的 CST_SIGN_DIR 对应；
+    - `do_deploy` 里直接读 ${THISDIR}/files/*.txt 是 MYIR 原写法；可保留
+      作为等价复现，也可以后续改成 SRC_URI + ${UNPACKDIR}；
+    - 重要安全：learn-crts-key.tar.gz 含私钥和 key_pass.txt，不要把含真实
+      私钥的提交推到公开远端；量产换自己的 PKI；学习测试可以放本地分支。
+
+4.13 源码 patch 的放法约定
+
+本文方案允许的最小源码 patch 一律满足：
+
+    1) patch 文件是新增文件，放在对应 meta-learn recipe 的 files/ 目录；
+    2) 通过该 recipe 的 bbappend 或 *-learn.bb 的 SRC_URI 引入；
+    3) 不修改官方 meta 文件；
+    4) patch 头包含 From/Date/Subject/Upstream-Status；
+    5) 仅修改源码必需的最小行（例如 libubootenv 的默认 env 路径、
+       psplash 的背景颜色），能不用 patch 的优先用配置/drop-in/append；
+    6) 官方源码升级后重新检查 patch 是否仍适用。
+===============================================================================
+五、新镜像与 factory burn 配方
+===============================================================================
+
+5.1 core-image-learn.bb（主镜像）
+
+文件位置：
+
+    hub/meta-imx/meta-learn/recipes-fsl/images/core-image-learn.bb
+
+设计目标：
+
+    - 以官方 core-image class / imx-image-core.bb 为基础；
+    - 不沿用 MYIR 的 myir-image-emmc 名称；
+    - 保留 MYIR 对主镜像的有效修改（feature、包集合、SWUpdate、
+      OP-TEE 测试、私有工具）；
+    - 大差异只写增量，不复制官方 imx-image-core.bb 全文。
+
+建议采用“require 官方 imx-image-core.bb + 增量覆盖”的写法（先按此验证；
+如你的 BBPATH/层解析有特殊限制，见下方替代方案）：
+
+    require recipes-fsl/images/imx-image-core.bb
+
+    # 1) 移除官方默认 feature 中的 package-management（与 MYIR 一致；
+    #    注意 setup 脚本 local.conf 里 EXTRA_IMAGE_FEATURES 仍可能追加它，
+    #    最终以 bitbake -e 结果为准）
+    IMAGE_FEATURES:remove = "package-management"
+
+    # 2) 增加 tools-testapps
+    IMAGE_FEATURES += " tools-testapps"
+
+    # 3) 移除不想要的 imx-test / DOCKER
+    IMAGE_INSTALL:remove = "imx-test docker"
+
+    # 4) MYIR 主镜像的包集合（全部换成 -learn 名称）
+    IMAGE_INSTALL += " \
+        v4l-utils \
+        tcpdump \
+        u-boot-imx-env \
+        libubootenv \
+        libubootenv-bin \
+        uboot-env-learn \
+        tzdata \
+        tslib \
+        tslib-calibrate \
+        tslib-conf \
+        tslib-uinput \
+        tslib-tests \
+        iperf3 \
+        alsa-utils \
+        serialcheck \
+        libdrm-tests \
+        sqlite3 \
+        auto-wifi-learn \
+        hostapd \
+        autorun-script-learn \
+        ppp \
+        ppp-quectel-learn \
+        myir-test-function-learn \
+        ${SWUPDATE} \
+        ${OPTEE_TEST} \
+        lvgl-demo-learn \
+        myir-tools-learn \
+        board-info-learn \
+        systemd-config-learn \
+    "
+
+    # 5) SWUPDATE / OPTEE_TEST 变量（与 MYIR 等价，注意 optee 包名）
+    SWUPDATE ?= ""
+    SWUPDATE:mx9-nxp-bsp = "lua swupdate swupdate-www swupdate-progress swupdate-client swupdate-tools-ipc systemd-swusys json-c"
+
+    OPTEE_TEST ?= ""
+    OPTEE_TEST:mx9-nxp-bsp = "lvm2 optee-test python3-cryptography optee-examples-learn openssl"
+
+    export IMAGE_BASENAME = "core-image-learn"
+
+注意事项：
+
+    1) `require recipes-fsl/images/imx-image-core.bb` 能成功的前提是
+       meta-imx-sdk 在 BBLAYERS/BBPATH 中，且没有同名路径的竞争；构建前
+       用下面的命令确认最终值：
+           bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES='
+       预期 IMAGE_BASENAME=core-image-learn，且不再包含：
+           imx-test、docker、${DOCKER} 展开后的 docker
+       （`IMAGE_INSTALL:remove` 里的 `docker` 需要实际确认；如果官方
+       `IMAGE_INSTALL:remove` 的写法在某些版本下没有命中，改为设置
+       `DOCKER:mx9-nxp-bsp = ""` 或 `IMAGE_INSTALL:remove = "imx-test"` +
+       检查 `bitbake -e` 结果。）
+    2) 如果 require 官方 image recipe 在你的层结构下解析不到（报文件
+       找不到或变量覆盖顺序不理想），替代方案是 `inherit core-image`
+       并写最小完整配置（参考官方 imx-image-core.bb 的 IMAGE_FEATURES /
+       IMAGE_INSTALL 和 MYIR 的差异，使用 A 文档 15.3 的最终内容），
+       但优先使用 require 方式以继承官方更新。
+    3) `IMAGE_FSTYPES:append = " ext4"` 已在新 machine conf 中追加；确认
+       `core-image-learn-${MACHINE}.rootfs.ext4` 会被部署，供 fac-burn-learn
+       打包使用。
+    4) 原 MYIR 主镜像里的 `DOCKER` 变量定义仍被 require 的官方 recipe
+       定义；我们只从 IMAGE_INSTALL 移除实际包，不需要复制或修改官方
+       recipe。
+    5) 官方 recipe 里的 `CLINFO`、`CLINFO:imxgpu` 等保持原样即可。
+    6) package 名 `myir-test-function-learn`、`myir-tools-learn`、
+       `lvgl-demo-learn`、`board-info-learn` 等必须与第六章新增 recipe
+       的 PN/包名一致；任何改名同步改 IMAGE_INSTALL。
+    7) 依赖检查：core-image-learn 依赖 SWUpdate 相关包，所以 BBLAYERS
+       必须有 meta-swupdate / meta-swupdate-imx；依赖 optee-examples-learn
+       和 optee-test，需要 meta-arm / meta-imx-bsp/meta-learn 的 recipe。
+
+5.2 core-image-burn-learn.bb（烧录镜像）
+
+文件位置：
+
+    hub/meta-imx/meta-learn/recipes-fsl/images/core-image-burn-learn.bb
+
+设计与 MYIR myir-image-burn.bb 等价（名称全部改 learn）：
+
+    DESCRIPTION = "Learn factory burn core image"
+    LICENSE = "MIT"
+
+    inherit core-image
+
+    IMAGE_FEATURES += " \
+        tools-profile \
+        tools-sdk \
+        splash \
+        nfs-client \
+        tools-debug \
+        ssh-server-openssh \
+        tools-testapps \
+        hwcodecs \
+        allow-empty-password \
+        allow-root-login \
+        empty-root-password \
+        post-install-logging \
+    "
+
+    SDKIMAGE_FEATURES:append = " \
+        staticdev-pkgs \
+    "
+
+    IMAGE_INSTALL += " \
+        tcpdump \
+        u-boot-imx-env \
+        libubootenv \
+        libubootenv-bin \
+        uboot-env-learn \
+        iperf3 \
+        fac-burn-learn \
+        mmc-utils \
+        board-info-learn \
+    "
+
+    # 烧录镜像启动后不能自动挂载 eMMC 分区，避免干扰烧录脚本
+    IMAGE_INSTALL:remove = "udev-extraconf"
+
+    export IMAGE_BASENAME = "core-image-burn-learn"
+
+说明：
+
+    - 这里直接 `inherit core-image`，不 require `core-image-learn.bb`，因为
+      burn 镜像本来就是一个裁剪的独立镜像；
+    - `fac-burn-learn` 的默认 `ROOTFS_IMAGE = "core-image-learn"`，构建
+      core-image-burn-learn 时会触发 core-image-learn:do_image_complete，
+      并把 `core-image-learn-${MACHINE}.rootfs.ext4` 打进 burn 镜像；
+    - `board-info-learn` 安装 `/etc/hwrevision`、`/etc/sw-versions`、
+      learn 分区配置/服务脚本，烧录镜像里也有；
+    - 产物名 `core-image-burn-learn-${MACHINE}.rootfs.ext4`；
+    - `IMAGE_FSTYPES` 来自 machine 的 `ext4` 追加，确保两个镜像都有 ext4；
+    - 验证：
+        bitbake -e core-image-burn-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
+        bitbake core-image-burn-learn
+        ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/core-image-*learn*
+
+5.3 fac-burn-learn.bb 与烧录脚本/服务
+
+文件位置（全部在 meta-learn 内新增）：
+
+    meta-learn/recipes-bsp/fac-burn-learn/fac-burn-learn.bb
+    meta-learn/recipes-bsp/fac-burn-learn/fac-burn-learn/fac-burn-learn.service
+    meta-learn/recipes-bsp/fac-burn-learn/fac-burn-learn/home/root/
+        burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
+        burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
+    meta-learn/recipes-bsp/fac-burn-learn/fac-burn-learn/licenses/GPL-2
+
+recipe 骨架（等价 MYIR + 名称/依赖修正）：
+
+    SUMMARY = "Learn factory eMMC burn package"
+    DESCRIPTION = "Boot from SD and burn rootfs to eMMC automatically"
+
+    LICENSE = "GPL-2.0-only"
+    LIC_FILES_CHKSUM = "file://licenses/GPL-2;md5=94d55d512a9ba36caa9b7df079bae19f"
+
+    inherit systemd
+
+    DUAL_ROOTFS ?= ""
+    BURN_SCRIPT = "burn_emmc_${MACHINE}${DUAL_ROOTFS}.sh"
+    ROOTFS_IMAGE ?= "core-image-learn"
+
+    SRC_URI = " \
+        file://home/root/${BURN_SCRIPT};subdir=${BP} \
+        file://fac-burn-learn.service;subdir=${BP} \
+        file://licenses/GPL-2;subdir=${BP} \
+    "
+
+    do_install[depends] += "${ROOTFS_IMAGE}:do_image_complete"
+    do_install[depends] += "virtual/kernel:do_deploy"
+
+    do_install() {
+        install -d ${D}${systemd_system_unitdir}
+        install -d ${D}${ROOT_HOME}/mfgimage/kernel_dtb
+
+        install -m 0644 ${S}/fac-burn-learn.service \
+            ${D}${systemd_system_unitdir}/
+
+        install -m 0755 ${S}/home/root/${BURN_SCRIPT} \
+            ${D}${ROOT_HOME}/fac-burn-learn.sh
+
+        install -m 0644 ${DEPLOY_DIR_IMAGE}/imx-boot \
+            ${D}${ROOT_HOME}/mfgimage/
+
+        for i in ${IMAGE_BOOT_FILES}; do
+            install -m 0644 ${DEPLOY_DIR_IMAGE}/${i} \
+                ${D}${ROOT_HOME}/mfgimage/kernel_dtb/
+        done
+
+        install -m 0644 \
+            ${DEPLOY_DIR_IMAGE}/${ROOTFS_IMAGE}-${MACHINE}.rootfs.ext4 \
+            ${D}${ROOT_HOME}/mfgimage/rootfs-full.ext4
+    }
+
+    SYSTEMD_PACKAGES = "${PN}"
+    SYSTEMD_SERVICE:${PN} = "fac-burn-learn.service"
+    SYSTEMD_AUTO_ENABLE = "enable"
+
+    # 补齐脚本实际用到的命令（相对 MYIR 增加 dosfstools/e2fsprogs-mke2fs/mmc-utils）
+    RDEPENDS:${PN} += "bash e2fsprogs-resize2fs e2fsprogs-mke2fs util-linux dosfstools mmc-utils"
+
+    FILES:${PN} += " \
+        ${ROOT_HOME}/fac-burn-learn.sh \
+        ${ROOT_HOME}/mfgimage \
+        ${ROOT_HOME}/mfgimage/* \
+    "
+
+    INSANE_SKIP:${PN} += "buildpaths"
+
+fac-burn-learn.service：
+
+    [Unit]
+    Description=Learn factory eMMC burn service
+    After=psplash-quit.service
+
+    [Service]
+    Type=oneshot
+    TimeoutStartSec=0
+    ExecStart=/root/fac-burn-learn.sh
+
+    [Install]
+    WantedBy=multi-user.target
+
+脚本文件：
+
+    - 从 MYIR HEAD 的 burn_emmc_myd-lmx9x-11x11.sh /
+      burn_emmc_myd-lmx9x-11x11_dual.sh 复制为新的脚本名（文件名随
+      `${MACHINE}` 变化）；
+    - 把脚本内 MYD_NAME="myd-lmx9x-11x11" 改为新 MACHINE/说明（当前脚本
+      中该变量未实际使用，但建议改名避免混淆）；
+    - 脚本内容保持 MYIR 最终 HEAD 的分区/公式：
+        单分区：BOOT_ROM_SIZE=10，KERNEL_DTB_SIZE=200，p1 FAT/p2 ext4
+        双分区：4 分区 p1 BOOT_A、p2 ROOT_A、p3 BOOT_B、p4 ROOT_B，
+                KERNEL_DTB_SIZE=200，RESERVED_SIZE=50，ALIGN_FIX=8；
+    - 烧录脚本写 `/root/mfgimage/...`、`/root/mfgimage/rootfs-full.ext4`
+      是内部约定路径，保持不变（不需要强行 myir→learn 改名；这是脚本与
+      recipe 内部配套）；
+    - `DUAL_ROOTFS` 默认 "" 使用单分区脚本；要 A/B 双烧录，在 build-learn
+      的 local.conf 或 bbappend 中设置 `DUAL_ROOTFS = "_dual"`；
+    - 如果启用 DUAL_ROOTFS，确认相应的 `_dual.sh` 被 SRC_URI 选中且存在；
+    - 建议把脚本中的 `echo ... faild` 等拼写/检查、`check_rootfs` 双分区
+      仅打印不比较等作为后续 learn 修正单独提交，不要和本次同步混在一起。
+
+构建/验证：
+
+    bitbake-layers show-recipes | grep fac-burn-learn
+    bitbake fac-burn-learn
+    bitbake core-image-burn-learn
+    ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/ | grep -E 'core-image|imx-boot'
+
+注意：
+
+    - fac-burn-learn 的 do_install[depends] 依赖 core-image-learn 的
+      do_image_complete，构建 burn 镜像会自动触发 core-image-learn；
+    - 确保 `core-image-learn-${MACHINE}.rootfs.ext4` 已被部署，否则
+      do_install 找不到文件；
+    - `IMAGE_BOOT_FILES` 包含 dtb/Image/M33 demo，secure-boot 开启时还
+      包含 os_cntr_signed*.bin；它们都会被复制进 kernel_dtb/；
+    - 烧录脚本只适合 factory 场景，不要放进正常可启动镜像误执行。
+
+
+===============================================================================
+六、MYIR 私有 recipe 的 -learn 重命名与落点
+===============================================================================
+
+6.1 新 recipe 总表
+
+    MYIR 原 recipe                 新 recipe / PN                  meta-learn 路径
+    ------------------------------  ------------------------------  -------------------------------------------------
+    auto-wifi                       auto-wifi-learn                 recipes-connectivity/auto-wifi-learn/
+    ppp-quectel                     ppp-quectel-learn               recipes-connectivity/ppp-quectel-learn/
+    autorun-script                  autorun-script-learn            recipes-core/autorun-script-learn/
+    board-info                      board-info-learn                recipes-core/board-info-learn/
+    myir-fac-burn                   fac-burn-learn                  recipes-bsp/fac-burn-learn/
+    myir-lvgl                       lvgl-demo-learn                 recipes-graphics/lvgl-demo-learn/
+    myir-test-function              myir-test-function-learn        recipes-devtools/myir-test-function-learn/
+    myir-tools                      myir-tools-learn                recipes-support/myir-tools-learn/
+    uboot-env                       uboot-env-learn                 recipes-bsp/uboot-env-learn/
+    cst-signing-tools               cst-signing-tools-learn         recipes-bsp/cst-signing-tools-learn/
+    optee-examples 4.8.0            optee-examples-learn            recipes-security/optee/
+    systemd 配置（新建）             systemd-config-learn            recipes-core/systemd/
+    swupdate 配置（append+files）    swupdate（保持官方 recipe 名）  recipes-support/swupdate/
+
+这些新 recipe 都是“官方没有对应 recipe”或“需要独立配置 recipe”的项；
+有官方 recipe 可扩展的项（linux-imx、u-boot、libubootenv、udev-extraconf、
+psplash、busybox、packagegroup、imx-boot、swupdate）已在第四章用 meta-learn
+层 bbappend 处理。
+
+6.2 各 recipe 的改动要点
+
+6.2.1 auto-wifi-learn
+
+来源：MYIR meta-myir-bsp/recipes-myir/auto-wifi/{auto-wifi.bb,files/...}
+
+落点：meta-learn/recipes-connectivity/auto-wifi-learn/
+
+改动：
+
+    - recipe 名/PN: auto-wifi -> auto-wifi-learn；
+    - 安装文件统一 learn 命名：
+        /usr/bin/ifup_wifi_ap  -> /usr/bin/learn-wifi-ap（或 learn-ifup-wifi-ap）
+        /usr/bin/ifup_wifi_sta -> /usr/bin/learn-wifi-sta
+        /etc/myir_hostapd.conf -> /etc/learn-hostapd.conf
+        /etc/myir_udhcpd.conf  -> /etc/learn-udhcpd.conf
+      脚本内部对 hostapd/udhcpd 配置文件的引用同步修改；
+    - `PACKAGE_ARCH = "${MACHINE_ARCH}"` 保留；
+    - LICENSE/COPYING 原有问题（COPYING 与声明）在附录 A 中标注；
+    - 运行依赖（hostapd、wpa-supplicant、udhcpd、iptables、rfkill 等）
+      按实际镜像补入；不复制 MYIR 的全量 hostapd 长注释配置也可以，
+      建议保留裁剪后的最小有效配置（接口/SSID/channel 等）。
+
+6.2.2 ppp-quectel-learn
+
+来源：MYIR recipes-myir/ppp-quectel/
+
+落点：meta-learn/recipes-connectivity/ppp-quectel-learn/
+
+改动：
+
+    - PN: ppp-quectel -> ppp-quectel-learn；
+    - 安装脚本：
+        quectel-dial -> learn-quectel-dial（安装到 /etc/ppp/peers/）
+        quectel-chat-connect -> learn-quectel-chat-connect
+        quectel-chat-disconnect -> learn-quectel-chat-disconnect
+        （安装到 /etc/ppp/chatscripts/，并同步修改 dial 脚本里的路径）；
+    - RDEPENDS:${PN} = "ppp" 保留；
+    - LICENSE 问题（MIT 声明 vs LICENSE 文本 LGPLv2）在附录 A 标注，
+      可在 learn 修正提交中统一。
+
+6.2.3 autorun-script-learn
+
+来源：MYIR recipes-myir/autorun-script/
+
+落点：meta-learn/recipes-core/autorun-script-learn/
+
+改动：
+
+    - PN: autorun-script -> autorun-script-learn；
+    - service/script 文件名：
+        autorun.service -> learn-autorun.service
+        autorun.sh -> learn-autorun.sh（安装到 /usr/bin/）
+      service 的 ExecStart 同步改；
+    - `inherit systemd`、`SYSTEMD_SERVICE:${PN} = "learn-autorun.service"`；
+    - After=psplash-quit.service 保留；建议 Type=oneshot 按 MYIR；
+    - 如果保留 MYIR “只 echo 一行”的占位脚本，注释说明用户在此追加命令。
+
+6.2.4 board-info-learn
+
+来源：MYIR recipes-myir/board-info/
+
+落点：meta-learn/recipes-core/board-info-learn/
+
+新增/改名文件：
+
+    board-info-learn.bb
+    board-info-learn/
+        learn-board-part-info.conf   （由 board_part_info.conf 改名）
+        hwrevision                   （空占位文件）
+        licenses/GPL-2
+        learn-swupdate.service       （由 myir-swupdate.service 改名）
+        learn-swupdate.sh            （由 myir-swupdate.sh 改名）
+        sw-versions
+
+recipe 内部：
+
+    - PN: board-info -> board-info-learn；
+    - `S = "${UNPACKDIR}/${BP}"`；
+    - do_install 安装：
+        ${systemd_system_unitdir}/learn-swupdate.service
+        ${sysconfdir}/learn-swupdate.sh（0755）
+        ${sysconfdir}/learn-board-part-info.conf
+        ${sysconfdir}/sw-versions（固定契约路径，保持）
+        ${sysconfdir}/hwrevision（echo "${MACHINE} ${HW_MAJOR}.${HW_MINOR}" >）
+      `hwrevision`、`sw-versions` 路径保留 SWUpdate 固定契约名；
+    - `SYSTEMD_SERVICE:${PN} = "learn-swupdate.service"`；
+    - `learn-swupdate.sh` 内部：
+        `. /etc/learn-board-part-info.conf`
+        生成 `/etc/swupdate/conf.d/99-learn-swupdate.conf`
+        更新 `/etc/fw_env.config`（如果存在）
+        不再直接运行 swupdate/fw_setenv（按 MYIR 最终版）；
+    - 建议在本层修正 MYIR 已知问题（可作为单独 learn 修正提交）：
+        * `#!/bin/sh` + `[[ =~ ]]` bashism：改 #!/bin/bash 并
+          `RDEPENDS:${PN} += "bash"`，或改 POSIX shell；
+        * learn-swupdate.service 增加 Type=oneshot、Before=swupdate.service；
+        * URL/版本号参数化，更新为新 MACHINE 的 hwrevision 兼容字段；
+        * 删除“DESCRIPTION 是 firmware feed”之类的复制粘贴残留。
+    - `learn-board-part-info.conf` 初始值保持 MYIR 最终版：
+        EMMC_DEV=2
+        SD_DEV=1
+        ROOTFS_A_PART=2
+        ROOTFS_B_PART=4
+      （如果新命名/设备路径有变化，需与 mount.sh/烧录脚本一致）
+
+6.2.5 myir-lvgl -> lvgl-demo-learn
+
+来源：MYIR recipes-myir/myir-lvgl/myir-lvgl_1.0.bb
+
+落点：meta-learn/recipes-graphics/lvgl-demo-learn/
+
+改动：
+
+    - 文件名/PN: myir-lvgl_1.0.bb -> lvgl-demo-learn_1.0.bb；
+    - 建议安装命令/资源名也改 learn 命名：
+        ${bindir}/myir_lvgl -> ${bindir}/learn_lvgl
+        ${datadir}/myir/lv_demos -> ${datadir}/learn/lv_demos
+      并同步修改 recipe 内路径；
+    - SRC_URI gitsm 源、SRCREV 保持 MYIR 固定值：
+        github.com/MYiR-Dev/MEasyLVGL.git
+        branch lf-6.12.y-myd-lmx9x-11x11
+        SRCREV 95ddc7da...（如源码仓库改名再更新）；
+    - LICENSE=CLOSED 记录在附录 A；
+    - do_install 中 slides/assets 条件复制保留；
+    - 新镜像 include `lvgl-demo-learn`。
+
+6.2.6 myir-test-function-learn
+
+来源：MYIR recipes-myir/myir-test-function/
+
+落点：meta-learn/recipes-devtools/myir-test-function-learn/
+
+改动：
+
+    - PN: myir-test-function -> myir-test-function-learn；
+    - SRC_URI 使用 file://Makefile、uart_test.c、watchdog.c；
+    - 可执行文件名建议同步 learn：
+        uart_test -> learn_uart_test
+        watchdog_test -> learn_watchdog_test
+      或保持 uart_test/watchdog_test（不冲突）但注意文档/包名统一；
+      修改 Makefile TARGETS 与 do_install。
+    - LICENSE MIT 保持；PACKAGE_ARCH = MACHINE_ARCH 保持。
+
+6.2.7 myir-tools-learn
+
+来源：MYIR recipes-myir/myir-tools/
+
+落点：meta-learn/recipes-support/myir-tools-learn/
+
+改动：
+
+    - PN: myir-tools -> myir-tools-learn；
+    - 源数据路径：
+        files/myd-lmx9x-11x11/ -> files/imx93-11x11-lpddr4x-evk-learn/
+      因为 FILESEXTRAPATHS 使用 `${THISDIR}/files/${MACHINE}`；
+    - 安装路径建议统一 learn 命名：
+        /etc/myir_test/ -> /etc/learn_test/
+        myir_audio_play -> learn_audio_play
+        myir_camera_capture -> learn_camera_capture
+        myir_camera_preview -> learn_camera_preview
+        /usr/share/myir/Music/ -> /usr/share/learn/Music/
+      脚本内部路径同步修改；
+    - 3.2MB mp3 + 14MB wav 体积大：保留以便功能等价，但提醒生产可裁剪；
+    - 原文件权限 755 的媒体改 0644；脚本 0755；
+    - 加 PACKAGE_ARCH = "${MACHINE_ARCH}"（因为使用 MACHINE 目录）。
+
+6.2.8 uboot-env-learn
+
+来源：MYIR recipes-bsp/uboot-env/
+
+落点：meta-learn/recipes-bsp/uboot-env-learn/
+
+改动：
+
+    - PN: uboot-env -> uboot-env-learn；
+    - 新增文件：
+        files/fw_env.config.imx93-11x11-lpddr4x-evk-learn
+      内容保持两行：
+        /dev/mmcblk0 0x700000 0x4000
+        /dev/mmcblk0 0x704000 0x4000
+    - recipe 去掉 `inherit allarch`，使用 `PACKAGE_ARCH = "${MACHINE_ARCH}"`
+      （因为内容按 MACHINE 选择）；
+    - `SRC_URI = "file://fw_env.config.${MACHINE};subdir=${BP}"`；
+    - `S = "${UNPACKDIR}/${BP}"`；安装 /etc/fw_env.config；
+    - 偏移必须与 MYIR U-Boot 环境配置保持一致；更换 U-Boot 配置时同步。
+
+6.2.9 cst-signing-tools-learn
+
+见 4.12；与 imx-boot_1.0.bbappend 配合。
+
+6.2.10 optee-examples-learn
+
+见 4.11；与新镜像 OPTEE_TEST 包名对应。
+
+6.2.11 仍保留的 MYIR 私有逻辑及维护
+
+以下内容不是独立 recipe，但需要一起维护：
+
+    - board-info-learn 的 /etc/hwrevision、/etc/sw-versions、learn-board-part-info.conf
+      要与 SWUpdate .swu、mount.sh、fac-burn-learn 的 2/4 分区一致；
+    - `myir-swupdate.sh` 里 URL、版本号、`dualA_to_dualB`/`dualB_to_dualA`
+      参数化的内容在 learn 版本里可按需替换；
+    - `myir-fac-burn` 的 C 文件名/命令名如 `/root/mfgimage/...` 可保持，
+      但 `BURN_SCRIPT` 与 `${MACHINE}` 文件名必须和 machine 一致；
+    - `myir-tools`、`ppp-quectel`、`board-info` 的 LICENSE/模式问题可以
+      在单独提交中修复，不要混在“首次同步”提交里。
+
+6.3 私有 recipe 不复制原则
+
+    每个 *-learn recipe 只包含：
+        - 必要 recipe 文件（约 20~60 行）；
+        - 必要脚本/配置/数据文件；
+        - license/说明。
+    不复制：
+        - 官方已有的 core-image、systemd、udev、psplash、busybox、imx-boot
+          等 recipe 全文；
+        - MYIR 的 recipes-myir 目录壳（只按功能目录散布在 meta-learn 的
+          recipes-* 下）；
+        - 中间废弃脚本/旧文件（例如 3 分区双烧录旧版、首版 cst git recipe、
+          旧的 README/注释文件等）。
+===============================================================================
+七、分阶段落地步骤与每阶段验证
+===============================================================================
+
+阶段 0 ~ 7 都只新增 meta-learn/、hub/meta-imx/tools/imx-setup-release-learn.sh
+和 hub/meta-freescale 的两个 machine 文件；任何阶段都不能修改官方原文件。
+每阶段完成后执行轻量解析检查，不要等全部做完才检查。
+
+7.0 阶段 0：建立 meta-learn 层和 build-learn 接入
+
+新增文件：
+
+    hub/meta-imx/meta-learn/conf/layer.conf
+    hub/meta-imx/meta-learn/COPYING.MIT
+    hub/meta-imx/meta-learn/README.md
+    hub/meta-imx/tools/imx-setup-release-learn.sh
+
+操作：
+
+    1) 从 hub/meta-imx（-learn 分支）创建上述文件；
+    2) 按第二章写入 layer.conf 和 setup 脚本；
+    3) 运行 setup 脚本生成 build-learn：
+         cd /home/pp/project/imx
+         EULA=1 DISTRO=fsl-imx-xwayland MACHINE=imx93-11x11-lpddr4x-evk-learn \
+           source ../hub/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake-layers show-layers | grep -E 'meta-learn|meta-imx|meta-freescale|meta-myir'
+    bitbake-layers show-layers | grep -E 'meta-learn|fsl-bsp-release|freescale-layer'
+    bitbake -p
+
+期望：meta-learn 出现且 priority 20；无 meta-myir、无 sources/meta-imx/freescale
+重复 collection。
+
+提交建议：
+
+    # 在 hub/meta-imx 的 -learn 分支
+    git add meta-learn/conf/layer.conf meta-learn/COPYING.MIT meta-learn/README.md \
+            tools/imx-setup-release-learn.sh
+    git commit -m "learn: add meta-learn layer and setup-learn script"
+
+7.1 阶段 1：meta-freescale 新 machine 文件
+
+新增：
+
+    hub/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+    hub/meta-freescale/conf/machine/include/imx93-evk-learn.inc
+
+内容按第三章 3.2/3.3；先处理官方命名映射：
+
+    - MACHINE = imx93-11x11-lpddr4x-evk-learn；
+    - DTB/defconfig/U-Boot defconfig 名称按 3.4；
+    - 内核/U-Boot 源码如果还未改名为 -learn 源文件，先按 3.4 方案 B
+      临时映射，确保 build 可跑；源码改名后再切到最终官方命名。
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e virtual/kernel | grep -E '^MACHINE=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
+    bitbake -e u-boot-imx | grep -E '^UBOOT_CONFIG=|^UBOOT_DTB_NAME=|^UBOOT_CONFIG_BASENAME='
+    git -C /home/pp/project/hub/meta-freescale diff --name-status 3d2781ad..HEAD
+
+提交建议：
+
+    git -C hub/meta-freescale add conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
+        conf/machine/include/imx93-evk-learn.inc
+    git -C hub/meta-freescale commit -m "learn: add imx93-11x11-lpddr4x-evk-learn machine"
+
+7.2 阶段 2：官方 recipe 的元数据/源增量（meta-learn append）
+
+新增：
+
+    meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
+    meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend
+    meta-learn/recipes-bsp/u-boot/files/ahab.cfg
+    meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend
+    meta-learn/recipes-bsp/libubootenv/files/0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
+    meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
+
+操作：
+
+    按 4.1~4.4 写入；确认没有触碰官方文件；
+    linux-imx append 的 SRC_URI/SRCREV/defconfig 用 bitbake -e 验证；
+    u-boot append 的 UBOOT_SRC/SRCREV/SRC_URI/ahab.cfg 用 bitbake -e 验证；
+    libubootenv patch 用 bitbake libubootenv 编译验证。
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^IMX_KERNEL_CONFIG_AARCH64='
+    bitbake -e u-boot-imx | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|ahab.cfg'
+    bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e packagegroup-core-tools-testapps | grep '^RDEPENDS'
+
+提交建议：可以分成 kernel、u-boot、libubootenv/packagegroup 三个提交。
+
+7.3 阶段 3：系统集成配置（独立 recipe + append）
+
+新增：
+
+    meta-learn/recipes-core/systemd/systemd-config-learn.bb + files/...
+    meta-learn/recipes-core/udev/udev-extraconf_%.bbappend
+    meta-learn/recipes-core/udev/udev-extraconf/mount.sh
+    meta-learn/recipes-core/psplash/psplash_git.bbappend + files/...
+    meta-learn/recipes-core/busybox/busybox_%.bbappend + files/simple-learn.script
+
+操作：
+
+    按 4.5~4.7、4.10 写入；
+    mount.sh/psplash 文件从 MYIR 源复制为新 learn 文件（不改官方文件）；
+    systemd-config-learn 是独立 recipe，不要改 systemd_%.bbappend。
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake-layers show-appends | grep -E 'udev-extraconf|psplash|busybox'
+    bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI='
+    bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake busybox psplash udev-extraconf
+    bitbake -c unpack -f udev-extraconf
+    # 检查 sources-unpack/mount.sh 是否为 meta-learn 的版本
+
+7.4 阶段 4：新增私有 recipe 与支持 recipe
+
+新增（按第六章 + 4.11 + 4.12）：
+
+    meta-learn/recipes-connectivity/auto-wifi-learn/
+    meta-learn/recipes-connectivity/ppp-quectel-learn/
+    meta-learn/recipes-core/autorun-script-learn/
+    meta-learn/recipes-core/board-info-learn/
+    meta-learn/recipes-bsp/fac-burn-learn/
+    meta-learn/recipes-graphics/lvgl-demo-learn/
+    meta-learn/recipes-devtools/myir-test-function-learn/
+    meta-learn/recipes-support/myir-tools-learn/
+    meta-learn/recipes-bsp/uboot-env-learn/
+    meta-learn/recipes-bsp/cst-signing-tools-learn/
+    meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
+
+操作：
+
+    1) 按第六章命名/落点创建；所有目录只放必要文件；
+    2) 先完成 board-info-learn、uboot-env-learn、auto-wifi-learn、
+       ppp-quectel-learn、autorun-script-learn、lvgl-demo-learn、
+       myir-test-function-learn、myir-tools-learn、fac-burn-learn；
+    3) optee-examples-learn 按 4.11，cst-signing-tools-learn 按 4.12；
+    4) 处理新 MACHINE 路径：
+         - uboot-env-learn/files/fw_env.config.<新MACHINE>
+         - myir-tools-learn/files/<新MACHINE>/
+         - fac-burn-learn 脚本名 burn_emmc_<新MACHINE>.sh 等
+    5) 不要把大二进制私钥推到公开远端；如需测试先保留本地。
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake-layers show-recipes | grep -E 'auto-wifi-learn|board-info-learn|fac-burn-learn|myir-tools-learn|lvgl-demo-learn|ppp-quectel-learn|uboot-env-learn|optee-examples-learn|cst-signing-tools-learn'
+    bitbake -p
+    # 逐个 parse/编译关键 recipe
+    bitbake board-info-learn uboot-env-learn optee-examples-learn
+    bitbake fac-burn-learn
+
+7.5 阶段 5：主镜像 core-image-learn 与烧录镜像 core-image-burn-learn
+
+新增：
+
+    meta-learn/recipes-fsl/images/core-image-learn.bb
+    meta-learn/recipes-fsl/images/core-image-burn-learn.bb
+    （fac-burn-learn 已在阶段 4）
+
+操作：
+
+    按第五章写入；确认 IMAGE_INSTALL 中使用的所有包名都已存在：
+        uboot-env-learn、auto-wifi-learn、autorun-script-learn、
+        ppp-quectel-learn、myir-test-function-learn、myir-tools-learn、
+        lvgl-demo-learn、board-info-learn、systemd-config-learn、
+        optee-examples-learn、fac-burn-learn
+    检查 SWUPDATE 包列表所需的 meta-swupdate/meta-swupdate-imx 在 BBLAYERS；
+    检查 OPTEE_TEST 中 optee-examples-learn 包名。
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES='
+    bitbake -e core-image-burn-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
+    bitbake -n core-image-learn
+    # 等阶段 6 SWUpdate 配置完成后完整构建
+    # bitbake core-image-learn
+    # bitbake core-image-burn-learn
+
+7.6 阶段 6：SWUpdate 配置与运行时联动
+
+新增/完成：
+
+    meta-learn/recipes-support/swupdate/swupdate_%.bbappend
+    meta-learn/recipes-support/swupdate/swupdate/defconfig
+    meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg
+    meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
+    board-info-learn 的 learn-swupdate.sh / service 已按最终版生成
+      /etc/swupdate/conf.d/99-learn-swupdate.conf
+
+操作：
+
+    按 4.8 写入；确认：
+      - swupdate.cfg 最终在镜像中为 learn 内容；
+      - public key 路径 /etc/swu_public.pem 与 cfg 对应；
+      - swupdate defconfig 被我们的版本覆盖（构建后检查 .config）；
+      - /etc/hwrevision、/etc/sw-versions 与 .swu 兼容性配套；
+      - 若使用 MYIR 现有 .swu，hwrevision 新 MACHINE 字符串可能不匹配，
+        需要重新打包 .swu 或在打包侧同步更新 hardware compatibility。
+
+验证：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake-layers show-layers | grep -E 'meta-swupdate|swupdate'
+    bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
+    bitbake -c unpack -f swupdate
+    # 查看 sources-unpack/defconfig 是否 learn 版
+    bitbake swupdate
+    bitbake core-image-learn
+    bitbake core-image-burn-learn
+    # 构建后检查 rootfs（或部署目录）中：
+    #   /etc/swupdate.cfg
+    #   /etc/swu_public.pem
+    #   /etc/hwrevision
+    #   /etc/sw-versions
+    #   /etc/learn-board-part-info.conf
+    #   /etc/learn-swupdate.sh
+    #   /etc/swupdate/conf.d/99-learn-swupdate.conf（运行时生成）
+
+7.7 阶段 7：安全启动
+
+新增/完成：
+
+    meta-learn/recipes-bsp/cst-signing-tools-learn/（阶段 4 已建）
+    meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
+    meta-learn/recipes-bsp/imx-mkimage/files/learn-sign-imx-boot.sh
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_*.txt
+    meta-learn/recipes-bsp/u-boot/files/ahab.cfg（阶段 2 已建）
+
+操作：
+
+    按 4.9 写入；关键点：
+      - 默认 machine 注释 secure-boot；不要默认打开；
+      - 签名脚本用 KERNEL_DEVICETREE_BASENAME 推导 suffix，不用 MACHINE；
+      - kernel container 生成/签名、u-boot-atf 签名、二次 make、flash 签名；
+      - do_deploy:append 安装 os_cntr_signed*.bin；
+      - cst 不存在时 bbfatal，不静默产出未签名镜像；
+      - cst-signing-tools-learn 目录 cst-signing-learn 与脚本一致。
+
+验证（默认关闭状态）：
+
+    cd /home/pp/project/imx/build-learn
+    bitbake -p
+    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS='
+    bitbake cst-signing-tools-learn
+    bitbake imx-boot
+    bitbake core-image-learn
+
+可选验证（临时开 secure-boot，测完恢复）：
+
+    # local.conf 临时加入
+    # DISTRO_FEATURES:append = " secure-boot"
+    bitbake -c cleansstate imx-boot u-boot-imx cst-signing-tools-learn virtual/kernel
+    bitbake imx-boot
+    ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/
+    ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin
+    # 恢复 local.conf 删除 secure-boot 并重新构建默认镜像
+
+7.8 阶段 8：收尾验证、可选修正和提交整理
+
+    1) 执行第八章 8.1~8.3 的全部验证；
+    2) 对 MYIR 原有已知问题做“可选修正”单独提交：
+         - ppp-quectel-learn LICENSE 声明与文本统一；
+         - board-info-learn 脚本 bashism / service 顺序；
+         - myir-swupdate.sh URL/版本号参数化；
+         - fac-burn-learn 脚本错误检查/日志拼写；
+         - cst do_deploy 直接读 ${THISDIR} 改为 ${UNPACKDIR}；
+         - imx-boot 签名逻辑中硬编码/重复构建优化；
+         - myir-tools-learn 大音频裁剪（如需）。
+    3) 不要把这些修正与“首次同步”混在同一个提交里。
+
+推荐的提交历史（可按此拆分，便于后续 rebase/对比）：
+
+    commit 1  learn: add meta-learn layer and setup-run script
+    commit 2  learn: add imx93-11x11-lpddr4x-evk-learn machine (meta-freescale)
+    commit 3  learn: add kernel/u-boot/libubootenv/packagegroup appends
+    commit 4  learn: add system integration config (systemd/udev/psplash/busybox)
+    commit 5  learn: add MYIR private recipes renamed with -learn
+    commit 6  learn: add core-image-learn and core-image-burn-learn + fac-burn-learn
+    commit 7  learn: add SWUpdate config and runtime integration
+    commit 8  learn: add imx-boot signing append and cst-signing-tools-learn
+    commit 9+ optional learn fixes (separate commits)
+
+
+===============================================================================
+八、官方文件零修改验收、升级与维护
+===============================================================================
+
+8.1 官方文件零修改验收（最重要）
+
+在 hub/meta-freescale：
+
+    git -C /home/pp/project/hub/meta-freescale status --short
+    git -C /home/pp/project/hub/meta-freescale diff --name-status \
+        3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
+    git -C /home/pp/project/hub/meta-freescale diff --summary \
+        3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
+
+期望：
+
+    A conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+    A conf/machine/include/imx93-evk-learn.inc
+    没有任何官方原文件的 M/D；没有 mode change。
+
+在 hub/meta-imx：
+
+    git -C /home/pp/project/hub/meta-imx status --short
+    git -C /home/pp/project/hub/meta-imx diff --name-status \
+        1cfbbb8f9ce1d6071775ea6083b79d98597c8206..HEAD
+    git -C /home/pp/project/hub/meta-imx diff --summary \
+        1cfbbb8f9ce1d6071775ea6083b79d98597c8206..HEAD
+
+期望：
+
+    所有变更都是 A；
+    路径在 meta-learn/ 下，以及 tools/imx-setup-release-learn.sh；
+    meta-imx-bsp/、meta-imx-sdk/、meta-imx-ml/、meta-imx-v2x/ 原文件
+    没有 M/D；
+    没有 README.md / SCR / SBOM 等文本修改；
+    没有 63 个 machine 删除；
+    没有根目录误提交 patch。
+
+如果发现官方文件有 M：
+    - 立即查是哪个文件的改动；把内容移到 meta-learn 对应 bbappend/recipe；
+    - 官方文件恢复基线：`git checkout <base> -- <file>`（或对应 base
+      commit）；不要提交官方文件的修改。
+
+8.2 BitBake 验证命令
+
+    cd /home/pp/project/imx/build-learn
+
+    # layer 唯一性和路径
+    bitbake-layers show-layers | tee /tmp/learn-layers.txt
+    grep -E 'meta-learn|meta-imx|meta-freescale|meta-myir' /tmp/learn-layers.txt
+    grep -E 'fsl-bsp-release|fsl-sdk-release|freescale-layer|meta-learn' /tmp/learn-layers.txt
+
+    # recipe / append 是否来自 meta-learn 层
+    bitbake-layers show-appends | grep -E 'udev-extraconf|psplash|busybox|swupdate|imx-boot|linux-imx|u-boot-imx|libubootenv|packagegroup-core-tools-testapps'
+    bitbake-layers show-recipes | grep -E 'core-image-(learn|burn-learn)|board-info-learn|fac-burn-learn|systemd-config-learn|optee-examples-learn|cst-signing-tools-learn'
+
+    # 关键变量最终值
+    bitbake -e virtual/kernel | grep -E '^MACHINE=|^SRC_URI=|^SRCREV=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
+    bitbake -e u-boot-imx | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^UBOOT_CONFIG=|ahab.cfg'
+    bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI='
+    bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
+    bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES='
+    bitbake -e core-image-burn-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
+    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
+
+    # 解析和构建
+    bitbake -p
+    bitbake -n core-image-learn
+    bitbake core-image-learn
+    bitbake core-image-burn-learn
+
+8.3 产物 / rootfs / 上板检查
+
+产物：
+
+    ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/
+    # 重点文件名：
+    #   core-image-learn-...rootfs.ext4 / .tar.bz2（如启用）
+    #   core-image-burn-learn-...rootfs.ext4
+    #   imx-boot
+    #   imx93-11x11-evk-learn*.dtb
+    #   os_cntr_signed*.bin（仅 secure-boot 开启构建时）
+    #   cst-signing-learn/（仅需要签名时）
+
+rootfs 检查：
+
+    # 用 bitbake -c rootfs ... 或直接解包 rootfs ext4/tar
+    ls etc/swupdate.cfg etc/swu_public.pem etc/hwrevision etc/sw-versions \
+       etc/fw_env.config etc/learn-board-part-info.conf etc/learn-swupdate.sh \
+       etc/systemd/system.conf.d/10-learn-watchdog.conf \
+       etc/systemd/timesyncd.conf.d/10-learn-ntp.conf \
+       etc/udev/rules.d/99-learn-touchscreen.rules \
+       etc/udhcpc.d/50default etc/swupdate/conf.d 2>/dev/null
+    cat etc/hwrevision etc/sw-versions etc/swupdate.cfg
+
+上板（正常关闭 secure-boot）：
+
+    cat /proc/device-tree/model
+    cat /proc/cmdline
+    fw_printenv
+    systemctl show | grep -i watchdog
+    timedatectl
+    cat /etc/systemd/timesyncd.conf
+    ls -l /dev/input/touchscreen0
+    systemctl status learn-swupdate.service
+    cat /etc/swupdate/conf.d/99-learn-swupdate.conf
+    ls /dev/mmcblk0p*   # 与 mount.sh / 分区布局对照
+    # WiFi/PPP/音频/摄像头测试按镜像里实际命令运行
+
+8.4 官方升级 / rebase 维护
+
+8.4.1 基线与 remote
+
+目前 hub 下：
+
+    hub/meta-imx 的 origin 可能是四位/fork 仓库，分支
+    walnascar-6.12.49-2.2.0 可能比 tag 1cfbbb8f... 新；
+    hub/meta-freescale 的 origin 同理。
+
+建议在升级前明确官方上游 remote：
+
+    cd /home/pp/project/hub/meta-imx
+    git remote -v
+    # 如需要，添加官方 remote：
+    git remote add nxp https://github.com/nxp-imx/meta-imx.git
+    git fetch nxp --tags
+    git switch walnascar-6.12.49-2.2.0-learn
+    git branch -f learn-before-upgrade HEAD
+
+    cd /home/pp/project/hub/meta-freescale
+    git remote -v
+    git remote add community https://github.com/Freescale/meta-freescale.git
+    git fetch community
+    git switch walnascar-learn
+    git branch -f learn-before-upgrade HEAD
+
+8.4.2 rebase 到新官方版本
+
+    # meta-imx
+    cd /home/pp/project/hub/meta-imx
+    git fetch nxp --tags
+    git switch walnascar-6.12.49-2.2.0-learn
+    git rebase --onto rel_imx_<新tag> rel_imx_6.12.49_2.2.0
+
+    # meta-freescale
+    cd /home/pp/project/hub/meta-freescale
+    git fetch community
+    git switch walnascar-learn
+    git rebase --onto <新manifest revision> \
+        3d2781ad200846183ee3f3391f49512d0ef1b529
+
+    # rebase 后核对补丁对应关系
+    git -C /home/pp/project/hub/meta-imx range-diff \
+        rel_imx_6.12.49_2.2.0..learn-before-upgrade \
+        rel_imx_<新tag>..walnascar-6.12.49-2.2.0-learn
+    git -C /home/pp/project/hub/meta-freescale range-diff \
+        3d2781ad200846183ee3f3391f49512d0ef1b529..learn-before-upgrade \
+        <新manifest revision>..walnascar-learn
+
+    之后更新 -learn.xml 的 revision/路径（你按文档手动维护），重新生成
+    build-learn 的 bblayers/local.conf 或同步调整，再验证。
+
+8.4.3 官方升级后的高频检查项
+
+    - 官方 machine include/board conf 变量是否改名：
+      KERNEL_DEVICETREE_BASENAME、UBOOT_CONFIG_BASENAME、
+      UBOOT_CONFIG、IMXBOOT_TARGETS、MACHINE_FEATURES 等；
+      新 machine 文件靠 require 继承，要检查覆盖是否仍生效。
+    - linux-imx recipe 变量：
+      IMX_KERNEL_CONFIG_AARCH64、LINUX_IMX_SRC、SRCBRANCH、SRCREV、
+      KBUILD_DEFCONFIG、SRC_URI 结构。
+    - u-boot-imx 变量/append：
+      UBOOT_SRC、SRCBRANCH、SRCREV、SRC_URI 合并；u-boot-imx-common 文件
+      版本名（2025.04 -> 新版本）和 bbappend 匹配。
+    - imx-boot recipe：
+      do_compile/do_deploy 的函数/输出名/循环结构；我们的 append 依赖
+      这些输出，官方改动时可能需重写 learn-sign-imx-boot.sh；CSF 模板/
+      cst 工具路径、KERNEL_DEVICETREE 后缀逻辑。
+    - systemd：drop-in 目录支持、system.conf/timesyncd 版本变化；
+      systemd-config-learn 安装路径仍有效。
+    - udev-extraconf：poky 的 mount.sh 变化；我们新增的文件不受官方
+      修改影响，但需重新核对 udev 规则/脚本接口。
+    - psplash：源码 PSPLASH_BACKGROUND_COLOR、SPLASH_IMAGES 机制、
+      psplash-colors.h 变化；更新 patch 并确认 bbappend 仍匹配。
+    - busybox：simple.script 逻辑/安装路径、do_install 结构；我们的
+      do_install:append 覆盖路径 `/etc/udhcpc.d/50default` 是否仍正确。
+    - swupdate：swupdate recipe 版本、defconfig 覆盖机制、do_install
+      路径、meta-swupdate-imx append 改动；重新检查最终 /etc 文件。
+    - optee-examples.inc、meta-arm 版本；optee-examples-learn 的 SRCREV
+      与接口。
+    - 内核/U-Boot 源码 SRCREV 及 DTS/defconfig 命名同步；新 MACHINE 名称
+      相关变量全部用 bitbake -e 再核一遍。
+    - 新官方版本的 recipe 升级可能带来新 license、新依赖、新 QA 问题，
+      按 8.2/8.3 重新完整验证。
+
+8.4.4 维护原则
+
+    - meta-learn 里的文件尽量少、尽量小；不复制官方 recipe；
+    - 每次同步官方后先做 `git diff base..learn` 检查官方原文件始终无修改；
+    - 源码 patch、自定义 bbappend 改动单独小提交；
+    - 发现 MYIR 缺陷不要直接塞进官方文件；写成 meta-learn 中的独立修正
+      提交，方便和“忠实复现”区分；
+    - A 文档的逐文件/逐 hunk 分析用于对照每个 learn 文件的来源和原因。
+
+===============================================================================
+九、常见错误与最终检查清单
+===============================================================================
+
+9.1 常见错误（按发生频率/风险）
+
+1) bbappend 文件名写成 `xxx-learn.bbappend`
+    症状：追加不生效，构建还是官方默认配置。
+    处理：bbappend 必须匹配官方 recipe 名（如 systemd_%.bbappend），
+    放在 meta-learn 层即可避免同名冲突；不能加 -learn 后缀。
+
+2) 修改了官方原文件
+    症状：`git diff base..learn` 出现 M/D；后续 rebase 冲突。
+    处理：恢复官方文件，把改动迁回 meta-learn 的 append/recipe。
+
+3) 直接复制 MYIR 整个 recipes-myir 到 meta-learn
+    症状：文件庞大、命名混乱、与“统一 -learn”不符、难维护。
+    处理：按第六章/附录 A 只创建必要的 *-learn recipe 和配置文件。
+
+4) BBLAYERS 同时含 hub 和 sources 的 meta-imx/meta-freescale
+    症状：BBFILE_COLLECTIONS 重复、recipe 来源不确定。
+    处理：只保留 hub 路径；用 bitbake-layers show-layers 核对。
+
+5) setup 脚本/worktree 的 linkfile 仍指向 meta-myir
+    症状：source ./myir-setup-release.sh 把 sources/meta-myir 加入
+    BBLAYERS，且触发 hook_in_layer 删 sources/meta-freescale 文件。
+    处理：使用 hub/meta-imx/tools/imx-setup-release-learn.sh 或独立
+    bootstrap；不修改官方 setup 脚本。
+
+6) 忘记把 meta-learn 加入 BBLAYERS 或没写 LAYERDEPENDS
+    症状：recipe/append 不可见，或 optee recipe 找不到 include。
+    处理：确认 BBLAYERS 含 hub/meta-imx/meta-learn，layer.conf 的
+    LAYERDEPENDS 含 core/freescale-layer/fsl-bsp-release/fsl-sdk-release/
+    meta-arm。
+
+7) MACHINE 改名后残留旧名称
+    检查并替换：
+        fw_env.config.<旧 MACHINE>
+        myir-tools/files/<旧 MACHINE>/
+        burn_emmc_<旧 MACHINE>*.sh
+        hwrevision 内容
+        SWUpdate .swu hardware-compatibility
+        文档/脚本/注释
+    特别注意 imx-boot 签名脚本不得再用 `${MACHINE}` 推导 dtb suffix，
+    必须用 KERNEL_DEVICETREE_BASENAME / 显式表。
+
+8) Kernel DTB/defconfig/U-Boot defconfig 没和 machine 变量对齐
+    症状：do_compile/do_configure 找不到 DTS/defconfig。
+    处理：按 3.4 映射表同步修改源码文件名，或临时在 machine 中指向实际
+    文件名；不要指错路径。
+
+9) `require recipes-fsl/images/imx-image-core.bb` 解析失败或变量顺序异常
+    处理：检查 meta-imx-sdk 在 BBLAYERS/BBPATH；`bitbake -e` 验证
+    IMAGE_BASENAME/FEATURES/INSTALL；必要时改为 `inherit core-image`
+    的最小化 recipe，只保留差异，并注明参考官方 imx-image-core.bb。
+
+10) IMAGE_INSTALL:remove 未移除 docker/imx-test
+    原因：变量展开/override 匹配问题或删除词不匹配。
+    处理：`bitbake -e core-image-learn | grep '^IMAGE_INSTALL='` 检查；
+    按结果调整 `IMAGE_INSTALL:remove`/`DOCKER:mx9-nxp-bsp = ""`。
+
+11) package 名没同步 -learn 导致 Nothing PROVIDES
+    典型：
+        optee-examples-learn 写成 optee-examples；
+        uboot-env-learn 写成 uboot-env；
+        board-info-learn / fac-burn-learn 等写旧名；
+        myir-tools-learn 等。
+    处理：严格按第六章/附录 A 同步 recipe PN、IMAGE_INSTALL、RDEPENDS。
+
+12) systemd-config-learn 的 drop-in 没生效
+    检查：/etc/systemd/system.conf.d、/etc/systemd/timesyncd.conf.d 路径
+    是否被当前 systemd 版本读取；image 是否装 systemd-config-learn；
+    systemd-timesyncd 服务是否启用。
+
+13) udev mount.sh 没替换成功或权限不对
+    症状：镜像里还是 poky mount.sh，或 udev 报脚本不可执行。
+    处理：检查 meta-learn 层 SRC_URI/FILESEXTRAPATHS、append 顺序；
+    unpack 检查最终 sources-unpack/mount.sh；权限 0755；文件放在
+    recipes-core/udev/udev-extraconf/mount.sh。
+
+14) psplash logo/背景没生效
+    症状：仍显示默认图/背景。
+    处理：检查 `bitbake -e psplash` 的 SPLASH_IMAGES/SRC_URI/
+    FILESEXTRAPATHS 最终值；补丁是否应用；文件名是否与 bbappend 一致。
+
+15) busybox 的 /SBIN_DIR 没被替换
+    原因：busybox 官方 do_install 的 sed 在我们 do_install:append 之前。
+    处理：按 4.7 在 append 中再 sed 一次；检查最终脚本内容。
+
+16) SWUpdate 最终配置仍是 NXP 版
+    症状：/etc/swupdate.cfg 只有两行 NXP 内容；公钥不对；defconfig 不对。
+    处理：检查 meta-learn append priority/顺序、SRC_URI/FILESEXTRAPATHS；
+    确认 do_install:append 在 meta-swupdate-imx 之后；检查 sources-unpack
+    的 defconfig/cfg；必要时在 meta-learn append 中显式覆盖固定路径。
+
+17) hwrevision / .swu 不匹配
+    症状：SWUpdate 报 hardware compatibility 失败。
+    原因：MACHINE 改名后 /etc/hwrevision 变成新字符串，.swu 还是旧字符串。
+    处理：重新打包 .swu、更新 hardware compatibility，或配置
+    HW_MACHINE（但保持与 .swu 一致）。
+
+18) secure-boot 默认打开或 cst 缺失静默失败
+    处理：保持 DISTRO_FEATURES secure-boot 注释；测试时再开；
+    4.9 脚本在 cst 缺失时 bbfatal；检查 os_cntr_signed 4 个文件；
+    不要在公开分支提交真实私钥。
+
+19) imx-boot append 依赖官方内部函数/结构失败
+    症状：do_compile:append 中找不到 compile_mx93 或 BOOT_STAGING 状态
+    不对。
+    处理：按 4.9 脚本显式准备 BOOT_STAGING 所需文件，或把准备逻辑
+    移入 helper；始终不修改/不复制官方 recipe；每次官方升级重新验证。
+
+20) fac-burn-learn 找不到 rootfs / 脚本
+    症状：do_install 找不到 core-image-learn-${MACHINE}.rootfs.ext4，
+    或烧录报脚本不存在。
+    处理：检查 ROOTFS_IMAGE/core-image-learn IMAGE_FSTYPES ext4/deploy
+    文件名；检查 BURN_SCRIPT 与实际脚本名、service ExecStart 与安装
+    路径一致；DUAL_ROOTFS 选择是否与存在的脚本匹配。
+
+21) 文件模式/大文件/license 问题
+    - 所有新 recipe/配置/patch 源文件原则上 0644，需要 exec 的脚本 0755；
+      `git diff --summary` 检查无意 mode change；
+    - myir-tools-learn 的 17MB 音频、cst 的 15.6MB tar 和私钥：
+      谨慎放在公开仓库；
+    - ppp-quectel-learn / board-info-learn / cst 的 LICENSE 与文本/文件
+      声明核对；学习阶段可保留 MYIR 原样，修正在独立提交。
+
+22) 运行时脚本/myir-swupdate.service 的问题
+    - learn-swupdate.sh 原 #!/bin/sh + bash 语法；
+    - learn-swupdate.service 与 swupdate.service 无 Before/After；
+    - URL/版本/no-reinstalling 硬编码；
+    处理：按 6.2.4 作为独立 learn 修正提交，不要影响首次同步。
+
+23) 官方升级后 append 失效
+    原因：recipe 版本改名（如 linux-imx_6.12.bb 变为新版本）、函数结构
+    变化、官方变量改名、PR 版本变化。
+    处理：按 8.4 检查 recipe/append 匹配和 bitbake -e 结果，更新 append
+    文件名/内容；用 range-diff 核对自己提交。
+
+9.2 最终检查清单
+
+    [ ] hub/meta-freescale -learn 分支只有 2 个新增 machine 文件，无 M/D
+    [ ] hub/meta-imx -learn 分支官方子层无 M/D
+    [ ] 新增都在 meta-learn/ 和 tools/imx-setup-release-learn.sh
+    [ ] meta-learn 在 BBLAYERS 中且 priority 20、collection 唯一
+    [ ] BBLAYERS 无 sources/meta-myir、sources/meta-imx、sources/meta-freescale
+    [ ] `MACHINE=imx93-11x11-lpddr4x-evk-learn`
+    [ ] machine conf/include 以官方文件为参照，保留 require 复用
+    [ ] DTB/defconfig/U-Boot defconfig 名称与源码/映射一致
+    [ ] linux/u-boot/libubootenv/packagegroup/udev/psplash/busybox/swupdate/
+        imx-boot 官方原文件未被修改，变更均在 meta-learn append/recipe
+    [ ] systemd-config-learn、udev/mount.sh、psplash、busybox 配置已验证
+    [ ] 私有 recipe 全部 -learn 命名并指向 meta-learn 正确目录
+    [ ] core-image-learn 和 core-image-burn-learn 成功构建
+    [ ] IMAGE_BASENAME 和部署产物是 core-image-learn / core-image-burn-learn
+    [ ] SWUpdate 实际镜像中是 learn cfg/pubkey/defconfig
+    [ ] secure-boot 默认关闭；测试开启可生成 4 个 os_cntr_signed 文件
+    [ ] fac-burn-learn 打包/脚本/服务/rootfs 文件名一致
+    [ ] 无 myd-lmx9x-11x11 残留于新配置/脚本（源码映射除外）
+    [ ] 文件模式、license、私钥、大文件已评估
+    [ ] bitbake -e/show-layers/show-appends/show-recipes 验证通过
+    [ ] 上板基础功能回归通过
+    [ ] 官方新版本升级流程/rebase 文档已理解并演练
+
+
+===============================================================================
+附录 A：MYIR → -learn 命名对照总表
+===============================================================================
+
+A.1 machine / 系统文件
+
+    MYIR / 旧                                          learn / 新
+    -------------------------------------------------  -------------------------------------------------
+    MACHINE=myd-lmx9x-11x11                            MACHINE=imx93-11x11-lpddr4x-evk-learn
+    myd-lmx9x-11x11.conf                               imx93-11x11-lpddr4x-evk-learn.conf
+    myir-lmx9x-evk.inc                                 imx93-evk-learn.inc
+    KERNEL_DEVICETREE_BASENAME=myd-lmx9x-11x11         imx93-11x11-evk-learn
+    myd-lmx9x-11x11_defconfig                          imx93-11x11-evk-learn_defconfig
+    myd-lmx9x-11x11_1g_defconfig                       imx93_11x11_evk_learn_1g_defconfig
+    myd-lmx9x-11x11_2g_defconfig                       imx93_11x11_evk_learn_2g_defconfig
+    fw_env.config.myd-lmx9x-11x11                      fw_env.config.imx93-11x11-lpddr4x-evk-learn
+    myir-tools/files/myd-lmx9x-11x11/                  myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/
+    burn_emmc_myd-lmx9x-11x11.sh                       burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
+    burn_emmc_myd-lmx9x-11x11_dual.sh                  burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
+
+A.2 recipe / package / 镜像
+
+    MYIR 旧 recipe                 learn 新 recipe/PN
+    ------------------------------  ------------------------------
+    myir-image-emmc                 core-image-learn
+    myir-image-burn                 core-image-burn-learn
+    myir-fac-burn                   fac-burn-learn
+    board-info                      board-info-learn
+    auto-wifi                       auto-wifi-learn
+    autorun-script                  autorun-script-learn
+    ppp-quectel                     ppp-quectel-learn
+    myir-test-function              myir-test-function-learn
+    myir-tools                      myir-tools-learn
+    myir-lvgl                       lvgl-demo-learn
+    uboot-env                       uboot-env-learn
+    cst-signing-tools               cst-signing-tools-learn
+    optee-examples (4.8.0)          optee-examples-learn
+    （新增配置 recipe）              systemd-config-learn
+
+A.3 服务 / 脚本 / 配置 / 运行时文件（建议）
+
+    MYIR 旧文件/路径                               learn 新文件/路径
+    ----------------------------------------------  ----------------------------------------------
+    autorun.service / autorun.sh                    learn-autorun.service / learn-autorun.sh
+    myir-swupdate.service / myir-swupdate.sh        learn-swupdate.service / learn-swupdate.sh
+    /etc/board_part_info.conf                       /etc/learn-board-part-info.conf
+    /etc/hwrevision                                 /etc/hwrevision（固定契约，内容改新MACHINE）
+    /etc/sw-versions                                /etc/sw-versions（固定契约）
+    /etc/swupdate/conf.d/99-myir-swupdate.conf      /etc/swupdate/conf.d/99-learn-swupdate.conf
+    /etc/myir_test/                                 /etc/learn_test/
+    myir_audio_play / myir_camera_*                 learn_audio_play / learn_camera_*
+    /usr/share/myir/Music/                          /usr/share/learn/Music/
+    hostapd/udhcpd myir 配置                        /etc/learn-hostapd.conf、/etc/learn-udhcpd.conf
+    ifup_wifi_ap / ifup_wifi_sta                    learn-wifi-ap / learn-wifi-sta（或保留命令名见注）
+    quectel-dial / chat-connect / chat-disconnect   learn-quectel-dial / learn-quectel-chat-*
+    fac-burn-emmc.service                           fac-burn-learn.service
+    /root/burn_emmc.sh                              /root/fac-burn-learn.sh
+    myir-fac-burn mfgimage 目录*                    /root/mfgimage/（内部通用名，可保持）
+    myir_lvgl 二进制/资源                           learn_lvgl、/usr/share/learn/lv_demos
+    uart_test / watchdog_test                       learn_uart_test / learn_watchdog_test（或保留）
+
+    注：
+    - 固定契约路径（/etc/hwrevision、/etc/sw-versions、/etc/swupdate.cfg、
+      /etc/swu_public.pem、/etc/fw_env.config、/etc/udhcpc.d/50default、
+      systemd drop-in 目录、SWUpdate/udev 标准路径）保持官方接口名；
+    - 如果某些内部命令名（如 uart_test/ifup_wifi_ap）你希望保留方便使用，
+      可以在附录中标注“保留原名”，但 recipe/package/image 必须统一 -learn；
+    - 以上运行时路径改名必须同步 recipe 安装路径、脚本内部引用、service
+      ExecStart、镜像测试命令。
+
+A.4 固定契约/保持不变的接口名
+
+    /etc/hwrevision
+    /etc/sw-versions
+    /etc/swupdate.cfg
+    /etc/swu_public.pem
+    /etc/fw_env.config
+    /etc/udhcpc.d/50default
+    /etc/systemd/system.conf.d/
+    /etc/systemd/timesyncd.conf.d/
+    /etc/udev/rules.d/
+    /etc/swupdate/conf.d/
+    /usr/lib/swupdate/...（SWUpdate 官方路径）
+    os_cntr_signed.bin / os_cntr_signed_hdmi.bin / os_cntr_signed_lvds.bin /
+    os_cntr_signed_rgb.bin（NXP AHAB container 命名）
+    flash.bin / flash_os.bin（CSF 模板输入名，除非同步改模板）
+
+
+===============================================================================
+附录 B：官方目标文件 → meta-learn 文件速查表
+===============================================================================
+
+B.1 官方原文件（都不修改）与我们的对应新增文件
+
+    官方目标（hub 内原文件）                        我们新增的文件
+    ----------------------------------------------  ----------------------------------------------
+    meta-freescale/conf/machine/
+      imx93-11x11-lpddr4x-evk.conf                  meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+    meta-freescale/conf/machine/include/imx93-evk.inc
+                                                    meta-freescale/conf/machine/include/imx93-evk-learn.inc
+    meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+                                                    meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
+    meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+                                                    meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend
+                                                    + files/ahab.cfg
+    meta-freescale/recipes-bsp/u-boot/libubootenv_%.bbappend
+                                                    meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend
+                                                    + patch
+    meta-imx-sdk/recipes-fsl/packagegroup/packagegroup-core-tools-testapps.bbappend
+                                                    meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
+    meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
+                                                    meta-learn/recipes-core/udev/udev-extraconf_%.bbappend
+                                                    + udev-extraconf/mount.sh
+    meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend
+                                                    meta-learn/recipes-core/psplash/psplash_git.bbappend
+                                                    + logo/patch
+    meta-imx-bsp/recipes-core/busybox/busybox_%.bbappend
+                                                    meta-learn/recipes-core/busybox/busybox_%.bbappend
+                                                    + files/simple-learn.script
+    meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
+                                                    （不改）新 recipe systemd-config-learn.bb
+    meta-swupdate-imx/recipes-support/swupdate/swupdate_%.bbappend
+                                                    meta-learn/recipes-support/swupdate/swupdate_%.bbappend
+                                                    + defconfig/learn cfg/pem
+    meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+                                                    meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
+                                                    + files/learn-sign-imx-boot.sh + csf_*.txt
+    meta-arm/.../optee-examples_4.3.0/4.4.0.bb
+                                                    meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
+    meta-imx-sdk/recipes-fsl/images/imx-image-core.bb（参考）
+                                                    meta-learn/recipes-fsl/images/core-image-learn.bb
+    （MYIR burn 镜像参考 core-image）
+                                                    meta-learn/recipes-fsl/images/core-image-burn-learn.bb
+
+    * 注：如果当前官方 meta-imx 中 linux-imx 为 6.12.bb、u-boot common 为
+      2025.04.inc，按实际文件名匹配；升版本时更新 bbappend 文件名/通配符。
+
+B.2 不复制/不修改项
+
+    - 官方 707 个 meta-imx 文件（原文件不改）；
+    - 官方 meta-freescale 原文件（不改）；
+    - 63 个其他板 machine（不在 learn 分支删除）；
+    - myir-image-emmc / myir-image-burn 原 MYIR 镜像名和文件不复制为
+      同名，而是用 core-image-learn / core-image-burn-learn 新写；
+    - MYIR INIT 的 README/SCR/注释改名；
+    - 首版 cst git 生成密钥 recipe、3 分区旧 dual 脚本、旧 myir-swupdate.sh
+      直接运行 swupdate 版本；
+    - 根目录误提交 patch；
+    - 100644->100755 模式噪音。
+
+B.3 快速自查命令
+
+    # 1) 官方文件零修改
+    git -C /home/pp/project/hub/meta-freescale diff --name-status \
+        3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
+    git -C /home/pp/project/hub/meta-imx diff --name-status \
+        1cfbbb8f9ce1d6071775ea6083b79d98597c8206..HEAD
+
+    # 2) 检查是否有旧 MACHINE / 旧镜像/旧 recipe 残留（learn 代码内）
+    grep -RIn --exclude-dir=.git -E 'myd-lmx9x-11x11|myir-image-(emmc|burn)|myir-fac-burn|myir-tools|myir-lvgl' \
+        /home/pp/project/hub/meta-imx/meta-learn \
+        /home/pp/project/hub/meta-imx/tools/imx-setup-release-learn.sh \
+        /home/pp/project/hub/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
+        /home/pp/project/hub/meta-freescale/conf/machine/include/imx93-evk-learn.inc
+
+    # 3) 检查 layer/append/recipe
+    cd /home/pp/project/imx/build-learn
+    bitbake-layers show-layers
+    bitbake-layers show-appends
+    bitbake-layers show-recipes
+    bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL='
+    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^CST_SIGN_DIR='
+    bitbake core-image-learn
+    bitbake core-image-burn-learn
