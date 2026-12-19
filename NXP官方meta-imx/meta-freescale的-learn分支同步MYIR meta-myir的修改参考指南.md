@@ -1678,6 +1678,17 @@ MYIR 的该文件不是 require 官方文件，而是把官方 imx93-evk.inc 整
            其它               -> INVALID
        -> 删除了 ecc/fspi 分支，新增 sd_1g/sd_2g，并都复用 SD 目标列表。
 
+       注意：MYIR 的 IMXBOOT_TARGETS 里仍保留 'sd' 条件分支，但 MYIR 的
+       UBOOT_CONFIG 只在 board conf（myd-lmx9x-11x11.conf 第 16~20 行）
+       定义了 sd_1g/sd_2g，默认值是 sd_2g，并无 UBOOT_CONFIG[sd] 定义。
+       因此这个 'sd' 分支是从官方 include 复制后留下的遗留死分支，MYIR
+       实际可用的配置只有 sd_1g 和 sd_2g。如果把 UBOOT_CONFIG 手动设为
+       sd：IMXBOOT_TARGETS 会选出 IMXBOOT_TARGETS_SD，但 U-Boot 的
+       uboot-config.bbclass 会因找不到 UBOOT_CONFIG[sd] 键而
+       SkipRecipe/报错。所以不能把 'sd' 当成可用配置。
+       我们的 learn 版 IMXBOOT_TARGETS 不再保留 'sd' 分支，只识别
+       sd_1g/sd_2g（见 3.2.2）。
+
 其余内容两边相同（只是空行、注释位置或缩进略有差别）：
     MACHINEOVERRIDES、两个 require（imx-base.inc、tune-cortexa55.inc）、
     IMX_DEFAULT_BOOTLOADER、LOADADDR、UBOOT_SUFFIX、UBOOT_MAKE_TARGET、
