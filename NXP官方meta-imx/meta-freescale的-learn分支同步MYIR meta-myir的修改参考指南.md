@@ -1600,50 +1600,13 @@ include/imx95-evk.inc），所以该仓库 git status --short 可能显示两行
     文件位置：learn/sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
     官方模板：learn/sources/meta-freescale/conf/machine/include/imx93-evk.inc
 
-#### 3.2.1 官方 imx93-evk.inc 的关键内容
+官方 imx93-evk.inc 的完整原文请直接查看只读模板文件，不在文档中抄录全文：
 
+    ~/project/learn/sources/meta-freescale/conf/machine/include/imx93-evk.inc
 
-    官方原文（只读文件，抄录关键行，行号是当前基线）：
+本方案通过 require 继承官方 imx93-evk.inc，只列出我们相对它的覆盖项。
 
-        MACHINEOVERRIDES =. "mx93:"
-        require conf/machine/include/imx-base.inc
-        require conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
-
-        MACHINE_FEATURES += "pci wifi bluetooth"
-        MACHINE_FEATURES:append:use-nxp-bsp = " optee jailhouse nxpiw612-sdio dpdk nxpwifi-all-sdio"
-        MACHINE_FIRMWARE:append:use-nxp-bsp = " ethos-u-firmware"
-
-        KERNEL_DEVICETREE = " \
-            freescale/${KERNEL_DEVICETREE_BASENAME}.dtb \
-        "
-        UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
-
-        LOADADDR = ""
-        UBOOT_SUFFIX = "bin"
-        UBOOT_MAKE_TARGET = ""
-        SPL_BINARY = "spl/u-boot-spl.bin"
-
-        UBOOT_CONFIG ??= "sd"
-        UBOOT_CONFIG[sd]   = "${UBOOT_CONFIG_BASENAME}_defconfig,sdcard"
-        UBOOT_CONFIG[ecc]  = "${UBOOT_CONFIG_BASENAME}_inline_ecc_defconfig"
-        UBOOT_CONFIG[fspi] = "${UBOOT_CONFIG_BASENAME}_defconfig"
-
-        IMXBOOT_TARGETS = \
-            "${@bb.utils.contains('UBOOT_CONFIG', 'sd', '${IMXBOOT_TARGETS_SD}', \
-                bb.utils.contains('UBOOT_CONFIG', 'ecc', '${IMXBOOT_TARGETS_ECC}', \
-                bb.utils.contains('UBOOT_CONFIG', 'fspi', '${IMXBOOT_TARGETS_FSPI}', \
-                    'INVALID', d), d), d)}"
-
-        IMXBOOT_TARGETS_SD   = "flash_singleboot flash_singleboot_gdet flash_singleboot_gdet_auto"
-        IMXBOOT_TARGETS_ECC  = "flash_singleboot"
-        IMXBOOT_TARGETS_FSPI = "flash_singleboot_flexspi"
-        ATF_PLATFORM = "imx93"
-        IMX_BOOT_SOC_TARGET = "iMX9"
-        IMX_BOOT_SEEK = "32"
-        SERIAL_CONSOLES = "115200;ttyLP0"
-        IMX_DEFAULT_BSP = "nxp"
-
-#### 3.2.2 MYIR 的 myir-lmx9x-evk.inc 与官方差异
+#### 3.2.1 MYIR 的 myir-lmx9x-evk.inc 与官方差异
 
 
     MYIR 的该文件不是 require 官方文件，而是复制官方后手工删改。
@@ -1660,7 +1623,7 @@ include/imx95-evk.inc），所以该仓库 git status --short 可能显示两行
         UBOOT_CONFIG / KERNEL_DEVICETREE 等            放在 board conf 里，
                                                       官方把这两项放 include 里
 
-#### 3.2.3 meta-learn 新增文件（用创建命令写入）
+#### 3.2.2 meta-learn 新增文件（用创建命令写入）
 
 
     cd ~/project/learn
@@ -1722,7 +1685,7 @@ include/imx95-evk.inc），所以该仓库 git status --short 可能显示两行
     7) 官方 include 中的 KERNEL_DEVICETREE = "freescale/${KERNEL_DEVICETREE_BASENAME}.dtb"
        会在后面的 board conf 里被覆盖为 4 个 DTB，见 3.3。
 
-#### 3.2.4 文件检查（解析验证统一推迟到 3.3 之后）
+#### 3.2.3 文件检查（解析验证统一推迟到 3.3 之后）
 
 
 先确认 include 文件已经创建：
