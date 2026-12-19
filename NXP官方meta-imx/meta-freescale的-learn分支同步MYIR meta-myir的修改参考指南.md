@@ -756,8 +756,9 @@ meta-freescale（分支已存在时）：
     ~/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn.xml
 
 这个 manifest 里其他 project（poky、meta-openembedded、meta-arm、
-meta-swupdate 等）保持官方 remote 和官方 revision 不动；只把
-meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分支。
+meta-swupdate 等）保持官方 remote 和官方 revision 不动；把
+meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分支，
+并把 meta-imx project 里的两条 linkfile 注释掉（见下面说明）。
 
 把原来的：
 
@@ -773,8 +774,10 @@ meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分�
     <project name="meta-freescale" remote="fourworld_dev" path="sources/meta-freescale" revision="walnascar-learn" upstream="walnascar-learn" />
     ...
     <project name="meta-imx" remote="fourworld_dev" path="sources/meta-imx" revision="walnascar-6.12.49-2.2.0-learn" upstream="walnascar-6.12.49-2.2.0-learn">
+       <!-- 注释掉官方根目录入口，避免误执行官方 imx-setup-release.sh
        <linkfile src="tools/imx-setup-release.sh" dest="imx-setup-release.sh" />
        <linkfile src="README.md" dest="README.md" />
+       -->
     </project>
 
 说明：
@@ -794,7 +797,16 @@ meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分�
          自动更新，需要你手动改 manifest 才行。
     3) upstream 写同名分支，保持说明一致；它不影响 sync 从哪里拉，
        真正决定拉取地址的是 remote + name，决定版本的是 revision。
-    4) 发布/复现固定版本时：开发验证完成后执行
+    4) meta-imx project 里的两条 linkfile 直接注释掉（或删除）：
+       - 根目录 imx-setup-release.sh 会指向官方脚本，不含 meta-learn hook，
+         误执行会使用官方默认 MACHINE/build 且缺少 meta-learn 层；
+       - 根目录 README.md 指向官方 meta-imx 的 README，容易与
+         meta-learn/README.md 混淆；
+       - 标准构建入口固定写
+             source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
+       - 注意不要注释 fsl-community-bsp-base project 的 setup-environment
+         linkfile：imx-setup-release-learn.sh 内部仍会调用 ./setup-environment。
+    5) 发布/复现固定版本时：开发验证完成后执行
            cd ~/project/learn
            repo manifest -r -o ~/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn_pinned.xml
        得到所有 project 固定 SHA 的 manifest，再决定是否提交/替换正式
@@ -806,7 +818,7 @@ meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分�
     git switch imx-linux-walnascar
     git status --short
     git add imx-6.12.49-2.2.0_learn.xml
-    git commit -m "learn: point meta-imx and meta-freescale to learn branches"
+    git commit -m "learn: point meta-imx/meta-freescale to learn branches and drop root linkfiles"
     git push origin imx-linux-walnascar
 
 注意：
@@ -815,7 +827,9 @@ meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分�
     - 不要手工修改 learn/.repo/manifests/imx-6.12.49-2.2.0_learn.xml，
       否则下次 repo 操作会被覆盖；
     - 当前状态检查：hub/imx-manifest 的 imx-linux-walnascar 可能领先 origin
-      若干提交（包含本文档更新），先 push 出去，learn 才能看到最新 manifest。
+      若干提交（包含本文档更新），先 push 出去，learn 才能看到最新 manifest；
+      如果 manifest 修改和本文档修改都在工作区，按文件分开 commit，确保
+      manifest 改动已 push。
 
 #### 2.0.3 在 learn 下初始化并同步 repo
 
@@ -844,26 +858,53 @@ manifest 指向和分支，然后 repo sync 拉取所有 project。
     - meta-freescale 的 HEAD 是 fork 分支 walnascar-learn 最新提交。
 
 如果 branch --show-current 输出为空（repo 可能把项目留在 detached HEAD），
-切回分支再开发：
+先不要创建或提交文件，按 2.0.4 开头的命令切回 -learn 分支。
 
-    git -C ~/project/learn/sources/meta-imx branch -a
-    # 本地分支已存在时：
+2.0.2 已注释 meta-imx 的两条 linkfile；如果旧工作区里软链仍残留，
+repo sync 后清理一次：
+
+    cd ~/project/learn
+    ls -l imx-setup-release.sh README.md 2>/dev/null
+    rm -f imx-setup-release.sh README.md
+    ls -l setup-environment
+    # setup-environment 必须保留；imx-setup-release-learn.sh 会调用它
+
+#### 2.0.4 切换 -learn 分支、创建 meta-learn 文件并初始化 BitBake 环境
+
+repo sync 后先确认两个仓库在各自的 -learn 分支上，避免在 detached HEAD
+下创建或提交文件：
+
+    git -C ~/project/learn/sources/meta-imx branch --show-current
+    git -C ~/project/learn/sources/meta-freescale branch --show-current
+    # 期望分别输出：
+    #   walnascar-6.12.49-2.2.0-learn
+    #   walnascar-learn
+
+如果任一输出为空，切回已有本地分支：
+
     git -C ~/project/learn/sources/meta-imx \
         switch walnascar-6.12.49-2.2.0-learn
-    # 本地分支不存在时，跟踪远端分支：
-    git -C ~/project/learn/sources/meta-imx \
-        switch -c walnascar-6.12.49-2.2.0-learn \
-        --track origin/walnascar-6.12.49-2.2.0-learn
-
-    git -C ~/project/learn/sources/meta-freescale branch -a
     git -C ~/project/learn/sources/meta-freescale \
         switch walnascar-learn
-    # 若本地不存在：用 switch -c walnascar-learn --track origin/walnascar-learn
 
-#### 2.0.4 创建 meta-learn 文件并初始化 BitBake 环境
+如果本地分支还不存在（首次 clone 时常见），跟踪远端分支创建
+（本 manifest 的 remote 名称是 fourworld_dev，不是 origin）：
 
-repo sync 完成后，learn/sources/meta-imx 里还没有 meta-learn 目录和 setup
-脚本，不能立刻初始化。先按 2.1~2.4 创建下面文件：
+    git -C ~/project/learn/sources/meta-imx \
+        switch -c walnascar-6.12.49-2.2.0-learn \
+        --track fourworld_dev/walnascar-6.12.49-2.2.0-learn
+    git -C ~/project/learn/sources/meta-freescale \
+        switch -c walnascar-learn \
+        --track fourworld_dev/walnascar-learn
+
+切回分支后再次确认：
+
+    git -C ~/project/learn/sources/meta-imx branch --show-current
+    git -C ~/project/learn/sources/meta-freescale branch --show-current
+
+然后在各自 -learn 分支上创建文件。repo sync 完成后，
+learn/sources/meta-imx 里还没有 meta-learn 目录和 setup 脚本，不能立刻
+初始化；先按 2.1~2.4 创建下面文件：
 
     ~/project/learn/sources/meta-imx/meta-learn/conf/layer.conf
     ~/project/learn/sources/meta-imx/meta-learn/COPYING.MIT
@@ -879,6 +920,14 @@ repo sync 完成后，learn/sources/meta-imx 里还没有 meta-learn 目录和 s
 
 这个脚本的改动表和最小 unified diff 见 2.4；它会在 ~/project/learn/build-learn
 生成 bblayers.conf/local.conf，BBLAYERS 全部使用 learn/sources 下的层。
+
+注意：
+    - 2.0.2 已注释 meta-imx 的两条 linkfile，learn 根目录不应再有
+      imx-setup-release.sh / README.md 指向官方文件的软链；若仍存在，
+      按 2.0.3 的清理命令删除；
+    - setup-environment 软链必须保留（脚本内部会调用 ./setup-environment）；
+    - 标准入口固定写 source sources/meta-imx/tools/imx-setup-release-learn.sh，
+      不要运行根目录的官方 imx-setup-release.sh。
 
 #### 2.0.5 后续开发、提交、同步仓库的唯一流程
 
