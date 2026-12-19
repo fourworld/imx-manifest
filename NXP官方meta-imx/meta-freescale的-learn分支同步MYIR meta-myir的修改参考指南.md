@@ -935,7 +935,7 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
 
     meta-learn/conf/layer.conf = 复制 meta-skeleton 的结构，
                                 把名字改成 meta-learn，
-                                不写 skeleton 的 LAYERVERSION 行，
+                                保留 LAYERVERSION_meta-learn = "1"，
                                 使用下面给出的 LAYERDEPENDS/LAYERSERIES_COMPAT，
                                 不复制 NXP 的 EULA、MIRROR、BBFILES_DYNAMIC、
                                 BBMASK、机器变量等。
@@ -953,6 +953,8 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
     BBFILE_COLLECTIONS += "meta-learn"
     BBFILE_PATTERN_meta-learn = "^${LAYERDIR}/"
     BBFILE_PRIORITY_meta-learn = "10"
+
+    LAYERVERSION_meta-learn = "1"
 
     LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
     LAYERSERIES_COMPAT_meta-learn = "walnascar"
@@ -990,6 +992,14 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
         足以保证我们的 append 在官方 append 之后应用；不需要写 20。
         bitbake-layers create-layer 默认生成 priority 6，这里手动改成 10。
         （实际生效顺序用 bitbake-layers show-appends / bitbake -e 验证。）
+
+    LAYERVERSION_meta-learn = "1"
+        本层自身的版本号（不是优先级）。它只在本层被别的层通过
+        LAYERDEPENDS_meta-learn = "meta-learn (>= 1)" 这类带版本约束的写法
+        依赖时才会被 BitBake 用来做版本比较；当前没有其他层依赖 meta-learn，
+        所以删掉它也能工作，但保留模板里的 "1" 更规范，将来别人依赖本层时
+        可以直接写版本约束。不要把 BBFILE_PRIORITY 的 10 写到这里；两者含义
+        不同。只有对本层做不兼容的元数据/接口改动时才递增它（如 1 -> 2）。
 
     LAYERSERIES_COMPAT_meta-learn = "walnascar"
         声明兼容 walnascar。
