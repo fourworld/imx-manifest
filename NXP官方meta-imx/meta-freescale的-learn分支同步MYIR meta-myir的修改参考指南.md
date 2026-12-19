@@ -1609,19 +1609,95 @@ include/imx95-evk.inc），所以该仓库 git status --short 可能显示两行
 #### 3.2.1 MYIR 的 myir-lmx9x-evk.inc 与官方差异
 
 
-    MYIR 的该文件不是 require 官方文件，而是复制官方后手工删改。
-    与我们有关的差异只有 4 处：
+对比文件：
 
-        MYIR 行                                        说明
-        ---------------------------------------------  ------------------------------------
-        MACHINE_FEATURES += "pci wifi "               去掉官方 bluetooth
-        MACHINE_FEATURES:append:use-nxp-bsp = "       去掉 nxpiw612-sdio、
-            optee jailhouse  dpdk "                  nxpwifi-all-sdio
-        MACHINE_FIRMWARE:append:use-nxp-bsp = " "     实际没有追加任何 firmware，
-                                                      等价于没有 ethos-u-firmware
-        IMXBOOT_TARGETS 判断 sd / sd_1g / sd_2g        多识别 sd_1g/sd_2g
-        UBOOT_CONFIG / KERNEL_DEVICETREE 等            放在 board conf 里，
-                                                      官方把这两项放 include 里
+    官方：learn/sources/meta-freescale/conf/machine/include/imx93-evk.inc
+    MYIR：~/project/imx/sources/meta-myir/meta-myir-bsp/conf/machine/include/
+          myir-lmx9x-evk.inc
+
+MYIR 的该文件不是 require 官方文件，而是把官方 imx93-evk.inc 整份复制后
+手工删改；所以它和官方文件有大量相同内容，真正不同之处只有下面 6 组：
+
+    1) MACHINE_FEATURES 删了 bluetooth：
+       官方第 6 行：
+           MACHINE_FEATURES += "pci wifi bluetooth"
+       MYIR 第 6 行：
+           MACHINE_FEATURES += "pci wifi "
+       -> 删除 bluetooth。
+
+    2) MACHINE_FEATURES:append:use-nxp-bsp 删了 2 个 feature：
+       官方第 7 行：
+           MACHINE_FEATURES:append:use-nxp-bsp = " optee jailhouse nxpiw612-sdio dpdk nxpwifi-all-sdio"
+       MYIR 第 7 行：
+           MACHINE_FEATURES:append:use-nxp-bsp = " optee jailhouse  dpdk "
+       -> 删除 nxpiw612-sdio、nxpwifi-all-sdio。
+
+    3) MACHINE_FIRMWARE 实际变为空：
+       官方第 9 行：
+           MACHINE_FIRMWARE:append:use-nxp-bsp = " ethos-u-firmware"
+       MYIR 第 9 行：
+           MACHINE_FIRMWARE:append:use-nxp-bsp = " "
+       -> 删除 ethos-u-firmware（这一行只追加空格，等价于不追加 firmware）。
+
+    4) 官方 include 里的 DTB / U-Boot DTB 配置被移除，移到 MYIR board conf：
+       官方 include 第 11~14 行有：
+           KERNEL_DEVICETREE = "freescale/${KERNEL_DEVICETREE_BASENAME}.dtb"
+           UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+       MYIR 的 include 中没有这两项，改由
+       meta-myir-bsp/conf/machine/myd-lmx9x-11x11.conf 第 6~15 行定义：
+           KERNEL_DEVICETREE_BASENAME = "myd-lmx9x-11x11"
+           IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+           KERNEL_DEVICETREE:append:use-nxp-bsp = "myir/ 下 4 个 dtb"
+           UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+       （官方 board conf 则另有 KERNEL_DEVICETREE_BASENAME 和 17 个 dtb
+         append，且不设置 UBOOT_DTB_NAME。）
+
+    5) UBOOT_CONFIG 从 sd/ecc/fspi 改为 sd_1g/sd_2g，并且也移到 board conf：
+       官方 include 第 25~28 行：
+           UBOOT_CONFIG ??= "sd"
+           UBOOT_CONFIG[sd]   = "${UBOOT_CONFIG_BASENAME}_defconfig,sdcard"
+           UBOOT_CONFIG[ecc]  = "${UBOOT_CONFIG_BASENAME}_inline_ecc_defconfig"
+           UBOOT_CONFIG[fspi] = "${UBOOT_CONFIG_BASENAME}_defconfig"
+       MYIR 的 include 中完全没有 UBOOT_CONFIG；MYIR board conf 第 16~20 行
+       改为：
+           UBOOT_CONFIG ??= "sd_2g"
+           UBOOT_CONFIG[sd_1g] = "${KERNEL_DEVICETREE_BASENAME}_1g_defconfig,sdcard"
+           UBOOT_CONFIG[sd_2g] = "${KERNEL_DEVICETREE_BASENAME}_2g_defconfig,sdcard"
+       -> 去掉 sd/ecc/fspi 三种配置，只保留 sd_1g/sd_2g；且 MYIR 直接用
+          KERNEL_DEVICETREE_BASENAME 拼 U-Boot defconfig 名（官方使用
+          board conf 里另设的 UBOOT_CONFIG_BASENAME）。
+
+    6) IMXBOOT_TARGETS 条件分支变化：
+       官方 include 第 33~37 行识别：
+           sd    -> IMXBOOT_TARGETS_SD
+           ecc   -> IMXBOOT_TARGETS_ECC
+           fspi  -> IMXBOOT_TARGETS_FSPI
+           其它  -> INVALID
+       MYIR 第 28~32 行识别：
+           sd / sd_1g / sd_2g -> 全部映射到 IMXBOOT_TARGETS_SD
+           其它               -> INVALID
+       -> 删除了 ecc/fspi 分支，新增 sd_1g/sd_2g，并都复用 SD 目标列表。
+
+其余内容两边相同（只是空行、注释位置或缩进略有差别）：
+    MACHINEOVERRIDES、两个 require（imx-base.inc、tune-cortexa55.inc）、
+    IMX_DEFAULT_BOOTLOADER、LOADADDR、UBOOT_SUFFIX、UBOOT_MAKE_TARGET、
+    SPL_BINARY、ATF_PLATFORM、IMXBOOT_TARGETS_SD/ECC/FSPI 定义、
+    IMX_BOOT_SOC_TARGET、IMX_BOOT_SEEK、SERIAL_CONSOLES、IMX_DEFAULT_BSP。
+
+一句话总结：
+    官方 imx93-evk.inc 是 NXP EVK 的通用 SoC 配置；
+    MYIR 把其中的 features/firmware 裁剪掉，删除官方 DTB/U-Boot 配置和
+    sd/ecc/fspi 的 UBOOT_CONFIG，把这些板级差异移到
+    myd-lmx9x-11x11.conf，并改成 sd_1g/sd_2g 两套 U-Boot 配置。
+
+与我们的 learn 实现对照：
+    - 我们不在 meta-freescale 里复制/裁剪官方 include，而是新建
+      imx93-evk-learn.inc 并 require conf/machine/include/imx93-evk.inc；
+    - 用 :remove 去掉 bluetooth、nxpiw612-sdio、nxpwifi-all-sdio、
+      ethos-u-firmware；
+    - 在 learn include 中设置 UBOOT_CONFIG_BASENAME 和 sd_1g/sd_2g 的
+      UBOOT_CONFIG，并覆盖 IMXBOOT_TARGETS；
+    - 4 个 DTB、UBOOT_DTB_NAME 等板级差异放到 3.3 的 board conf 中。
 
 #### 3.2.2 meta-learn 新增文件（用创建命令写入）
 
