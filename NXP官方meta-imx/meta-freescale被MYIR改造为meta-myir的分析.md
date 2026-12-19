@@ -53,7 +53,7 @@ meta-freescale 的 -learn 分支”。本文不展开建分支、分阶段改文
 
 本文基于当前工作区：
 
-    /home/pp/project/imx/sources/meta-myir
+    ~/project/imx/sources/meta-myir
     meta-myir HEAD = 922e0f02a31ea47dc81743ee6e25f87294d26677
     官方基线      = NXP rel_imx_6.12.49_2.2.0
                     (= meta-imx commit 1cfbbb8f9ce1d6071775ea6083b79d98597c8206)
@@ -69,9 +69,9 @@ meta-freescale 的 -learn 分支”。本文不展开建分支、分阶段改文
 
 工作区说明：
 
-    本文分析基于旧工作区 /home/pp/project/imx 的历史快照（MYIR 源码及官方基线）。
+    本文分析基于旧工作区 ~/project/imx 的历史快照（MYIR 源码及官方基线）。
     实际按 -learn 分支同步时的两阶段工作区流程——先在 hub 创建/推送 -learn 分支、
-    修改并推送 manifest，之后 /home/pp/project/learn 作为唯一后续工作区——见配套
+    修改并推送 manifest，之后 ~/project/learn 作为唯一后续工作区——见配套
     B 文档 2.0 节；本文出现的旧工作区路径只用于对照分析。
 
 阅读顺序建议：
@@ -389,7 +389,7 @@ meta-myir 的 git 历史非常清楚地展示了改造顺序。第一条提交�
 
 可以用下面的命令看完整历史：
 
-    cd /home/pp/project/imx/sources
+    cd ~/project/imx/sources
     git -C meta-myir log --reverse --oneline
 
     git -C meta-myir log --reverse --format='COMMIT %h %s' --name-status
@@ -555,7 +555,7 @@ D. 开发期临时写法/误提交/噪音
 
 MYIR 仓库的关键提交：
 
-    仓库：/home/pp/project/imx/sources/meta-myir
+    仓库：~/project/imx/sources/meta-myir
     INIT commit：b7ebc3e3bb8f78100ff56a91c22bfbc9b1b7d6ab
     INIT 提交时间：2026-03-06 02:21:04 +0000
     INIT 提交者：duxy <568988005@qq.com>
@@ -2887,7 +2887,7 @@ meta-swupdate-imx 还提供：
 ### 13.1 初始化环境
 
 
-    cd /home/pp/project/imx
+    cd ~/project/imx
 
     EULA=1 \
     DISTRO=fsl-imx-xwayland \
@@ -8386,7 +8386,7 @@ A.4.1 修改（1 个）
 
 核对命令：
 
-    cd /home/pp/project/imx/sources/meta-myir
+    cd ~/project/imx/sources/meta-myir
     git diff --name-status --find-renames b7ebc3e3bb HEAD | sort
     git diff --name-status --find-renames b7ebc3e3bb HEAD | cut -f1 | sort | uniq -c
     git diff --numstat --find-renames b7ebc3e3bb HEAD | awk '$1!="-"{i+=$1;d+=$2} END{print i,d}'
@@ -8472,14 +8472,16 @@ meta-freescale、MYIR meta-myir 以及可能已经建立的 -learn 分支，怎�
 
 分析差异时，建议文件系统中保留：
 
-    /home/pp/project/imx/sources/meta-imx       官方 NXP 基线（只读对照）
-    /home/pp/project/imx/sources/meta-freescale 官方社区基线（只读对照）
-    /home/pp/project/imx/sources/meta-myir      MYIR 厂商 fork（只读对照）
+    ~/project/imx/sources/meta-imx       官方 NXP 基线（只读对照）
+    ~/project/imx/sources/meta-freescale 官方社区基线（只读对照）
+    ~/project/imx/sources/meta-myir      MYIR 厂商 fork（只读对照）
 
-以及，如果按配套文档建立了同步分支：
+以及按配套文档两阶段工作区流程建立的同步目录：
 
-    /home/pp/project/hub/meta-imx               官方 meta-imx 的同步分支
-    /home/pp/project/hub/meta-freescale         官方 meta-freescale 的同步分支
+    ~/project/hub/meta-imx               仅前期用于创建/推送 meta-imx 的 -learn 分支
+    ~/project/hub/meta-freescale         仅前期用于创建/推送 meta-freescale 的 -learn 分支
+    ~/project/learn/sources/meta-imx     之后唯一参与构建的 meta-imx -learn 工作区
+    ~/project/learn/sources/meta-freescale  之后唯一参与构建的 meta-freescale -learn 工作区
 
 不要删除 sources/meta-imx 或 sources/meta-freescale，也不要把
 sources/meta-myir 当作要修改的目标。它们的价值：
@@ -8516,7 +8518,7 @@ freescale-layer）。分析时可以在文件系统层面并排存在，构建�
 
 常用命令：
 
-    cd /home/pp/project/imx/sources
+    cd ~/project/imx/sources
 
     # 1. MYIR 从 INIT 开始的全部提交
     git -C meta-myir log --reverse --oneline b7ebc3e3bb..HEAD
@@ -8539,13 +8541,13 @@ freescale-layer）。分析时可以在文件系统层面并排存在，构建�
     git -C meta-myir diff --name-status --find-renames b7ebc3e3bb HEAD | grep '^M'
 
     # 6. 如果你的 -learn 分支已建立，看它相对官方改了什么
-    git -C /home/pp/project/hub/meta-imx \
+    git -C ~/project/hub/meta-imx \
         diff --stat rel_imx_6.12.49_2.2.0..HEAD
-    git -C /home/pp/project/hub/meta-freescale \
+    git -C ~/project/hub/meta-freescale \
         diff --stat 3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
 
     # 7. 对比两个分支之间每个补丁是否对应（已建立同步分支时）
-    git -C /home/pp/project/hub/meta-imx range-diff \
+    git -C ~/project/hub/meta-imx range-diff \
         rel_imx_6.12.49_2.2.0..<旧同步分支或commit> \
         rel_imx_<新tag>..<新同步分支>
 
@@ -8689,8 +8691,8 @@ myir-setup-release.sh / imx-setup-release.sh 在再次 source 时会：
     cat pn-buildlist
 
     # 看文件模式/重命名差异
-    git -C /home/pp/project/imx/sources/meta-myir diff --summary --find-renames b7ebc3e3bb HEAD
-    git -C /home/pp/project/hub/meta-imx diff --summary rel_imx_6.12.49_2.2.0..HEAD
+    git -C ~/project/imx/sources/meta-myir diff --summary --find-renames b7ebc3e3bb HEAD
+    git -C ~/project/hub/meta-imx diff --summary rel_imx_6.12.49_2.2.0..HEAD
 
 ## 十八、附录 B：官方参考文件地图
 

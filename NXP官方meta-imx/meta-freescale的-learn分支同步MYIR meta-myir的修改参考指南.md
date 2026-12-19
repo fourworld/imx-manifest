@@ -2,6 +2,8 @@
 
 目标：官方原文件只读 + meta-learn 增量层 + core-image-learn / core-image-burn-learn
 
+路径约定：本文用 `~` 表示当前用户家目录；`~/project/learn/sources/...` 也简写为 `learn/sources/...`，`~/project/hub/...` 简写为 `hub/...`。执行命令时 shell 会把 `~` 展开成家目录；`bitbake-layers show-layers`、`bitbake -e` 等命令的输出会显示展开后的路径，与这里的 `~` 指向同一位置。
+
 ## 目录
 
 - 文档目的
@@ -13,16 +15,6 @@
 - 四、官方 recipe 的增量扩展（bbappend / 独立配置 recipe）
 - 五、新镜像与 factory burn 配方
 - 六、MYIR 私有 recipe 的 -learn 重命名与落点
-- 6.2.2 ppp-quectel-learn
-- 6.2.3 autorun-script-learn
-- 6.2.4 board-info-learn
-- 6.2.5 myir-lvgl -> lvgl-demo-learn
-- 6.2.6 myir-test-function-learn
-- 6.2.7 myir-tools-learn
-- 6.2.8 uboot-env-learn
-- 6.2.9 cst-signing-tools-learn
-- 6.2.10 optee-examples-learn
-- 6.2.11 运行时联动与修正记录
 - 七、分阶段落地步骤与每阶段验证
 - 八、官方文件零修改验收、升级与维护
 - 九、常见错误与最终检查清单
@@ -81,31 +73,31 @@
 本文采用两阶段工作区：
 
 第一阶段（前期准备，只在 hub 做两件事）：
-    /home/pp/project/hub/meta-imx
+    ~/project/hub/meta-imx
         - 从 rel_imx_6.12.49_2.2.0（commit 1cfbbb8f9ce1d6071775ea6083b79d98597c8206）
           创建并推送分支 walnascar-6.12.49-2.2.0-learn 到你的 fork
-    /home/pp/project/hub/meta-freescale
+    ~/project/hub/meta-freescale
         - 从 3d2781ad200846183ee3f3391f49512d0ef1b529 创建并推送分支
           walnascar-learn 到你的 fork
-    /home/pp/project/hub/imx-manifest
+    ~/project/hub/imx-manifest
         - 修改并推送 imx-6.12.49-2.2.0_learn.xml，让 meta-imx/meta-freescale
           项目指向你的 fork 分支
 
 第二阶段（learn 是唯一后续工作区）：
-    在 /home/pp/project/learn 执行 repo init + repo sync 后，得到：
-        /home/pp/project/learn/sources/meta-imx
+    在 ~/project/learn 执行 repo init + repo sync 后，得到：
+        ~/project/learn/sources/meta-imx
             branch: walnascar-6.12.49-2.2.0-learn
-        /home/pp/project/learn/sources/meta-freescale
+        ~/project/learn/sources/meta-freescale
             branch: walnascar-learn
     之后所有修改、提交、推送、构建都在 learn 下进行；
-    /home/pp/project/hub/meta-imx 和 hub/meta-freescale 只保留为初期备份，
+    ~/project/hub/meta-imx 和 hub/meta-freescale 只保留为初期备份，
     不再修改，避免 hub 和 learn 出现两份不一致的提交。
 
 只读参考（不属于 learn 工作区）：
-    /home/pp/project/imx/sources/meta-myir
+    ~/project/imx/sources/meta-myir
         旧工作区里的 MYIR 源码，仅用于复制 logo/mount.sh/私有 recipe 等参考文件；
         不要把 meta-myir 加入 learn 的 BBLAYERS。
-    /home/pp/project/hub/meta-imx、hub/meta-freescale
+    ~/project/hub/meta-imx、hub/meta-freescale
         仅用于第一阶段创建并推送 -learn 分支；后续不要修改。
 
 本文的约定：
@@ -115,7 +107,7 @@
     官方 meta-freescale：   learn/sources/meta-freescale 内原有文件（不改）
     新增增量层：            learn/sources/meta-imx/meta-learn
     新增 setup 脚本：       learn/sources/meta-imx/tools/imx-setup-release-learn.sh
-    构建目录：              /home/pp/project/learn/build-learn
+    构建目录：              ~/project/learn/build-learn
     新 MACHINE：            imx93-11x11-lpddr4x-evk-learn
     新镜像：                core-image-learn、core-image-burn-learn
     新 machine 文件：       learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
@@ -124,8 +116,8 @@
                             learn/sources/meta-imx/meta-learn/COPYING.MIT
                             learn/sources/meta-imx/meta-learn/README.md
 
-    下文命令若以 /home/pp/project/learn 开头，都是在 learn 工作区执行；
-    只有 2.0 节的 hub 分支/manifest 准备命令会在 /home/pp/project/hub 下执行。
+    下文命令若以 ~/project/learn 开头，都是在 learn 工作区执行；
+    只有 2.0 节的 hub 分支/manifest 准备命令会在 ~/project/hub 下执行。
 
 全文结构速览：
 
@@ -274,7 +266,7 @@ recipe/bbappend/layer 会看不懂。
     4) 运行 `bitbake -p` 检查解析；
     5) 用 `bitbake-layers show-appends / bitbake -e` 看最终结果是否符合
        预期；
-    6) 用 `git -C /home/pp/project/learn/sources/meta-imx diff --name-status
+    6) 用 `git -C ~/project/learn/sources/meta-imx diff --name-status
        <base>..HEAD`（以及 meta-freescale 同理）确认官方原文件没有被改。
 
 记住一句话：官方文件是“参照物”，不是“草稿纸”；我们只在旁边新增
@@ -669,8 +661,8 @@ recipe/bbappend/layer 会看不懂。
 
     A. hub/meta-imx、hub/meta-freescale：创建/确认 -learn 分支并推送到 fork
     B. hub/imx-manifest：修改 _learn.xml 指向 fork 和 -learn 分支并推送
-    C. /home/pp/project/learn：repo init + repo sync 拉取所有层
-    D. /home/pp/project/learn：创建 meta-learn 等文件、初始化 bitbake 环境
+    C. ~/project/learn：repo init + repo sync 拉取所有层
+    D. ~/project/learn：创建 meta-learn 等文件、初始化 bitbake 环境
     E. 以后只在 learn/sources/meta-imx、learn/sources/meta-freescale 修改、
        提交并推送；hub 不再参与后续开发
 
@@ -679,9 +671,9 @@ recipe/bbappend/layer 会看不懂。
 
 检查两个 hub 仓库的 origin 必须是你的 fork（不是官方上游）：
 
-    git -C /home/pp/project/hub/meta-imx remote -v
+    git -C ~/project/hub/meta-imx remote -v
     # 期望：origin  https://github.com/fourworld/meta-imx.git (fetch/push)
-    git -C /home/pp/project/hub/meta-freescale remote -v
+    git -C ~/project/hub/meta-freescale remote -v
     # 期望：origin  https://github.com/fourworld/meta-freescale.git
 
 如果 origin 不是你的 fork，先改成你自己的可写仓库（不要向
@@ -689,14 +681,14 @@ nxp-imx/meta-imx 或 Freescale/meta-freescale 推送）。
 
 meta-imx（分支已存在时只切换并推送）：
 
-    cd /home/pp/project/hub/meta-imx
+    cd ~/project/hub/meta-imx
     git switch walnascar-6.12.49-2.2.0-learn
     git status --short          # 期望无未提交修改
     git push -u origin walnascar-6.12.49-2.2.0-learn
 
 如果本地还没有该分支，从官方基线 tag 创建：
 
-    cd /home/pp/project/hub/meta-imx
+    cd ~/project/hub/meta-imx
     git switch -c walnascar-6.12.49-2.2.0-learn rel_imx_6.12.49_2.2.0
     git push -u origin walnascar-6.12.49-2.2.0-learn
 
@@ -705,14 +697,14 @@ meta-imx（分支已存在时只切换并推送）：
 
 meta-freescale（分支已存在时）：
 
-    cd /home/pp/project/hub/meta-freescale
+    cd ~/project/hub/meta-freescale
     git switch walnascar-learn
     git status --short
     git push -u origin walnascar-learn
 
 如果本地还没有该分支：
 
-    cd /home/pp/project/hub/meta-freescale
+    cd ~/project/hub/meta-freescale
     git switch -c walnascar-learn 3d2781ad200846183ee3f3391f49512d0ef1b529
     git push -u origin walnascar-learn
 
@@ -727,7 +719,7 @@ meta-freescale（分支已存在时）：
 
 要改的文件：
 
-    /home/pp/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn.xml
+    ~/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn.xml
 
 这个 manifest 里其他 project（poky、meta-openembedded、meta-arm、
 meta-swupdate 等）保持官方 remote 和官方 revision 不动；只把
@@ -769,14 +761,14 @@ meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分�
     3) upstream 写同名分支，保持说明一致；它不影响 sync 从哪里拉，
        真正决定拉取地址的是 remote + name，决定版本的是 revision。
     4) 发布/复现固定版本时：开发验证完成后执行
-           cd /home/pp/project/learn
-           repo manifest -r -o /home/pp/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn_pinned.xml
+           cd ~/project/learn
+           repo manifest -r -o ~/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn_pinned.xml
        得到所有 project 固定 SHA 的 manifest，再决定是否提交/替换正式
        manifest 使用固定 SHA。开发期继续用分支名即可。
 
 提交并推送 manifest 仓库（必须做，否则 learn 里 repo 拉不到新 manifest）：
 
-    cd /home/pp/project/hub/imx-manifest
+    cd ~/project/hub/imx-manifest
     git switch imx-linux-walnascar
     git status --short
     git add imx-6.12.49-2.2.0_learn.xml
@@ -794,7 +786,7 @@ meta-imx、meta-freescale 两个 project 改成指向你的 fork 与 -learn 分�
 #### 2.0.3 在 learn 下初始化并同步 repo
 
 
-    cd /home/pp/project/learn
+    cd ~/project/learn
     repo init -u git@github.com:fourworld/imx-manifest.git \
         -b imx-linux-walnascar \
         -m imx-6.12.49-2.2.0_learn.xml
@@ -805,12 +797,12 @@ manifest 指向和分支，然后 repo sync 拉取所有 project。
 
 同步完成后检查：
 
-    ls -d /home/pp/project/learn/sources/meta-imx \
-          /home/pp/project/learn/sources/meta-freescale
-    git -C /home/pp/project/learn/sources/meta-imx log --oneline -1
-    git -C /home/pp/project/learn/sources/meta-freescale log --oneline -1
-    git -C /home/pp/project/learn/sources/meta-imx branch --show-current
-    git -C /home/pp/project/learn/sources/meta-freescale branch --show-current
+    ls -d ~/project/learn/sources/meta-imx \
+          ~/project/learn/sources/meta-freescale
+    git -C ~/project/learn/sources/meta-imx log --oneline -1
+    git -C ~/project/learn/sources/meta-freescale log --oneline -1
+    git -C ~/project/learn/sources/meta-imx branch --show-current
+    git -C ~/project/learn/sources/meta-freescale branch --show-current
 
 期望：
     - 两个目录存在；
@@ -820,29 +812,38 @@ manifest 指向和分支，然后 repo sync 拉取所有 project。
 如果 branch --show-current 输出为空（repo 可能把项目留在 detached HEAD），
 切回分支再开发：
 
-    git -C /home/pp/project/learn/sources/meta-imx branch -a
+    git -C ~/project/learn/sources/meta-imx branch -a
     # 本地分支已存在时：
-    git -C /home/pp/project/learn/sources/meta-imx \
+    git -C ~/project/learn/sources/meta-imx \
         switch walnascar-6.12.49-2.2.0-learn
     # 本地分支不存在时，跟踪远端分支：
-    git -C /home/pp/project/learn/sources/meta-imx \
+    git -C ~/project/learn/sources/meta-imx \
         switch -c walnascar-6.12.49-2.2.0-learn \
         --track origin/walnascar-6.12.49-2.2.0-learn
 
-    git -C /home/pp/project/learn/sources/meta-freescale branch -a
-    git -C /home/pp/project/learn/sources/meta-freescale \
+    git -C ~/project/learn/sources/meta-freescale branch -a
+    git -C ~/project/learn/sources/meta-freescale \
         switch walnascar-learn
     # 若本地不存在：用 switch -c walnascar-learn --track origin/walnascar-learn
 
-#### 2.0.4 在 learn 初始化 BitBake 环境
+#### 2.0.4 创建 meta-learn 文件并初始化 BitBake 环境
 
+repo sync 完成后，learn/sources/meta-imx 里还没有 meta-learn 目录和 setup
+脚本，不能立刻初始化。先按 2.1~2.4 创建下面文件：
 
-    cd /home/pp/project/learn
+    ~/project/learn/sources/meta-imx/meta-learn/conf/layer.conf
+    ~/project/learn/sources/meta-imx/meta-learn/COPYING.MIT
+    ~/project/learn/sources/meta-imx/meta-learn/README.md
+    ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh
+
+创建好以后，在 ~/project/learn 下执行：
+
+    cd ~/project/learn
     EULA=1 DISTRO=fsl-imx-xwayland \
     MACHINE=imx93-11x11-lpddr4x-evk-learn \
     source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
 
-这个脚本的来源和完整内容见 2.4；它会在 /home/pp/project/learn/build-learn
+这个脚本的说明和完整内容见 2.4；它会在 ~/project/learn/build-learn
 生成 bblayers.conf/local.conf，BBLAYERS 全部使用 learn/sources 下的层。
 
 #### 2.0.5 后续开发、提交、同步仓库的唯一流程
@@ -850,39 +851,41 @@ manifest 指向和分支，然后 repo sync 拉取所有 project。
 
 从这里开始，唯一允许修改的层目录是：
 
-    /home/pp/project/learn/sources/meta-imx
-    /home/pp/project/learn/sources/meta-freescale
+    ~/project/learn/sources/meta-imx
+    ~/project/learn/sources/meta-freescale
 
 示例：
 
     # 在 learn 中创建 meta-learn 等新增文件后：
-    git -C /home/pp/project/learn/sources/meta-imx status --short
-    git -C /home/pp/project/learn/sources/meta-imx add meta-learn \
+    git -C ~/project/learn/sources/meta-imx status --short
+    git -C ~/project/learn/sources/meta-imx add meta-learn \
         tools/imx-setup-release-learn.sh
-    git -C /home/pp/project/learn/sources/meta-imx \
+    git -C ~/project/learn/sources/meta-imx \
         commit -m "learn: add meta-learn layer and setup-learn script"
-    git -C /home/pp/project/learn/sources/meta-imx push
+    git -C ~/project/learn/sources/meta-imx \
+        push -u origin walnascar-6.12.49-2.2.0-learn
 
-    git -C /home/pp/project/learn/sources/meta-freescale status --short
-    git -C /home/pp/project/learn/sources/meta-freescale add conf/machine
-    git -C /home/pp/project/learn/sources/meta-freescale \
+    git -C ~/project/learn/sources/meta-freescale status --short
+    git -C ~/project/learn/sources/meta-freescale add conf/machine
+    git -C ~/project/learn/sources/meta-freescale \
         commit -m "learn: add imx93-11x11-lpddr4x-evk-learn machine"
-    git -C /home/pp/project/learn/sources/meta-freescale push
+    git -C ~/project/learn/sources/meta-freescale \
+        push -u origin walnascar-learn
 
     # 推送后验证 repo 同步拿到最新提交：
-    cd /home/pp/project/learn
+    cd ~/project/learn
     repo sync -j4
     git -C sources/meta-imx log --oneline -1
 
 关键规则：
-    1) 不要再修改 /home/pp/project/hub/meta-imx 和
-       /home/pp/project/hub/meta-freescale；它们只是前期建分支用。
+    1) 不要再修改 ~/project/hub/meta-imx 和
+       ~/project/hub/meta-freescale；它们只是前期建分支用。
     2) 修改必须在 learn/sources 的两个仓库里 commit + push；只 commit
        不 push，其他 repo sync 和后续 clone 看不到；只改不 commit，
        repo sync 可能覆盖/冲突。
     3) manifest 使用分支名时，已 push 的最新提交就是“最新版本”；如果
        以后把 revision 改成固定 SHA，就需要更新 manifest 并 push。
-    4) 旧工作区 /home/pp/project/imx 只作为 MYIR 源码参考（复制文件用）
+    4) 旧工作区 ~/project/imx 只作为 MYIR 源码参考（复制文件用）
        和旧版本可对照，不再作为构建工作区。
 
 ### 2.1 meta-learn/conf/layer.conf
@@ -893,7 +896,7 @@ manifest 指向和分支，然后 repo sync 拉取所有 project。
 
 最直接的模板是 poky 自带的骨架 layer：
 
-    /home/pp/project/learn/sources/poky/meta-skeleton/conf/layer.conf
+    ~/project/learn/sources/poky/meta-skeleton/conf/layer.conf
 
 它是最小、最干净的 layer.conf 示例：
 
@@ -912,7 +915,7 @@ manifest 指向和分支，然后 repo sync 拉取所有 project。
     LAYERSERIES_COMPAT_skeleton = "walnascar"
 
 NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例如
-/home/pp/project/learn/sources/meta-imx/meta-imx-bsp/conf/layer.conf 的前几行：
+~/project/learn/sources/meta-imx/meta-imx-bsp/conf/layer.conf 的前几行：
 
     BBPATH .= ":${LAYERDIR}"
     BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
@@ -924,9 +927,9 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
     LAYERDEPENDS_fsl-bsp-release = "freescale-layer"
     ...（后面是 NXP 专用的 EULA/MIRROR/变量，meta-learn 不需要复制）
 
-/home/pp/project/learn/sources/meta-imx/meta-imx-sdk/conf/layer.conf 也是同样开头，
+~/project/learn/sources/meta-imx/meta-imx-sdk/conf/layer.conf 也是同样开头，
 后面多了 BBFILES_DYNAMIC/BBMASK 等 SDK 专用内容；
-/home/pp/project/learn/sources/meta-freescale/conf/layer.conf 同理。
+~/project/learn/sources/meta-freescale/conf/layer.conf 同理。
 
 因此：
 
@@ -940,7 +943,7 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
 #### 2.1.2 直接写入下面这份最小内容
 
 
-/home/pp/project/learn/sources/meta-imx/meta-learn/conf/layer.conf：
+~/project/learn/sources/meta-imx/meta-learn/conf/layer.conf：
 
     BBPATH .= ":${LAYERDIR}"
 
@@ -1056,12 +1059,12 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
 ### 2.2 COPYING.MIT 和 README.md
 
 
-在 /home/pp/project/learn/sources/meta-imx 目录下执行（复制模板文件，
+在 ~/project/learn/sources/meta-imx 目录下执行（复制模板文件，
 不改任何官方文件）：
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     mkdir -p meta-learn/conf
-    cp /home/pp/project/learn/sources/poky/meta/COPYING.MIT \
+    cp ~/project/learn/sources/poky/meta/COPYING.MIT \
        meta-learn/COPYING.MIT
 
 meta-learn/README.md 直接写入下面内容：
@@ -1080,12 +1083,12 @@ meta-learn/README.md 直接写入下面内容：
 ### 2.3 BBLAYERS 完整目标清单
 
 
-这一节给出 /home/pp/project/learn/build-learn/conf/bblayers.conf 的完整
+这一节给出 ~/project/learn/build-learn/conf/bblayers.conf 的完整
 目标内容；它与 2.4 脚本写出的内容一一对应。参照的官方文件是：
 
-    /home/pp/project/learn/sources/base/conf/bblayers.conf
-    /home/pp/project/learn/sources/meta-imx/tools/imx-setup-release.sh
-    （旧工作区 /home/pp/project/imx/build-lmx9x/conf/bblayers.conf 只作历史对照）
+    ~/project/learn/sources/base/conf/bblayers.conf
+    ~/project/learn/sources/meta-imx/tools/imx-setup-release.sh
+    （旧工作区 ~/project/imx/build-lmx9x/conf/bblayers.conf 只作历史对照）
 
 官方怎么做：
 
@@ -1106,12 +1109,12 @@ MYIR 怎么做：
     不使用官方脚本，也不使用 myir-setup-release.sh（避免触发
     hook_in_layer 删官方文件）。我们在 2.4 的新脚本中直接生成完整的
     build-learn/conf/bblayers.conf：
-        - learn 工作区根目录就是 BSPDIR（/home/pp/project/learn）；
+        - learn 工作区根目录就是 BSPDIR（~/project/learn）；
         - 所有 layer 都在 learn/sources/ 下，统一写 ${BSPDIR}/sources/...；
         - meta-imx 四个官方 layer 来自 learn/sources/meta-imx，后面跟着
           meta-learn（也在 learn/sources/meta-imx/meta-learn）；
         - meta-freescale 来自 learn/sources/meta-freescale；
-        - 不出现 /home/pp/project/hub/...、/home/pp/project/imx/sources/...
+        - 不出现 ~/project/hub/...、~/project/imx/sources/...
           或 sources/meta-myir/meta-myir-*。
 
 build-learn/conf/bblayers.conf 需要包含：
@@ -1160,18 +1163,18 @@ build-learn/conf/bblayers.conf 需要包含：
 
 绝不能同时出现：
 
-    /home/pp/project/hub/meta-imx/...           （前期 hub 备份，不参与构建）
-    /home/pp/project/hub/meta-freescale/...     （前期 hub 备份，不参与构建）
-    /home/pp/project/imx/sources/meta-imx/...   （旧工作区，不带 -learn 分支）
-    /home/pp/project/imx/sources/meta-freescale/... （旧工作区官方版本）
+    ~/project/hub/meta-imx/...           （前期 hub 备份，不参与构建）
+    ~/project/hub/meta-freescale/...     （前期 hub 备份，不参与构建）
+    ~/project/imx/sources/meta-imx/...   （旧工作区，不带 -learn 分支）
+    ~/project/imx/sources/meta-freescale/... （旧工作区官方版本）
     ${BSPDIR}/sources/meta-myir/meta-myir-*     （meta-myir 不在 learn manifest 中）
 
 为什么全部用 ${BSPDIR}/sources/...：
 
-    repo init 是在 /home/pp/project/learn 下执行的，manifest 的 project
+    repo init 是在 ~/project/learn 下执行的，manifest 的 project
     path 都是 sources/...，所以 meta-freescale、meta-imx、meta-learn、
-    poky、meta-swupdate 等全部位于 /home/pp/project/learn/sources/ 下。
-    BSPDIR = /home/pp/project/learn，因此全部写成 ${BSPDIR}/sources/... 即可，
+    poky、meta-swupdate 等全部位于 ~/project/learn/sources/ 下。
+    BSPDIR = ~/project/learn，因此全部写成 ${BSPDIR}/sources/... 即可，
     不再需要 hub 的绝对路径。
 
 ### 2.4 新增 sources/meta-imx/tools/imx-setup-release-learn.sh
@@ -1179,15 +1182,15 @@ build-learn/conf/bblayers.conf 需要包含：
 
 文件位置：
 
-    /home/pp/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh
+    ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh
 
 参考（只读，不修改）：
 
-    /home/pp/project/learn/sources/meta-imx/tools/imx-setup-release.sh
+    ~/project/learn/sources/meta-imx/tools/imx-setup-release.sh
         （官方 setup 脚本）
-    /home/pp/project/learn/sources/base/setup-environment
+    ~/project/learn/sources/base/setup-environment
         （生成 build 目录的公共脚本）
-    /home/pp/project/imx/sources/meta-myir/tools/myir-setup-release.sh
+    ~/project/imx/sources/meta-myir/tools/myir-setup-release.sh
         （旧工作区里的 MYIR 改动方式，仅参考）
 
 官方脚本的关键步骤是：
@@ -1203,7 +1206,7 @@ MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在�
 完整内容如下（写入时去掉每行左侧公共的 4 个缩进空格）：
 
     #!/bin/sh
-    # Usage (run from /home/pp/project/learn):
+    # Usage (run from ~/project/learn):
     #   EULA=1 DISTRO=fsl-imx-xwayland \
     #   MACHINE=imx93-11x11-lpddr4x-evk-learn \
     #   source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
@@ -1225,7 +1228,7 @@ MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在�
     if [ ! -f "${LEARN_CWD}/sources/base/setup-environment" ] || \
        [ ! -d "${LEARN_CWD}/sources/meta-imx" ] || \
        [ ! -d "${LEARN_CWD}/sources/meta-freescale" ]; then
-        echo "ERROR: run this script from /home/pp/project/learn after repo sync"
+        echo "ERROR: run this script from ~/project/learn after repo sync"
         return 1
     fi
 
@@ -1336,25 +1339,25 @@ MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在�
 ### 2.5 验证 meta-learn 接入
 
 
-在 /home/pp/project/learn 下执行：
+在 ~/project/learn 下执行：
 
-    cd /home/pp/project/learn
+    cd ~/project/learn
     EULA=1 DISTRO=fsl-imx-xwayland MACHINE=imx93-11x11-lpddr4x-evk-learn \
         source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake-layers show-layers | tee /tmp/learn-layers.txt
     grep -E 'meta-learn|fsl-bsp-release|fsl-sdk-release|freescale-layer|meta-swupdate' /tmp/learn-layers.txt
-    grep -E '/home/pp/project/hub/|/home/pp/project/imx/sources/meta-imx|/home/pp/project/imx/sources/meta-freescale|meta-myir' /tmp/learn-layers.txt
+    grep -E "$HOME/project/hub/|$HOME/project/imx/sources/meta-imx|$HOME/project/imx/sources/meta-freescale|meta-myir" /tmp/learn-layers.txt
 
 第一条 grep 期望看到（路径和优先级逐项核对）：
 
-    meta-learn          ... 20   /home/pp/project/learn/sources/meta-imx/meta-learn
-    fsl-bsp-release     ... 8    /home/pp/project/learn/sources/meta-imx/meta-imx-bsp
-    fsl-sdk-release     ... 8    /home/pp/project/learn/sources/meta-imx/meta-imx-sdk
-    freescale-layer     ... 5    /home/pp/project/learn/sources/meta-freescale
-    swupdate            ... 6    /home/pp/project/learn/sources/meta-swupdate
-    meta-swupdate-ad    ... 7    /home/pp/project/learn/sources/meta-swupdate-imx
+    meta-learn          ... 20   ~/project/learn/sources/meta-imx/meta-learn
+    fsl-bsp-release     ... 8    ~/project/learn/sources/meta-imx/meta-imx-bsp
+    fsl-sdk-release     ... 8    ~/project/learn/sources/meta-imx/meta-imx-sdk
+    freescale-layer     ... 5    ~/project/learn/sources/meta-freescale
+    swupdate            ... 6    ~/project/learn/sources/meta-swupdate
+    meta-swupdate-ad    ... 7    ~/project/learn/sources/meta-swupdate-imx
 
 第二条 grep 必须没有任何输出（退出码 1），表示没有把 hub 备份、旧 imx
 工作区或 meta-myir 混进 BBLAYERS。
@@ -1366,7 +1369,7 @@ MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在�
 期望最后一行没有 ERROR，且没有 “collection ... is already registered”
 或 “Layer ... depends on ... which is not in BBLAYERS” 之类的错误。
 如果报某个 path 不存在，说明 repo sync 还没拉全或路径写错；先执行
-cd /home/pp/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
+cd ~/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
 
 ### 2.6 与 -learn manifest、repo 分支的维护关系
 
@@ -1376,15 +1379,15 @@ cd /home/pp/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
     分支最新已推送提交。
 
     维护规则：
-        1) 所有后续修改都在 /home/pp/project/learn/sources/meta-imx 和
-           /home/pp/project/learn/sources/meta-freescale 中进行；
+        1) 所有后续修改都在 ~/project/learn/sources/meta-imx 和
+           ~/project/learn/sources/meta-freescale 中进行；
            commit 后必须 git push 到 fork 的对应分支；
         2) hub/meta-imx、hub/meta-freescale 不再修改；否则 manifest 的
            分支指向 fork 远端，hub 的本地修改不会进入 learn 构建；
         3) meta-learn 是 learn/sources/meta-imx 仓库里的普通目录，不需要在
            manifest 里另加 project；它随 meta-imx 仓库分支一起管理；
         4) 发布固定版本时，在 learn 执行
-               repo manifest -r -o /home/pp/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn_pinned.xml
+               repo manifest -r -o ~/project/hub/imx-manifest/imx-6.12.49-2.2.0_learn_pinned.xml
            得到所有 project 的固定 SHA，提交到 hub/imx-manifest 并 push，
            然后在 learn 重新 repo init -m imx-6.12.49-2.2.0_learn_pinned.xml
            即可复现固定提交；
@@ -1406,9 +1409,9 @@ cd /home/pp/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
         learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf
 
     MYIR 对照（只读，仅用于查看改法）：
-        /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/conf/machine/include/
+        ~/project/imx/sources/meta-myir/meta-myir-bsp/conf/machine/include/
             myir-lmx9x-evk.inc
-        /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/conf/machine/
+        ~/project/imx/sources/meta-myir/meta-myir-bsp/conf/machine/
             myd-lmx9x-11x11.conf
 
 为什么要写两个文件：
@@ -1548,7 +1551,7 @@ cd /home/pp/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
 #### 3.2.4 验证（每改完一个 machine 文件都先解析）
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e u-boot-imx | grep -E '^MACHINE_FEATURES=|^MACHINE_FIRMWARE='
     bitbake -e virtual/kernel | grep '^MACHINE_FEATURES='
 
@@ -1716,7 +1719,61 @@ cd /home/pp/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
     U-Boot defconfig（2 个）    imx93_11x11_evk_learn_{1g,2g}_defconfig
     UBOOT_DTB_NAME              imx93-11x11-evk-learn.dtb
 
-#### 3.4.1 Kernel 源码侧改名（必须与 machine 变量一致）
+#### 3.4.1 先准备 kernel/U-Boot 源码 fork（不在 learn manifest 中）
+
+learn manifest / repo 只同步 layer、poky 等目录；linux-imx 和 u-boot-imx 的
+源码是 Yocto recipe 在构建时用 git 拉取的，不在 learn/sources 里。因此
+3.4.2/3.4.3 的源码改名必须在你自己的源码 fork 中完成并 push，然后把它
+的 URL、分支、提交号写进 4.1/4.2 的 bbappend。
+
+1) 准备 kernel 源码 fork：
+
+   - 在 GitHub fork MYiR-Dev/myir-imx-linux 到你的账号；本文示例命名为
+     fourworld/myir-imx-linux。如果你的账号或仓库名不同，把本节和 4.1 中的
+     fourworld/myir-imx-linux 一起替换成你的实际值。
+   - clone 到独立目录（不要放在 learn/sources 下，repo sync 不管理它）：
+
+         mkdir -p ~/project/src
+         git clone git@github.com:fourworld/myir-imx-linux.git ~/project/src/linux-imx
+         cd ~/project/src/linux-imx
+         git switch -c develop_6.12.49-learn origin/develop_6.12.49
+
+   - 按 3.4.2 完成 DTS/defconfig 改名和 Makefile 修改，然后提交并 push：
+
+         git add -A
+         git commit -m "learn: rename DTS and defconfig to imx93-11x11-evk-learn"
+         git push -u origin develop_6.12.49-learn
+         git rev-parse HEAD
+
+     记下 git rev-parse HEAD 输出的 40 位提交号，4.1 的 SRCREV 要填它。
+
+2) 准备 U-Boot 源码 fork：
+
+   - fork MYiR-Dev/myir-imx-uboot 到你自己的账号；示例命名为
+     fourworld/myir-imx-uboot。
+
+         git clone git@github.com:fourworld/myir-imx-uboot.git ~/project/src/uboot-imx
+         cd ~/project/src/uboot-imx
+         git switch -c develop_v2025.04-learn origin/develop_v2025.04
+
+   - 按 3.4.3 完成 defconfig/DTS/u-boot.dtsi 改名和 defconfig 修改，然后：
+
+         git add -A
+         git commit -m "learn: rename U-Boot defconfig and DTS to imx93_11x11_evk_learn"
+         git push -u origin develop_v2025.04-learn
+         git rev-parse HEAD
+
+     记下 40 位提交号，4.2 的 u-boot-imx 和 u-boot-imx-tools 两个 bbappend
+     的 SRCREV 都填这个值。
+
+3) 为什么必须更新 4.1/4.2 的 bbappend：
+
+   如果 kernel/u-boot 配方仍指向 MYiR-Dev 原仓库和旧提交，它拉到的源码里
+   没有改名后的 DTS/defconfig，构建会找不到文件而失败。因此 4.1/4.2 的
+   LINUX_IMX_SRC/UBOOT_SRC、SRCBRANCH 必须改成你的 fork 和上面的 -learn
+   分支，SRCREV 必须填刚推送的提交号。
+
+#### 3.4.2 Kernel 源码侧改名（必须与 machine 变量一致）
 
 
     当前 MYIR kernel 源码中的实际位置：
@@ -1764,7 +1821,7 @@ cd /home/pp/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
         4) 其它源码/配置里对 myd-lmx9x-11x11_defconfig 或
            myd-lmx9x-11x11*.dtb 的引用一并替换。
 
-#### 3.4.2 U-Boot 源码侧改名
+#### 3.4.3 U-Boot 源码侧改名
 
 
     当前 MYIR U-Boot 源码中的实际位置：
@@ -1796,7 +1853,7 @@ cd /home/pp/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
         dtb 文件名，不引用这些内部符号。它们不影响 meta 变量映射；
         等后续专门整理源码命名时再统一改。
 
-#### 3.4.3 运行时文件按新 MACHINE 派生
+#### 3.4.4 运行时文件按新 MACHINE 派生
 
 
     MYIR 旧名/路径                               -learn 目标名/路径
@@ -1821,7 +1878,7 @@ u-boot 会因找不到新文件名失败——这是预期现象，说明 machin
 
 解析验证：
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
     bitbake -e virtual/kernel | grep -E '^MACHINE=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
     bitbake -e u-boot-imx | grep -E '^MACHINE=|^UBOOT_CONFIG=|^UBOOT_DTB_NAME=|^UBOOT_CONFIG_BASENAME='
@@ -1976,12 +2033,13 @@ MYIR 直接修改了官方 recipe 的副本：
 新增文件：
     learn/sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
 
-完整内容（照抄写入）：
+完整内容（照抄写入，但 SRCREV 必须替换为你在 3.4.1 记下的提交号）：
 
-    # 使用 MYIR kernel fork 和由 KERNEL_DEVICETREE_BASENAME 派生的 defconfig
-    LINUX_IMX_SRC = "git://github.com/MYiR-Dev/myir-imx-linux.git;protocol=https;branch=${SRCBRANCH}"
-    SRCBRANCH = "develop_6.12.49"
-    SRCREV = "6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a"
+    # 使用你自己 fork 的 kernel 源码和由 KERNEL_DEVICETREE_BASENAME 派生的 defconfig
+    LINUX_IMX_SRC = "git://github.com/fourworld/myir-imx-linux.git;protocol=https;branch=${SRCBRANCH}"
+    SRCBRANCH = "develop_6.12.49-learn"
+    # 下面引号里必须填 3.4.1 中 cd ~/project/src/linux-imx && git rev-parse HEAD 的输出
+    SRCREV = "<粘贴 kernel fork 的 40 位提交号>"
     IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
 
     # 不要启用 AUTOREV，可复现构建必须固定 SRCREV
@@ -1990,9 +2048,13 @@ MYIR 直接修改了官方 recipe 的副本：
     1) LINUX_IMX_SRC = ...
        bbappend 在官方 recipe 之后解析，强赋值覆盖官方 `?=` 默认值。
        官方 `SRC_URI = "${LINUX_IMX_SRC}"` 延迟展开，所以最终 SRC_URI 会
-       变成 MYIR 仓库地址；不需要在 append 里重复写 SRC_URI。
-    2) SRCBRANCH/SRCREV：覆盖官方 lf-6.12.y/df24f... 为 MYIR 分支和固定
-       提交；官方 `KBRANCH = "${SRCBRANCH}"` 也会跟着变成 develop_6.12.49。
+       变成你 fork 的地址；不需要在 append 里重复写 SRC_URI。
+       如果你的 GitHub 账号/仓库名不是 fourworld/myir-imx-linux，改这一行，
+       并保证与 3.4.1 的 clone 地址一致。
+    2) SRCBRANCH/SRCREV：覆盖官方 lf-6.12.y/df24f... 为 3.4.1 新建的
+       develop_6.12.49-learn 分支和实际提交号；必须把 <粘贴...> 替换成
+       git rev-parse HEAD 的 40 位结果，不能原样保留尖括号占位符。
+       官方 `KBRANCH = "${SRCBRANCH}"` 也会跟着变成 develop_6.12.49-learn。
     3) IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
        这是必须在 bbappend 里再写一次的原因：官方 recipe 第 48 行是强赋值
        `= "imx_v8_defconfig"`，machine conf 里的同名赋值会被它覆盖；
@@ -2007,15 +2069,17 @@ MYIR 直接修改了官方 recipe 的副本：
 #### 4.1.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e virtual/kernel | grep -E '^(LINUX_IMX_SRC|SRC_URI|SRCREV|SRCBRANCH|KBRANCH)='
-    bitbake -e virtual/kernel | grep -E '^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG:mx9-nxp-bsp='
+    bitbake -e virtual/kernel | grep -E '^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG'
+
+    git -C ~/project/src/linux-imx rev-parse HEAD   # 与上面 SRCREV 应为同一个 40 位提交号
 
 期望（关键行）：
-    LINUX_IMX_SRC="git://github.com/MYiR-Dev/myir-imx-linux.git;protocol=https;branch=develop_6.12.49"
-    SRC_URI="git://github.com/MYiR-Dev/myir-imx-linux.git;protocol=https;branch=develop_6.12.49"
-    SRCREV="6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a"
-    SRCBRANCH="develop_6.12.49"
+    LINUX_IMX_SRC="git://github.com/fourworld/myir-imx-linux.git;protocol=https;branch=develop_6.12.49-learn"
+    SRC_URI="git://github.com/fourworld/myir-imx-linux.git;protocol=https;branch=develop_6.12.49-learn"
+    SRCREV="<等于 git -C ~/project/src/linux-imx rev-parse HEAD 的输出>"
+    SRCBRANCH="develop_6.12.49-learn"
     IMX_KERNEL_CONFIG_AARCH64="imx93-11x11-evk-learn_defconfig"
 
 注意：如果 SRC_URI 仍是 nxp-imx/linux-imx.git，说明 bbappend 没被找到；
@@ -2048,7 +2112,7 @@ imx-boot 提供 mkimage_imx8；它们都从同一个 common inc 取源码地址�
 官方已有的其他 append（只读，仍然生效）：
     learn/sources/meta-imx/meta-imx-sdk/recipes-bsp/u-boot/u-boot-imx_%.bbappend
         DEPENDS:append = " efitools-native"
-    /home/pp/project/learn/sources/meta-swupdate-imx/recipes-bsp/u-boot/u-boot-imx_%.bbappend
+    ~/project/learn/sources/meta-swupdate-imx/recipes-bsp/u-boot/u-boot-imx_%.bbappend
         追加两个补丁和 fw_env.config/hwrevision 处理（mx95 条件）
 
 #### 4.2.2 MYIR 怎么做
@@ -2074,21 +2138,27 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
     meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend
     meta-learn/recipes-bsp/u-boot/files/ahab.cfg
 
+下面两个 append 中的 URL、分支、SRCREV 必须与 3.4.1 准备的 U-Boot fork
+一致；SRCREV 填 ~/project/src/uboot-imx 的 git rev-parse HEAD 输出。
+如果你的 fork 账号/仓库名不是 fourworld/myir-imx-uboot，同时替换两处的
+UBOOT_SRC。
+
 u-boot-imx_%.bbappend 完整内容：
 
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
-    UBOOT_SRC = "git://github.com/MYiR-Dev/myir-imx-uboot.git;protocol=https"
-    SRCBRANCH = "develop_v2025.04"
-    SRCREV = "fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee"
+    UBOOT_SRC = "git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
+    SRCBRANCH = "develop_v2025.04-learn"
+    # 填 3.4.1 中 cd ~/project/src/uboot-imx && git rev-parse HEAD 的输出
+    SRCREV = "<粘贴 U-Boot fork 的 40 位提交号>"
 
     SRC_URI:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' file://ahab.cfg', '', d)}"
 
 u-boot-imx-tools_%.bbappend 完整内容：
 
-    UBOOT_SRC = "git://github.com/MYiR-Dev/myir-imx-uboot.git;protocol=https"
-    SRCBRANCH = "develop_v2025.04"
-    SRCREV = "fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee"
+    UBOOT_SRC = "git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
+    SRCBRANCH = "develop_v2025.04-learn"
+    SRCREV = "<粘贴 U-Boot fork 的 40 位提交号>"
 
 ahab.cfg 完整内容（末尾必须有换行）：
 
@@ -2112,17 +2182,19 @@ ahab.cfg 完整内容（末尾必须有换行）：
 #### 4.2.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e u-boot-imx | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
     bitbake -e u-boot-imx-tools | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
     bitbake-layers show-appends | grep -E 'u-boot-imx(_%|\-tools_)'
 
+    git -C ~/project/src/uboot-imx rev-parse HEAD   # 与两个 append 的 SRCREV 应为同一提交号
+
 期望：
-    UBOOT_SRC="git://github.com/MYiR-Dev/myir-imx-uboot.git;protocol=https"
-    SRCBRANCH="develop_v2025.04"
-    SRCREV="fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee"
-    u-boot-imx 的 SRC_URI 默认包含 ...branch=develop_v2025.04，
-    且不含 ahab.cfg；如果 local.conf 临时加了
+    UBOOT_SRC="git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
+    SRCBRANCH="develop_v2025.04-learn"
+    SRCREV="<等于 git -C ~/project/src/uboot-imx rev-parse HEAD 的输出>"
+    u-boot-imx 和 u-boot-imx-tools 的 SRC_URI 默认包含 ...branch=develop_v2025.04-learn，
+    且都不含 ahab.cfg；如果 local.conf 临时加了
         DISTRO_FEATURES:append = " secure-boot"
     则 SRC_URI 末尾应出现 file://ahab.cfg，u-boot-imx-tools 仍不含 cfg。
     测试完删除那行并重新 bitbake -e 确认恢复默认关闭。
@@ -2178,8 +2250,9 @@ bbappend 完整内容：
 
 patch 做法（直接复制，避免手工抄 tab 出错）：
 
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/libubootenv/files/0001-FEAT-change-default-env-file-to-etc-u-boot-imx-initi.patch \
-       /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-bsp/libubootenv/files/0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/libubootenv/files
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/libubootenv/files/0001-FEAT-change-default-env-file-to-etc-u-boot-imx-initi.patch \
+       ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/libubootenv/files/0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
 
 文件内容参考（主体与 MYIR 相同；hunk 里的缩进/tab 必须保持原文件）：
 
@@ -2218,7 +2291,7 @@ patch 做法（直接复制，避免手工抄 tab 出错）：
 #### 4.3.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake -c patch -f libubootenv
     grep -n 'DEFAULT_ENV_FILE' \
@@ -2351,10 +2424,10 @@ bbappend 完整内容：
 
 mount.sh 做法（直接复制 MYIR 最终文件，不再手工改 poky 版本）：
 
-    mkdir -p /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/udev/udev-extraconf/mount.sh \
-       /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
-    chmod 0755 /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/udev/udev-extraconf/mount.sh \
+       ~/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
+    chmod 0755 ~/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
 
 该文件 = poky 的 mount.sh + 上面 4.5.2 的函数和 ACTION=add 过滤两段。
 
@@ -2371,7 +2444,7 @@ mount.sh 做法（直接复制 MYIR 最终文件，不再手工改 poky 版本�
 #### 4.5.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake -c unpack -f udev-extraconf
     grep -n 'should_ignore_mmcblk0_partition' \
@@ -2430,14 +2503,16 @@ bbappend 完整内容：
     SRC_URI += "file://0001-learn-set-psplash-background-black.patch"
 
 logo 文件做法：
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/psplash/files/myir_logo.png \
-       /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
-    chmod 0644 learn_logo.png
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/psplash/files/myir_logo.png \
+       ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
+    chmod 0644 ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
 
 patch 做法（直接复制 MYIR 文件并改名）：
 
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch \
-       /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch \
+       ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch
 
 patch 主体内容（只改一行背景色，hunk 上下文保持原文件）：
 
@@ -2454,7 +2529,7 @@ patch 主体内容（只改一行背景色，hunk 上下文保持原文件）：
 #### 4.6.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
     bitbake -c patch -f psplash
     grep -n 'PSPLASH_BACKGROUND_COLOR' tmp/work/*/psplash/*/git/psplash-colors.h
@@ -2522,8 +2597,9 @@ bbappend 完整内容：
     }
 
 simple-learn.script 做法：
-    cp /home/pp/project/learn/sources/poky/meta/recipes-core/busybox/files/simple.script \
-       /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files
+    cp ~/project/learn/sources/poky/meta/recipes-core/busybox/files/simple.script \
+       ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
     # 然后在 renew|bound 分支的 metric=10 之后插入下面这段：
     case "$interface" in
         eth*)
@@ -2553,7 +2629,7 @@ simple-learn.script 做法：
 #### 4.7.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake busybox
     grep -n 'metric=\$metric\|SBIN_DIR' \
@@ -2577,7 +2653,7 @@ simple-learn.script 做法：
     do_install 由 swupdate.inc 提供，负责编/装 swupdate 本身。
 
 meta-swupdate-imx（NXP 对 SWUpdate 的适配层，collection meta-swupdate-ad）：
-    /home/pp/project/learn/sources/meta-swupdate-imx/recipes-support/swupdate/swupdate_%.bbappend
+    ~/project/learn/sources/meta-swupdate-imx/recipes-support/swupdate/swupdate_%.bbappend
     内容要点：
         FILESEXTRAPATHS:prepend := "${THISDIR}/files:${THISDIR}/swupdate:"
         SRC_URI += "file://swupdate-sysrestart.service \
@@ -2659,9 +2735,11 @@ bbappend 完整内容：
     }
 
 各文件做法：
+    先创建目录：
+       mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate
     1) defconfig：
-       cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/defconfig \
-          /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig
+       cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/defconfig \
+          ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig
        关键配置确认：CONFIG_HASH_VERIFY=y、CONFIG_SIGNED_IMAGES=y、
        CONFIG_ENCRYPTED_IMAGES=y、CONFIG_SIGALG_RAWRSA=y、
        CONFIG_DOWNLOAD_SSL=y、CONFIG_UBOOT_FWENV="/etc/fw_env.config"、
@@ -2670,8 +2748,8 @@ bbappend 完整内容：
        CONFIG_SW_VERSIONS_FILE="/etc/sw-versions"。
     2) learn-swupdate.cfg：照抄 MYIR swupdate.cfg 的 8 行内容（见上）。
     3) learn-swu_public.pem：
-       cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/swu_public.pem \
-          /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
+       cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/swu_public.pem \
+          ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
        学习用测试公钥；量产换自己的公钥，私钥不进仓库。
 
 覆盖机制（与 MYIR 的差别）：
@@ -2687,11 +2765,11 @@ bbappend 完整内容：
 #### 4.8.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
     bitbake -c unpack -f swupdate
     diff -u \
-        /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
+        ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
         tmp/work/*/swupdate/*/sources-unpack/defconfig
     bitbake swupdate
     grep -RIn 'CONFIG_SIGALG_RAWRSA\|CONFIG_DOWNLOAD_SSL\|CONFIG_HW_COMPATIBILITY_FILE\|CONFIG_SW_VERSIONS_FILE' \
@@ -2771,9 +2849,13 @@ MYIR 原逻辑的问题：
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_lvds_img.txt
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_rgb_img.txt
 （这 6 个 csf_*.txt 从
- /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/
+ ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/
  复制，内容不变；cst-signing-tools-learn 也会部署同样的文件到
- ${DEPLOY_DIR_IMAGE}/cst-signing-learn/。）
+ ${DEPLOY_DIR_IMAGE}/cst-signing-learn/。复制命令：）
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/csf_*.txt \
+       ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files/
 
 bbappend 完整内容（照抄写入）：
 
@@ -2824,7 +2906,7 @@ bbappend 完整内容（照抄写入）：
             else
                 outname="flash_os_$suffix.bin"
                 signedname="os_cntr_signed_$suffix.bin"
-                csfname="csf_linux_${suffix}_img.txt"
+                csfname=$(printf 'csf_linux_%s_img.txt' "$suffix")
             fi
 
             cd "${S}"
@@ -2920,7 +3002,7 @@ bbappend 完整内容（照抄写入）：
 
 
 默认关闭状态：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
     bitbake cst-signing-tools-learn
     bitbake imx-boot
@@ -3054,7 +3136,7 @@ recipe 完整内容：
 #### 4.10.3 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e systemd-config-learn | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake systemd-config-learn
     find tmp/work/*/systemd-config-learn/*/image -type f
@@ -3072,8 +3154,8 @@ recipe 完整内容：
 
 
 官方 meta-arm（只读）：
-    /home/pp/project/learn/sources/meta-arm/meta-arm/recipes-security/optee/optee-examples.inc
-    /home/pp/project/learn/sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
+    ~/project/learn/sources/meta-arm/meta-arm/recipes-security/optee/optee-examples.inc
+    ~/project/learn/sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
     optee-examples.inc 定义编译/安装（ca/*、ta/*、plugins/*）；
     4.4.0.bb 内容只有 3 行：
         require recipes-security/optee/optee-examples.inc
@@ -3123,7 +3205,7 @@ MYIR 在动态层新增了：
 #### 4.11.3 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake-layers show-recipes | grep optee-examples
     bitbake -e optee-examples-learn | grep -E '^PN=|^SRCREV=|^COMPATIBLE_MACHINE='
     bitbake optee-examples-learn
@@ -3223,19 +3305,32 @@ recipe 完整内容：
        `tar tzf learn-crts-key.tar.gz | head` 顶层是 crts-key/）。
 
 操作步骤：
-    cd /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn/files
-    mkdir -p licenses
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/crts-key.tar.gz \
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses
+    cd ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn/files
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/crts-key.tar.gz \
        ./learn-crts-key.tar.gz
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/{csf_*.txt,Release_Notes.txt,Software_Content_Register_CST.txt} ./
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/licenses/GPL-2 licenses/
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/{csf_*.txt,Release_Notes.txt,Software_Content_Register_CST.txt} ./
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/licenses/GPL-2 licenses/
     tar tzf learn-crts-key.tar.gz | head -5
     # 确认输出第一项是 crts-key/
+
+    私钥文件隔离（必须做，避免 push 到公开 fork）：
+        在 meta-imx 仓库根目录执行（后面提交也要在这里执行）：
+            cd ~/project/learn/sources/meta-imx
+            mkdir -p .git/info
+            echo 'meta-learn/recipes-bsp/cst-signing-tools-learn/files/learn-crts-key.tar.gz' >> .git/info/exclude
+        该文件仍保留在工作区供 bitbake 使用，但 git status/add 会忽略它。
+        提交 cst 相关内容时只显式 add recipe、txt 和 license：
+            cd ~/project/learn/sources/meta-imx
+            git add meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb \
+                    meta-learn/recipes-bsp/cst-signing-tools-learn/files/*.txt \
+                    meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses/GPL-2
+        提交前执行 git status --short，确认列表中没有 learn-crts-key.tar.gz。
 
 #### 4.12.3 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake-layers show-recipes | grep cst-signing-tools-learn
     bitbake -c unpack -f cst-signing-tools-learn
     ls tmp/work/*/cst-signing-tools-learn/*/sources-unpack/
@@ -3307,7 +3402,7 @@ cst-signing-learn/{keys,crts,linux64} 和 csf_*.txt 等文件。
 
 
 MYIR 的 myir-image-emmc.bb 在：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-emmc.bb
+    ~/project/imx/sources/meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-emmc.bb
 它是官方 imx-image-core.bb 的复制+修改（diff 对照见 A 文档 8.2）：
     - IMAGE_FEATURES：删掉一行 package-management，增加 tools-testapps；
     - IMAGE_INSTALL：删掉 imx-test 和 ${DOCKER}，增加大量 MYIR 需要的包；
@@ -3422,7 +3517,7 @@ MYIR 的 myir-image-emmc.bb 在：
 #### 5.1.4 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES=|^DOCKER='
     bitbake -n core-image-learn
 
@@ -3443,7 +3538,7 @@ MYIR 的 myir-image-emmc.bb 在：
 官方模板：
     poky 的 core-image class（inherit core-image）
 MYIR 参照：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-burn.bb
+    ~/project/imx/sources/meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-burn.bb
 MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
     - IMAGE_FEATURES 去掉 package-management，加 tools-testapps；
     - IMAGE_INSTALL 只保留烧录需要的工具和包：
@@ -3518,7 +3613,7 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
 #### 5.2.3 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e core-image-burn-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
     bitbake core-image-burn-learn
     ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/ | grep core-image
@@ -3536,7 +3631,7 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
 
 
 没有官方对应 recipe；参考：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/
         myir-fac-burn.bb
         myir-fac-burn/fac-burn-emmc.service
         myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11.sh
@@ -3597,6 +3692,7 @@ recipe 完整内容：
 
     do_install[depends] += "${ROOTFS_IMAGE}:do_image_complete"
     do_install[depends] += "virtual/kernel:do_deploy"
+    do_install[depends] += "imx-boot:do_deploy"
 
     do_install() {
         install -d ${D}${systemd_system_unitdir}
@@ -3639,6 +3735,12 @@ recipe 完整内容：
 
     INSANE_SKIP:${PN} += "buildpaths"
 
+说明：相比 MYIR recipe，这里额外增加了
+    do_install[depends] += "imx-boot:do_deploy"
+保证复制 ${DEPLOY_DIR_IMAGE}/imx-boot（以及 secure-boot 开启时的
+os_cntr_signed*.bin）之前，imx-boot 已经完成构建和部署；否则单独构建
+core-image-burn-learn 时可能找不到 ${DEPLOY_DIR_IMAGE}/imx-boot。
+
 fac-burn-learn.service 完整内容：
 
     [Unit]
@@ -3653,13 +3755,14 @@ fac-burn-learn.service 完整内容：
     WantedBy=multi-user.target
 
 脚本文件操作：
-    cd /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files
-    mkdir -p home/root licenses
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11.sh \
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/home/root \
+             ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/licenses
+    cd ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11.sh \
        home/root/burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11_dual.sh \
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/home/root/burn_emmc_myd-lmx9x-11x11_dual.sh \
        home/root/burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
-    cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/licenses/GPL-2 licenses/
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/myir-fac-burn/licenses/GPL-2 licenses/
     chmod 0755 home/root/burn_emmc_*.sh
 
 脚本内容修改：
@@ -3686,7 +3789,7 @@ fac-burn-learn.service 完整内容：
 #### 5.3.3 怎么验证
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake-layers show-recipes | grep fac-burn-learn
     bitbake -e fac-burn-learn | grep -E '^BURN_SCRIPT=|^ROOTFS_IMAGE=|^DUAL_ROOTFS='
     bitbake fac-burn-learn
@@ -3756,7 +3859,7 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/
         auto-wifi.bb
         files/{ifup_wifi_ap,ifup_wifi_sta,myir_hostapd.conf,myir_udhcpd.conf,COPYING}
 官方对应：无（纯 MYIR 私有脚本/配置）。
@@ -3782,6 +3885,21 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
     myir_udhcpd.conf  -> learn-udhcpd.conf
         配置文件内容不变；只有文件名改。
     COPYING -> COPYING，内容不变。
+
+操作命令：
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
+    cd ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
+    src=~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/files
+    cp "$src/ifup_wifi_ap" learn-wifi-ap
+    cp "$src/ifup_wifi_sta" learn-wifi-sta
+    cp "$src/myir_hostapd.conf" learn-hostapd.conf
+    cp "$src/myir_udhcpd.conf" learn-udhcpd.conf
+    cp "$src/COPYING" COPYING
+    sed -i -e 's|/etc/myir_udhcpd.conf|/etc/learn-udhcpd.conf|g' \
+           -e 's|/etc/myir_hostapd.conf|/etc/learn-hostapd.conf|g' learn-wifi-ap
+    chmod 0755 learn-wifi-ap learn-wifi-sta
+    # 然后在上一层目录新建 auto-wifi-learn.bb，写入下面完整内容
 
 recipe 完整内容：
 
@@ -3831,7 +3949,7 @@ recipe 完整内容：
       镜像保持一致，不额外改依赖）。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e auto-wifi-learn | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
     bitbake auto-wifi-learn
     find tmp/work/*/auto-wifi-learn/*/image -type f
@@ -3839,11 +3957,11 @@ recipe 完整内容：
 期望：image 下安装的是 /usr/bin/learn-wifi-ap、/usr/bin/learn-wifi-sta、
 /etc/learn-hostapd.conf、/etc/learn-udhcpd.conf，没有 myir_* 路径。
 
-## 6.2.2 ppp-quectel-learn
+#### 6.2.2 ppp-quectel-learn
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/
         ppp-quectel.bb
         files/{quectel-dial,quectel-chat-connect,quectel-chat-disconnect,LICENSE}
 官方对应：无。
@@ -3875,6 +3993,27 @@ recipe 完整内容：
         第 1 行注释改为 /etc/ppp/chatscripts/learn-quectel-chat-disconnect；
         其余内容不变。
     LICENSE -> LICENSE，内容不变。
+
+操作命令：
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
+    cd ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
+    src=~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/files
+    cp "$src/quectel-dial" learn-quectel-dial
+    cp "$src/quectel-chat-connect" learn-quectel-chat-connect
+    cp "$src/quectel-chat-disconnect" learn-quectel-chat-disconnect
+    cp "$src/LICENSE" LICENSE
+    sed -i \
+        -e 's|/etc/ppp/peers/quectel-dial|/etc/ppp/peers/learn-quectel-dial|g' \
+        -e 's|pppd call quectel-pppd|pppd call learn-quectel-dial|g' \
+        -e 's|/etc/ppp/chatscripts/quectel-chat-connect|/etc/ppp/chatscripts/learn-quectel-chat-connect|g' \
+        -e 's|/etc/ppp/chatscripts/quectel-chat-disconnect|/etc/ppp/chatscripts/learn-quectel-chat-disconnect|g' \
+        -e 's|/var/log/quectel-dial.log|/var/log/learn-quectel-dial.log|g' \
+        learn-quectel-dial
+    sed -i -e 's|/etc/ppp/peers/quectel-chat-connect|/etc/ppp/chatscripts/learn-quectel-chat-connect|g' \
+        -e 's|/etc/ppp/peers/quectel-chat-disconnect|/etc/ppp/chatscripts/learn-quectel-chat-disconnect|g' \
+        learn-quectel-chat-connect learn-quectel-chat-disconnect
+    # 然后在上一层目录新建 ppp-quectel-learn.bb，写入下面完整内容
 
 recipe 完整内容：
 
@@ -3924,11 +4063,11 @@ recipe 完整内容：
 learn-quectel-chat-connect、/etc/ppp/chatscripts/learn-quectel-chat-disconnect；
 dial 文件里的 connect/disconnect 指向新文件名。
 
-## 6.2.3 autorun-script-learn
+#### 6.2.3 autorun-script-learn
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/
         autorun-script.bb
         files/{autorun.service,autorun.sh,licenses/GPL-2}
 官方对应：无。
@@ -3950,6 +4089,18 @@ dial 文件里的 connect/disconnect 指向新文件名。
             export QT_QPA_PLATFORM=wayland
             echo "auto run"
     licenses/GPL-2 -> licenses/GPL-2，内容不变（当前是 LICENSE = "GPL-2.0-only" 一行）。
+
+操作命令：
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files/licenses
+    cd ~/project/learn/sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files
+    src=~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/files
+    cp "$src/autorun.service" learn-autorun.service
+    cp "$src/autorun.sh" learn-autorun.sh
+    cp "$src/licenses/GPL-2" licenses/GPL-2
+    sed -i 's|/usr/bin/autorun.sh|/usr/bin/learn-autorun.sh|g' learn-autorun.service
+    chmod 0755 learn-autorun.sh
+    # 然后在上一层目录新建 autorun-script-learn.bb，写入下面完整内容
 
 recipe 完整内容：
 
@@ -4003,11 +4154,11 @@ recipe 完整内容：
 取决于 systemd_unitdir）、/usr/bin/learn-autorun.sh；service ExecStart 指向
 /usr/bin/learn-autorun.sh。
 
-## 6.2.4 board-info-learn
+#### 6.2.4 board-info-learn
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/board-info/
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/board-info/
         board-info.bb
         board-info/board_part_info.conf
         board-info/hwrevision
@@ -4071,6 +4222,24 @@ recipe 完整内容：
        里 echo "${MACHINE} ${HW_MAJOR}.${HW_MINOR}" > ${D}${sysconfdir}/hwrevision。
     6) licenses/GPL-2 -> licenses/GPL-2，内容不变。
 
+操作命令：
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/board-info-learn/files/licenses
+    cd ~/project/learn/sources/meta-imx/meta-learn/recipes-core/board-info-learn/files
+    src=~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/board-info/board-info
+    cp "$src/board_part_info.conf" learn-board-part-info.conf
+    cp "$src/sw-versions" sw-versions
+    cp "$src/licenses/GPL-2" licenses/GPL-2
+    cp "$src/myir-swupdate.sh" learn-swupdate.sh
+    sed -i \
+        -e '1s|#!/bin/sh|#!/bin/bash|' \
+        -e 's|/etc/board_part_info.conf|/etc/learn-board-part-info.conf|g' \
+        -e 's|99-myir-swupdate.conf|99-learn-swupdate.conf|g' \
+        learn-swupdate.sh
+    chmod 0755 learn-swupdate.sh
+    # 新建 learn-swupdate.service，写入上面第 3) 条的完整内容
+    # 然后在上一层目录新建 board-info-learn.bb，写入下面完整内容
+
 recipe 完整内容：
 
     SUMMARY = "Learn board info and SWUpdate launcher"
@@ -4124,7 +4293,7 @@ recipe 完整内容：
     /etc/learn-swupdate.sh 是 MYIR 私有脚本的新路径（按规则改 learn）
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -e board-info-learn | grep -E '^PN=|^SRC_URI=|^SYSTEMD_SERVICE=|^RDEPENDS'
     bitbake board-info-learn
     find tmp/work/*/board-info-learn/*/image -type f
@@ -4139,11 +4308,11 @@ recipe 完整内容：
     service 为 learn-swupdate.service；脚本中 . /etc/learn-board-part-info.conf
     且输出路径 99-learn-swupdate.conf。
 
-## 6.2.5 myir-lvgl -> lvgl-demo-learn
+#### 6.2.5 myir-lvgl -> lvgl-demo-learn
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-lvgl/myir-lvgl_1.0.bb
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-lvgl/myir-lvgl_1.0.bb
 官方对应：无（源码来自 MYIR 的 github 仓库）。
 
 新文件：
@@ -4200,11 +4369,11 @@ recipe 完整内容：
 
 期望：/usr/bin/learn_lvgl 和 /usr/share/learn/lv_demos 下资源存在。
 
-## 6.2.6 myir-test-function-learn
+#### 6.2.6 myir-test-function-learn
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/
         myir-test-function_1.0.bb
         files/{Makefile,uart_test.c,watchdog.c}
 官方对应：无。
@@ -4220,8 +4389,9 @@ recipe 完整内容：
     2) files/Makefile：从 MYIR 复制原 Makefile，然后只改 3 行（保留
        Makefile 命令行前面的 TAB，不要用空格！）：
 
-           cd /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
-           cp /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/files/{Makefile,uart_test.c,watchdog.c} .
+           mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
+           cd ~/project/learn/sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
+           cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/files/{Makefile,uart_test.c,watchdog.c} .
            sed -i \
                -e 's/^TARGETS = .*/TARGETS = learn_watchdog_test learn_uart_test/' \
                -e 's/^watchdog_test: watchdog.o/learn_watchdog_test: watchdog.o/' \
@@ -4294,11 +4464,11 @@ recipe 完整内容：
 
 期望：/usr/bin/learn_uart_test、/usr/bin/learn_watchdog_test 存在。
 
-## 6.2.7 myir-tools-learn
+#### 6.2.7 myir-tools-learn
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-tools/
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-tools/
         myir-tools.bb
         files/myd-lmx9x-11x11/etc/myir_test/{myir_audio_play,myir_camera_capture,myir_camera_preview}
         files/myd-lmx9x-11x11/usr/share/myir/{song.mp3,song.wav}
@@ -4328,6 +4498,23 @@ recipe 完整内容：
        内容不变。
     5) usr/share/myir/ -> usr/share/learn/Music/（song.mp3、song.wav 文件内容不变）
     6) licenses/GPL-2 内容不变。
+
+操作命令：
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/etc/learn_test \
+             ~/project/learn/sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/usr/share/learn/Music \
+             ~/project/learn/sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/licenses
+    cd ~/project/learn/sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn
+    src=~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-tools/files/myd-lmx9x-11x11
+    cp "$src/etc/myir_test/myir_audio_play" etc/learn_test/learn_audio_play
+    cp "$src/etc/myir_test/myir_camera_capture" etc/learn_test/learn_camera_capture
+    cp "$src/etc/myir_test/myir_camera_preview" etc/learn_test/learn_camera_preview
+    cp "$src/usr/share/myir/song.mp3" usr/share/learn/Music/song.mp3
+    cp "$src/usr/share/myir/song.wav" usr/share/learn/Music/song.wav
+    cp "$src/licenses/GPL-2" licenses/GPL-2
+    sed -i 's|/usr/share/myir/Music/|/usr/share/learn/Music/|g' etc/learn_test/learn_audio_play
+    chmod 0755 etc/learn_test/learn_audio_play etc/learn_test/learn_camera_capture etc/learn_test/learn_camera_preview
+    # 然后在 recipes-support/myir-tools-learn/ 下新建 myir-tools-learn.bb，写入下面完整内容
 
 recipe 完整内容：
 
@@ -4389,12 +4576,12 @@ recipe 完整内容：
 期望：/etc/learn_test/learn_audio_play、learn_camera_capture、
 learn_camera_preview、/usr/share/learn/Music/song.mp3、song.wav。
 
-## 6.2.8 uboot-env-learn
+#### 6.2.8 uboot-env-learn
 
 
 来源（只读）：
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/uboot-env.bb
-    /home/pp/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/files/fw_env.config.myd-lmx9x-11x11
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/uboot-env.bb
+    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/files/fw_env.config.myd-lmx9x-11x11
 官方对应：无（配置由 MYIR 的 U-Boot env 偏移决定；固定契约路径
 /etc/fw_env.config）。
 
@@ -4407,6 +4594,15 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 
     /dev/mmcblk0 0x700000 0x4000
     /dev/mmcblk0 0x704000 0x4000
+
+操作命令：
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files/fw_env.config.imx93-11x11-lpddr4x-evk-learn <<'EOF'
+    /dev/mmcblk0 0x700000 0x4000
+    /dev/mmcblk0 0x704000 0x4000
+    EOF
+    # 然后在 recipes-bsp/uboot-env-learn/ 下新建 uboot-env-learn.bb，写入下面完整内容
 
 recipe 完整内容：
 
@@ -4445,17 +4641,17 @@ recipe 完整内容：
 
 期望：输出两行 /dev/mmcblk0 0x700000 0x4000 和 0x704000 0x4000。
 
-## 6.2.9 cst-signing-tools-learn
+#### 6.2.9 cst-signing-tools-learn
 
 
 见 4.12（recipe 完整内容、文件复制、部署目录 cst-signing-learn、安全提醒）。
 
-## 6.2.10 optee-examples-learn
+#### 6.2.10 optee-examples-learn
 
 
 见 4.11（recipe 完整内容与验证）。
 
-## 6.2.11 运行时联动与修正记录
+#### 6.2.11 运行时联动与修正记录
 
 
 以下不是独立 recipe，但和上面的 recipe 一起工作：
@@ -4554,7 +4750,7 @@ recipe 完整内容：
 
 每个阶段完成后按该阶段命令验证，再做 git add/commit；不要全部写完才第一次
 运行 bitbake -p。下面所有提交命令都在 learn 工作区的
-/home/pp/project/learn/sources/meta-imx 或 learn/sources/meta-freescale
+~/project/learn/sources/meta-imx 或 learn/sources/meta-freescale
 的 -learn 分支执行；每个阶段 commit 后都要 `git push` 到你的 fork 分支
 （本节示例未重复写出的 push 也必须执行）。开始阶段 0 前必须先完成 2.0 节的
 hub 分支推送、manifest 推送和 learn repo sync。
@@ -4571,34 +4767,34 @@ hub 分支推送、manifest 推送和 learn repo sync。
 操作：
     1) 按 2.1 写 layer.conf，按 2.2 复制 COPYING.MIT、写 README.md；
     2) 按 2.4 写 tools/imx-setup-release-learn.sh，并 chmod 0755；
-    3) 在 /home/pp/project/learn 下以 source 方式运行（先完成 2.0 的 repo sync）：
-           cd /home/pp/project/learn
+    3) 在 ~/project/learn 下以 source 方式运行（先完成 2.0 的 repo sync）：
+           cd ~/project/learn
            EULA=1 DISTRO=fsl-imx-xwayland MACHINE=imx93-11x11-lpddr4x-evk-learn \
                source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
        脚本结束应打印 build-learn ready 和 MACHINE/DISTRO。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake-layers show-layers | tee /tmp/learn-layers.txt
     grep -E 'meta-learn|fsl-bsp-release|fsl-sdk-release|freescale-layer|swupdate' /tmp/learn-layers.txt
-    grep -E '/home/pp/project/hub/|/home/pp/project/imx/sources/meta-imx|/home/pp/project/imx/sources/meta-freescale|meta-myir' /tmp/learn-layers.txt
+    grep -E "$HOME/project/hub/|$HOME/project/imx/sources/meta-imx|$HOME/project/imx/sources/meta-freescale|meta-myir" /tmp/learn-layers.txt
     bitbake -p
 
 期望：
-    meta-learn 路径 /home/pp/project/learn/sources/meta-imx/meta-learn，priority 20；
-    fsl-bsp-release/fsl-sdk-release 路径 /home/pp/project/learn/sources/meta-imx，priority 8；
-    freescale-layer 路径 /home/pp/project/learn/sources/meta-freescale，priority 5；
+    meta-learn 路径 ~/project/learn/sources/meta-imx/meta-learn，priority 20；
+    fsl-bsp-release/fsl-sdk-release 路径 ~/project/learn/sources/meta-imx，priority 8；
+    freescale-layer 路径 ~/project/learn/sources/meta-freescale，priority 5；
     swupdate priority 6、meta-swupdate-ad priority 7，路径在 learn/sources 下；
     第二条 grep 无输出；
     bitbake -p 无 ERROR（如果报 layer 路径不存在，先在 learn 执行
     repo sync -j4，再按 2.3 清单检查目录，再重跑 setup 脚本）。
 
 提交：
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git add meta-learn/conf/layer.conf meta-learn/COPYING.MIT meta-learn/README.md \
             tools/imx-setup-release-learn.sh
     git commit -m "learn: add meta-learn layer and setup-learn script"
-    git push
+    git push -u origin walnascar-6.12.49-2.2.0-learn
 
 ### 7.1 阶段 1：meta-freescale 新 machine 文件
 
@@ -4609,18 +4805,18 @@ hub 分支推送、manifest 推送和 learn repo sync。
 
 操作：
     1) 按 3.2/3.3 照抄写入；
-    2) 按 3.4 在 kernel/U-Boot 源码仓库完成文件名改名（DTS、defconfig、
-       U-Boot defconfig/DTS/u-boot.dtsi）。源码改名是构建成功的前提；
-       不做源码改名时 bitbake -p 可以解析，但编译 kernel/u-boot 会找不到
-       新文件失败。
+    2) 按 3.4.1~3.4.3 在你自己的 kernel/U-Boot 源码 fork 中完成复制、
+       改名并 push；4.1/4.2 的 bbappend 会在 7.2 更新为你的 fork URL、
+       分支和实际 SRCREV。源码改名是构建成功的前提；不做源码改名时
+       bitbake -p 可以解析，但编译 kernel/u-boot 会找不到新文件失败。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
     bitbake -e virtual/kernel | grep -E '^MACHINE=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
     bitbake -e u-boot-imx | grep -E '^UBOOT_CONFIG=|^UBOOT_DTB_NAME=|^UBOOT_CONFIG_BASENAME=|^MACHINE='
     bitbake -e u-boot-imx | grep '^MACHINE_FEATURES='
-    git -C /home/pp/project/learn/sources/meta-freescale diff --name-status 3d2781ad..HEAD
+    git -C ~/project/learn/sources/meta-freescale diff --name-status 3d2781ad..HEAD
 
 注意：此阶段 IMX_KERNEL_CONFIG_AARCH64 仍会被官方 linux-imx recipe 的
 强赋值覆盖成 imx_v8_defconfig，这是正常的；做完 7.2 的 kernel append 后会
@@ -4628,10 +4824,11 @@ hub 分支推送、manifest 推送和 learn repo sync。
 git diff 期望只出现两个 A 文件，无 M/D。
 
 提交：
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git add conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
             conf/machine/include/imx93-evk-learn.inc
     git commit -m "learn: add imx93-11x11-lpddr4x-evk-learn machine"
+    git push -u origin walnascar-learn
 
 ### 7.2 阶段 2：kernel/U-Boot/libubootenv/packagegroup 元数据增量
 
@@ -4649,9 +4846,9 @@ git diff 期望只出现两个 A 文件，无 M/D。
     按 4.1~4.4 照抄写入；不触碰官方文件。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
-    bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^IMX_KERNEL_CONFIG_AARCH64=|^KBRANCH='
+    bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^IMX_KERNEL_CONFIG_AARCH64=|^KBRANCH=|^KBUILD_DEFCONFIG'
     bitbake -e u-boot-imx | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH='
     bitbake -e u-boot-imx-tools | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH='
     bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
@@ -4660,21 +4857,23 @@ git diff 期望只出现两个 A 文件，无 M/D。
     grep -n 'DEFAULT_ENV_FILE' tmp/work/*/libubootenv/*/git/src/fw_printenv.c
 
 期望：
-    kernel SRC_URI/SRCREV/SRCBRANCH 为 MYIR 仓库和 develop_6.12.49；
-    IMX_KERNEL_CONFIG_AARCH64 与 KBUILD_DEFCONFIG:mx9-nxp-bsp 均为
+    kernel SRC_URI/SRCREV/SRCBRANCH 为你的 kernel fork（3.4.1）和
+        develop_6.12.49-learn，SRCREV 等于该源码仓库 HEAD；
+    IMX_KERNEL_CONFIG_AARCH64 与 KBUILD_DEFCONFIG 均为
         imx93-11x11-evk-learn_defconfig；
     u-boot-imx 和 u-boot-imx-tools 的 UBOOT_SRC/SRCBRANCH/SRCREV 都是
-        MYIR 值；默认无 ahab.cfg；
+        你的 U-Boot fork（3.4.1）和 develop_v2025.04-learn，SRCREV 等于
+        该源码仓库 HEAD；默认无 ahab.cfg；
     libubootenv SRC_URI 含 learn patch，源码 DEFAULT_ENV_FILE 已改为
         "/etc/u-boot-imx-initial-env"；
     packagegroup RDEPENDS 不含 connman*。
 
 提交（可拆成 3 个提交）：
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git add meta-learn/recipes-kernel/linux
-    git commit -m "learn: use MYIR kernel fork and learn defconfig"
+    git commit -m "learn: use fork kernel and learn defconfig"
     git add meta-learn/recipes-bsp/u-boot
-    git commit -m "learn: use MYIR u-boot fork and enable ahab.cfg conditionally"
+    git commit -m "learn: use fork u-boot and enable ahab.cfg conditionally"
     git add meta-learn/recipes-bsp/libubootenv \
             meta-learn/recipes-core/packagegroups
     git commit -m "learn: adjust libubootenv default env and testapps packagegroup"
@@ -4701,7 +4900,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
     recipe，不改官方 systemd_%.bbappend。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
     bitbake-layers show-appends | grep -E 'udev-extraconf|psplash|busybox'
     bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
@@ -4718,7 +4917,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
     busybox/simple-learn.script 解析到 meta-learn；四个 recipe 构建成功。
 
 提交：
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git add meta-learn/recipes-core/systemd meta-learn/recipes-core/udev \
             meta-learn/recipes-core/psplash meta-learn/recipes-core/busybox
     git commit -m "learn: add system integration config (systemd/udev/psplash/busybox)"
@@ -4750,7 +4949,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
        bitbake 放到阶段 5（core-image-learn 创建之后）执行。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake-layers show-recipes | grep -E 'auto-wifi-learn|board-info-learn|fac-burn-learn|myir-tools-learn|lvgl-demo-learn|ppp-quectel-learn|uboot-env-learn|optee-examples-learn|cst-signing-tools-learn|myir-test-function-learn|autorun-script-learn'
     bitbake -p
     bitbake auto-wifi-learn autorun-script-learn board-info-learn \
@@ -4767,13 +4966,17 @@ git diff 期望只出现两个 A 文件，无 M/D。
       已写 LAYERDEPENDS meta-arm。
 
 提交：
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git add meta-learn/recipes-connectivity meta-learn/recipes-core/autorun-script-learn \
             meta-learn/recipes-core/board-info-learn meta-learn/recipes-bsp/fac-burn-learn \
             meta-learn/recipes-graphics meta-learn/recipes-devtools \
             meta-learn/recipes-support/myir-tools-learn meta-learn/recipes-bsp/uboot-env-learn
     git commit -m "learn: add learn-specific private recipes"
-    git add meta-learn/recipes-bsp/cst-signing-tools-learn meta-learn/recipes-security
+    # 注意：不要把 learn-crts-key.tar.gz 加入 git（按 4.12.2 先用 .git/info/exclude 忽略）
+    git add meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb \
+            meta-learn/recipes-bsp/cst-signing-tools-learn/files/*.txt \
+            meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses/GPL-2 \
+            meta-learn/recipes-security
     git commit -m "learn: add cst signing tools and optee examples learn recipes"
 
 ### 7.5 阶段 5：主镜像 core-image-learn 与烧录镜像 core-image-burn-learn
@@ -4788,7 +4991,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
     创建的 recipe PN 完全一致。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
     bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES=|^DOCKER='
     bitbake -e core-image-burn-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
@@ -4803,7 +5006,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
         IMAGE_INSTALL 不含 udev-extraconf，含 fac-burn-learn、board-info-learn 等。
 
 提交：
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git add meta-learn/recipes-fsl/images
     git commit -m "learn: add core-image-learn and core-image-burn-learn"
 
@@ -4822,11 +5025,11 @@ git diff 期望只出现两个 A 文件，无 M/D。
     learn-swupdate.sh/service。
 
 验证：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
     bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
     bitbake -c unpack -f swupdate
-    diff -u /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
+    diff -u ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
         tmp/work/*/swupdate/*/sources-unpack/defconfig
     bitbake swupdate
     grep -RIn 'CONFIG_SIGALG_RAWRSA\|CONFIG_DOWNLOAD_SSL\|CONFIG_HW_COMPATIBILITY_FILE\|CONFIG_SW_VERSIONS_FILE' \
@@ -4845,7 +5048,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
     /etc/learn-board-part-info.conf、/etc/learn-swupdate.sh。
 
 提交：
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git add meta-learn/recipes-support/swupdate
     git commit -m "learn: add SWUpdate config override and runtime files"
 
@@ -4866,7 +5069,7 @@ git diff 期望只出现两个 A 文件，无 M/D。
     保持注释（默认关闭）。
 
 验证（默认关闭）：
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
     bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
     bitbake cst-signing-tools-learn
@@ -4889,7 +5092,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
     #    并用 bitbake -e imx-boot 确认 UBOOT_SIGN_ENABLE 回到 0。
 
 提交：
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git add meta-learn/recipes-bsp/imx-mkimage
     git commit -m "learn: add imx-boot signing append with KERNEL_DEVICETREE_BASENAME suffix"
 
@@ -4913,8 +5116,8 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 
     commit 1  learn: add meta-learn layer and setup-learn script
     commit 2  learn: add imx93-11x11-lpddr4x-evk-learn machine (meta-freescale)
-    commit 3  learn: use MYIR kernel fork and learn defconfig
-    commit 4  learn: use MYIR u-boot fork and enable ahab.cfg conditionally
+    commit 3  learn: use fork kernel and learn defconfig
+    commit 4  learn: use fork u-boot and enable ahab.cfg conditionally
     commit 5  learn: adjust libubootenv default env and testapps packagegroup
     commit 6  learn: add system integration config (systemd/udev/psplash/busybox)
     commit 7  learn: add learn-specific private recipes
@@ -4952,7 +5155,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 #### 8.1.2 learn/sources/meta-freescale 验收命令
 
 
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git status --short
     git diff --name-status 3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
     git diff --summary 3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
@@ -4966,7 +5169,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 #### 8.1.3 learn/sources/meta-imx 验收命令
 
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git status --short
     git diff --name-status 1cfbbb8f9ce1d6071775ea6083b79d98597c8206..HEAD
     git diff --summary 1cfbbb8f9ce1d6071775ea6083b79d98597c8206..HEAD
@@ -5005,13 +5208,13 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 ### 8.2 BitBake 验证命令与期望结果
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
 
     # 1) layer 唯一性和路径
     bitbake-layers show-layers | tee /tmp/learn-layers.txt
     grep -E 'meta-learn|fsl-bsp-release|fsl-sdk-release|freescale-layer|swupdate' /tmp/learn-layers.txt
-    grep -E '/home/pp/project/hub/|/home/pp/project/imx/sources/meta-imx|/home/pp/project/imx/sources/meta-freescale|meta-myir' /tmp/learn-layers.txt
-    # 期望：meta-learn priority 20 在 /home/pp/project/learn/sources/meta-imx；
+    grep -E "$HOME/project/hub/|$HOME/project/imx/sources/meta-imx|$HOME/project/imx/sources/meta-freescale|meta-myir" /tmp/learn-layers.txt
+    # 期望：meta-learn priority 20 在 ~/project/learn/sources/meta-imx；
     #       fsl-bsp-release/fsl-sdk-release priority 8 在 learn/sources/meta-imx；
     #       freescale-layer priority 5 在 learn/sources/meta-freescale；
     #       swupdate priority 6、meta-swupdate-ad priority 7，均在 learn/sources 下；
@@ -5026,7 +5229,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
     # 期望：全部列出，且核心/镜像 recipe 来源为 meta-learn。
 
     # 4) 关键变量最终值
-    bitbake -e virtual/kernel | grep -E '^MACHINE=|^LINUX_IMX_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH=|^KBRANCH=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG:mx9-nxp-bsp='
+    bitbake -e virtual/kernel | grep -E '^MACHINE=|^LINUX_IMX_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH=|^KBRANCH=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG'
     bitbake -e u-boot-imx | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH=|^UBOOT_CONFIG=|^UBOOT_DTB_NAME=|^UBOOT_CONFIG_BASENAME='
     bitbake -e u-boot-imx-tools | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH='
     bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
@@ -5050,7 +5253,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
     grep -n 'DEFAULT_ENV_FILE' tmp/work/*/libubootenv/*/git/src/fw_printenv.c
     bitbake -c unpack -f udev-extraconf
     grep -n 'should_ignore_mmcblk0_partition' tmp/work/*/udev-extraconf/*/sources-unpack/mount.sh
-    diff -u /home/pp/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
+    diff -u ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
         tmp/work/*/swupdate/*/sources-unpack/defconfig
 
 ### 8.3 产物 / rootfs / 上板检查
@@ -5059,7 +5262,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 #### 8.3.1 部署目录产物
 
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/
 
 期望看到（按实际构建目标）：
@@ -5078,7 +5281,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 
 找到 rootfs 目录并在其中检查：
 
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     ROOTFS=$(find tmp/work -type d -path '*/core-image-learn/*/rootfs' | head -1)
     echo "ROOTFS=$ROOTFS"
     ls "$ROOTFS/etc/hwrevision" \
@@ -5159,12 +5362,12 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 
 先在 learn 的两个工作仓库确认当前 remote 和提交：
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git remote -v
     git log --oneline -5
     git tag -l 'rel_imx_*' | tail
 
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git remote -v
     git log --oneline -5
 
@@ -5174,11 +5377,11 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
 
 如果 git remote -v 里没有对应 remote，按下面添加（已有则不要重复添加）：
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git remote add nxp https://github.com/nxp-imx/meta-imx.git
     git fetch nxp --tags
 
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git remote add community https://github.com/Freescale/meta-freescale.git
     git fetch community
 
@@ -5191,12 +5394,12 @@ rebase 后的新提交要 push 到 origin 的 -learn 分支。
 
 升级前先在两个仓库各打一个本地备份分支：
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git switch walnascar-6.12.49-2.2.0-learn
     git branch -f learn-before-upgrade HEAD
     git fetch nxp --tags
 
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git switch walnascar-learn
     git branch -f learn-before-upgrade HEAD
     git fetch community
@@ -5205,23 +5408,23 @@ rebase 后的新提交要 push 到 origin 的 -learn 分支。
 新 meta-freescale 官方提交是 <new-meta-freescale-revision>（从新 manifest
 或官方 release 拿到），执行：
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git switch walnascar-6.12.49-2.2.0-learn
     git rebase --onto rel_imx_<新版本> rel_imx_6.12.49_2.2.0
 
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git switch walnascar-learn
     git rebase --onto <new-meta-freescale-revision> \
         3d2781ad200846183ee3f3391f49512d0ef1b529
 
 rebase 后核对每个 learn 提交是否完整保留、有没有意外改变：
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git range-diff rel_imx_6.12.49_2.2.0..learn-before-upgrade \
         rel_imx_<新版本>..walnascar-6.12.49-2.2.0-learn
     git log --oneline rel_imx_<新版本>..HEAD
 
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git range-diff 3d2781ad200846183ee3f3391f49512d0ef1b529..learn-before-upgrade \
         <new-meta-freescale-revision>..walnascar-learn
 
@@ -5231,10 +5434,10 @@ rebase 后核对每个 learn 提交是否完整保留、有没有意外改变：
 
 rebase 完成并验证后，把重写后的分支推到你的 fork：
 
-    cd /home/pp/project/learn/sources/meta-imx
+    cd ~/project/learn/sources/meta-imx
     git push --force-with-lease origin walnascar-6.12.49-2.2.0-learn
 
-    cd /home/pp/project/learn/sources/meta-freescale
+    cd ~/project/learn/sources/meta-freescale
     git push --force-with-lease origin walnascar-learn
 
 注意：--force-with-lease 只用于你自己的 fork 上的 -learn 分支，绝不要推到
@@ -5251,7 +5454,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
      新官方基线时，project 的 path/remote/branch 名没变，manifest 不需要
      为此改动（分支 revision 会自动跟随新提交）。
   2) 在 learn 执行：
-           cd /home/pp/project/learn
+           cd ~/project/learn
            repo init -u git@github.com:fourworld/imx-manifest.git \
                -b imx-linux-walnascar -m imx-6.12.49-2.2.0_learn.xml
            repo sync -j4
@@ -5260,7 +5463,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
      分支且包含刚 push 的提交。
   3) 重新执行 2.4 的 setup 脚本生成/更新 build-learn/conf/bblayers.conf
      （脚本使用 learn 工作区相对路径，不需要修改工作区路径）：
-           cd /home/pp/project/learn
+           cd ~/project/learn
            EULA=1 DISTRO=fsl-imx-xwayland \
            MACHINE=imx93-11x11-lpddr4x-evk-learn \
            source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
@@ -5275,6 +5478,11 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 #### 8.4.4 官方升级后的高频检查项
 
 
+    - kernel/U-Boot 源码 fork（3.4.1 创建）：
+      MYIR-Dev 上游有新提交时，先在你的 fork 分支合并/摘取新提交，再重新
+      确认 3.4.2/3.4.3 的 DTS/defconfig 改名与 Makefile 修改仍完整；
+      push 后把新的 git rev-parse HEAD 写回 4.1/4.2 的 SRCREV，并验证
+      bitbake -e virtual/kernel、u-boot-imx、u-boot-imx-tools 的地址与提交号。
     - machine include/board conf 变量：
       KERNEL_DEVICETREE_BASENAME、KERNEL_DEVICETREE、UBOOT_CONFIG_BASENAME、
       UBOOT_CONFIG、IMXBOOT_TARGETS、MACHINE_FEATURES/MACHINE_FIRMWARE；
@@ -5350,23 +5558,23 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
               ${BSPDIR}/sources/meta-imx/meta-imx-bsp 等四个官方子层
               ${BSPDIR}/sources/meta-imx/meta-learn
               ${BSPDIR}/sources/meta-freescale
-          不要加入 /home/pp/project/hub/meta-imx、hub/meta-freescale、
-          /home/pp/project/imx/sources/meta-imx 或 meta-freescale、meta-myir；
+          不要加入 ~/project/hub/meta-imx、hub/meta-freescale、
+          ~/project/imx/sources/meta-imx 或 meta-freescale、meta-myir；
           用 bitbake-layers show-layers 核对所有路径都在
-          /home/pp/project/learn/sources/ 下。
+          ~/project/learn/sources/ 下。
 
 5) 用 myir-setup-release.sh 或官方 imx-setup-release.sh 生成 build-learn
     症状：前者会 hook_in_layer meta-myir 并删除 sources/meta-freescale 同名
           machine 文件；后者仍加入 sources/meta-imx 路径。
     处理：只用 learn/sources/meta-imx/tools/imx-setup-release-learn.sh，
-          以 source 方式在 /home/pp/project/learn 下运行：
-              cd /home/pp/project/learn
+          以 source 方式在 ~/project/learn 下运行：
+              cd ~/project/learn
               source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
 
 6) setup-learn 脚本执行方式不对
     症状：报找不到文件，或 bitbake 不在 build-learn，或 echo 的 MACHINE 为空。
     处理：
-        - 必须在 /home/pp/project/learn 下 source 执行，不要 sh/./ 执行；
+        - 必须在 ~/project/learn 下 source 执行，不要 sh/./ 执行；
         - 脚本内部用 LEARN_CWD/LEARN_WS/LEARN_MACHINE/LEARN_DISTRO 保存变量，因为
           setup-environment 结束时会 unset CWD/MACHINE/DISTRO；不要改回直接
           使用 $CWD/$MACHINE 的版本；
@@ -5541,9 +5749,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     原因：只改了 hub/imx-manifest 工作区，没有 commit + push 到 origin；
           learn/.repo/manifests 来自远端 clone，不是直接读 hub 工作区。
     处理：
-        - 在 /home/pp/project/hub/imx-manifest 上 git add/commit/push
+        - 在 ~/project/hub/imx-manifest 上 git add/commit/push
           imx-linux-walnascar 分支；
-        - 在 /home/pp/project/learn 重新执行 repo init -m
+        - 在 ~/project/learn 重新执行 repo init -m
           imx-6.12.49-2.2.0_learn.xml，再 repo sync -j4；
         - 用 git -C sources/meta-imx log --oneline -1 核对是否为新提交。
 
@@ -5569,14 +5777,25 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
           -learn 分支（git switch ... 或 git switch -c ... --track origin/...），
           再提交并 git push -u origin <分支>；避免在 detached HEAD 上直接改。
 
-### 9.2 最终检查清单
+### 30) 把含私钥的 learn-crts-key.tar.gz 提交/推送到公开 fork
+    检查：
+        git -C ~/project/learn/sources/meta-imx ls-files | grep learn-crts-key
+        git -C ~/project/learn/sources/meta-imx status --short | grep learn-crts-key
+    处理：
+        - 尚未 push：按 4.12.2 把它加入 .git/info/exclude，执行
+          `git rm --cached meta-learn/recipes-bsp/cst-signing-tools-learn/files/learn-crts-key.tar.gz`，
+          重新提交；确认 git status 不再显示它；
+        - 已经 push：视为私钥泄露，立即更换/重新生成签名密钥（PKI），
+          并使用 git filter-repo/BFG 清理历史后强推；通知所有已 clone 的使用者。
+
+9.2 最终检查清单
 
 
     [ ] hub/meta-imx 的 walnascar-6.12.49-2.2.0-learn 已 push 到 fork
     [ ] hub/meta-freescale 的 walnascar-learn 已 push 到 fork
     [ ] hub/imx-manifest 的 _learn.xml 已改为 fork remote + 分支名 revision
         并 commit + push 到 origin
-    [ ] 在 /home/pp/project/learn 执行 repo sync 成功；
+    [ ] 在 ~/project/learn 执行 repo sync 成功；
         sources/meta-imx、sources/meta-freescale 在正确 -learn 分支
     [ ] 2.0 之后只修改 learn/sources 下的两个仓库，hub 未再修改
     [ ] learn/sources/meta-freescale 只有 2 个新增 machine 文件，无 M/D/mode change
@@ -5584,14 +5803,16 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         tools/imx-setup-release-learn.sh
     [ ] meta-learn 在 BBLAYERS 中，priority 20，collection 唯一
     [ ] BBLAYERS 全部在 learn/sources 下；不含 hub 路径、旧 imx 路径或 meta-myir
-    [ ] setup-learn 脚本在 /home/pp/project/learn 下以 source 方式运行成功，
+    [ ] setup-learn 脚本在 ~/project/learn 下以 source 方式运行成功，
         build-learn 目录生成
     [ ] learn/sources 两个仓库的新增提交已 commit 并 push 到 fork
     [ ] MACHINE=imx93-11x11-lpddr4x-evk-learn
     [ ] 新 machine include/conf 按官方文件 require 复用，覆盖变量完整
-    [ ] Kernel DTS/defconfig 和 U-Boot defconfig/DTS 源码侧已按 3.4 改名
-    [ ] linux-imx 6.12 append 覆盖 MYIR kernel URL/分支/SRCREV/defconfig
-    [ ] u-boot-imx 和 u-boot-imx-tools 两个 append 都覆盖 MYIR U-Boot 源；
+    [ ] Kernel/U-Boot 源码 fork 已按 3.4.1 创建、改名并 push；
+        SRCREV 为实际推送提交号
+    [ ] Kernel DTS/defconfig 和 U-Boot defconfig/DTS 源码侧已按 3.4.2/3.4.3 改名
+    [ ] linux-imx 6.12 append 覆盖你的 kernel fork URL/分支/SRCREV/defconfig
+    [ ] u-boot-imx 和 u-boot-imx-tools 两个 append 都覆盖你的 U-Boot fork 源；
         secure-boot 条件加入 ahab.cfg
     [ ] libubootenv append + patch 生效，默认 env 路径为
         /etc/u-boot-imx-initial-env
@@ -5600,7 +5821,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] swupdate defconfig 覆盖和 /etc/swupdate.cfg、/etc/swu_public.pem 已核对
     [ ] imx-boot 签名 append 默认关闭；开启测试可生成 4 个 os_cntr_signed*.bin；
         cst 缺失会 bbfatal
-    [ ] cst-signing-tools-learn 部署到 cst-signing-learn，S=UNPACKDIR/crts-key
+    [ ] cst-signing-tools-learn 部署到 cst-signing-learn，S=UNPACKDIR/crts-key；
+        learn-crts-key.tar.gz 已用 .git/info/exclude 忽略，未进入 git 提交
     [ ] 私有 recipe 全部按 -learn 命名，files/ 布局和安装路径一致
     [ ] core-image-learn / core-image-burn-learn 成功构建
     [ ] IMAGE_BASENAME 与部署产物为 core-image-learn / core-image-burn-learn
@@ -5639,7 +5861,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     .swu hardware-compatibility 旧 MACHINE              新 MACHINE（重新生成 .swu）
     Kernel DTS 目录 myir/                              Kernel DTS 目录 freescale/
     U-Boot dts 目录 myir/                              U-Boot dts 目录 freescale/
-    U-Boot board/myir 目录与内部符号                    本轮保持（见 3.4.2），不参与 meta 变量映射
+    U-Boot board/myir 目录与内部符号                    本轮保持（见 3.4.3），不参与 meta 变量映射
 
 ### A.2 recipe / package / 镜像
 
@@ -5807,11 +6029,11 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 
 
     # 1) 官方文件零修改（提交后检查；提交前额外看 git status --short）
-    git -C /home/pp/project/learn/sources/meta-freescale status --short
-    git -C /home/pp/project/learn/sources/meta-freescale diff --name-status \
+    git -C ~/project/learn/sources/meta-freescale status --short
+    git -C ~/project/learn/sources/meta-freescale diff --name-status \
         3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
-    git -C /home/pp/project/learn/sources/meta-imx status --short
-    git -C /home/pp/project/learn/sources/meta-imx diff --name-status \
+    git -C ~/project/learn/sources/meta-imx status --short
+    git -C ~/project/learn/sources/meta-imx diff --name-status \
         1cfbbb8f9ce1d6071775ea6083b79d98597c8206..HEAD
 
     # 2) 检查 learn 新文件里是否残留旧 MYIR 运行时/镜像/旧 recipe 名
@@ -5820,13 +6042,13 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     #    除这两处外不应有输出。
     grep -RIn --exclude-dir=.git \
         -E 'myd-lmx9x-11x11|myir-image-(emmc|burn)|myir-fac-burn|myir-lvgl|myir-swupdate|/etc/myir_|ifup_wifi_|(^|[^a-z-])quectel-dial|myir_audio_play|myir_camera_|myir_lvgl|/usr/share/myir' \
-        /home/pp/project/learn/sources/meta-imx/meta-learn \
-        /home/pp/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh \
-        /home/pp/project/learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
-        /home/pp/project/learn/sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
+        ~/project/learn/sources/meta-imx/meta-learn \
+        ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh \
+        ~/project/learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
+        ~/project/learn/sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
 
     # 3) 检查 layer/append/recipe 和最终变量
-    cd /home/pp/project/learn/build-learn
+    cd ~/project/learn/build-learn
     bitbake -p
     bitbake-layers show-layers
     bitbake-layers show-appends
