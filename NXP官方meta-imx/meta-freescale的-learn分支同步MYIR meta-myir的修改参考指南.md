@@ -1147,20 +1147,32 @@ MYIR 怎么做：
     sources/meta-swupdate-imx 或 sources/meta-swupdate 目录存在，就把它们
     追加到 BBLAYERS。
 
-我们（meta-learn）怎么做：
+我们（meta-learn）怎么做：以官方脚本为模板做最小修改（详细脚本见 2.4）：
 
-    不使用官方脚本，也不使用 myir-setup-release.sh（避免触发
-    hook_in_layer 删官方文件）。我们在 2.4 的新脚本中直接生成完整的
-    build-learn/conf/bblayers.conf：
-        - learn 工作区根目录就是 BSPDIR（~/project/learn）；
-        - 所有 layer 都在 learn/sources/ 下，统一写 ${BSPDIR}/sources/...；
-        - meta-imx 四个官方 layer 来自 learn/sources/meta-imx，后面跟着
-          meta-learn（也在 learn/sources/meta-imx/meta-learn）；
-        - meta-freescale 来自 learn/sources/meta-freescale；
-        - 不出现 ~/project/hub/...、~/project/imx/sources/...
-          或 sources/meta-myir/meta-myir-*。
+    1) 基础 bblayers.conf 不手写：由 sources/base/setup-environment 根据
+       sources/base/conf/bblayers.conf 模板生成，模板里已经包含：
+           poky/meta、poky/meta-poky
+           meta-openembedded/meta-oe、meta-multimedia、meta-python
+           meta-freescale、meta-freescale-3rdparty、meta-freescale-distro
+    2) 官方 imx-setup-release.sh 在基础模板之后，用 echo 追加 meta-imx 四个
+       子层、meta-nxp-demo-experience、meta-nxp-connectivity 两个子层，
+       以及 meta-arm、meta-clang、meta-openembedded 其他子层、meta-qt6、
+       meta-security、meta-virtualization、meta-freescale-ml。
+    3) 我们相对官方脚本只做下面几处修改：
+       - 把 hook_in_layer 换成只写 BBLAYERS 的 add_layer 函数：
+         官方 hook_in_layer 会调用 machine_overrides/bbclass_overrides，
+         并 rm 删除 sources/meta-freescale 里的同名 machine 文件，违反
+         “官方原文件只读”原则；add_layer 只追加一行，不删除任何文件。
+       - 在 meta-imx/meta-imx-v2x 之后追加：
+             add_layer meta-imx/meta-learn
+       - 保留 MYIR setup 脚本末尾按目录存在与否追加 meta-swupdate-imx /
+         meta-swupdate 的逻辑（路径写成 ../sources/...，因为执行时已进入
+         build-learn 目录）。
+    4) 不把 hook_in_layer 用于 meta-imx 等层后，官方那些 layer 仍通过
+       add_layer 正常进入 BBLAYERS；其它层顺序保持与官方脚本一致。
 
-build-learn/conf/bblayers.conf 需要包含：
+最终 build-learn/conf/bblayers.conf 应包含（基础模板部分 + 脚本追加部分）：
+
 
     # 基础 Yocto / OE
     ${BSPDIR}/sources/poky/meta
@@ -1227,161 +1239,254 @@ build-learn/conf/bblayers.conf 需要包含：
 
     ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh
 
-参考（只读，不修改）：
+模板来源（只读，不修改）：
 
     ~/project/learn/sources/meta-imx/tools/imx-setup-release.sh
-        （官方 setup 脚本）
+        （主模板：用法、参数解析、setup-environment 调用、local.conf/
+          bblayers.conf 备份恢复、追加各 layer 的写法都来自它）
+    ~/project/learn/sources/meta-imx/tools/setup-utils.sh
+        （了解 hook_in_layer 为什么不能直接用：它会删除上游 machine/bbclass）
     ~/project/learn/sources/base/setup-environment
-        （生成 build 目录的公共脚本）
+        （官方脚本和本脚本共同调用的 build 目录初始化脚本）
     ~/project/imx/sources/meta-myir/tools/myir-setup-release.sh
-        （旧工作区里的 MYIR 改动方式，仅参考）
+        （旧工作区里的 MYIR 脚本：末尾条件追加 swupdate 两层的写法来自它）
 
-官方脚本的关键步骤是：
+做法：复制官方 imx-setup-release.sh 作为模板，只做下面这些最小修改，
+不要在脚本里重新发明一套构建目录逻辑：
 
-    FSL_EULA_FILE=$CWD/sources/meta-imx/LICENSE.txt
-    DISTRO=$FSLDISTRO MACHINE=$MACHINE . ./setup-environment $BUILD_DIR
-    然后 hook_in_layer 把 sources/meta-imx/... 追加到 bblayers.conf。
+    官方脚本原内容                                learn 脚本的修改
+    --------------------------------------------  ----------------------------------------------
+    PROGNAME="setup-environment"                  不变（调用 repo 生成的
+                                                  setup-environment 软链接；
+                                                  若缺失先 repo sync 恢复）
+    FSL_EULA_FILE=$CWD/sources/meta-imx/LICENSE.txt  不变（learn 工作区里
+                                                  meta-imx 也在 sources/meta-imx）
+    default BUILD_DIR='build'                     改为 'build-learn'
+    default MACHINE='imx6qpsabresd'               改为 'imx93-11x11-lpddr4x-evk-learn'
+    hook_in_layer meta-imx/... 等                 改为 add_layer meta-imx/...
+                                                  （只追加 BBLAYERS，不 rm 任何官方文件）
+    未包含 meta-learn                             add_layer meta-imx/meta-learn
+                                                  （放在 meta-imx-v2x 之后）
+    未包含 swupdate 两层                          末尾按 ../sources/... 目录存在与否
+                                                  追加 meta-swupdate-imx / meta-swupdate
+                                                  （与 MYIR 脚本相同）
+    local.conf/bblayers.conf 的 .org 备份恢复      保持不变（官方行为：重复运行会先把
+                                                  local.conf/bblayers.conf 恢复成首次
+                                                  备份，再重新追加；手工修改请写到
+                                                  site.conf 或备份后修改）
 
-MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在末尾按
-目录存在与否追加 meta-swupdate-imx / meta-swupdate。
-
-我们的 learn 脚本不 source 这两个脚本直接改写它们，而是新建一份，
-创建命令（可复制执行）：
+从这一节开始，脚本内容已经被包在可复制执行的创建命令里，直接执行：
 
     mkdir -p ~/project/learn/sources/meta-imx/tools
     cat > ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh <<'LEARN_EOF'
     #!/bin/sh
+    #
+    # Learn build environment setup script.
+    # Derived from official sources/meta-imx/tools/imx-setup-release.sh.
+    #
+    # Changes vs official:
+    #   1) default BUILD_DIR is build-learn, default MACHINE is imx93-11x11-lpddr4x-evk-learn
+    #   2) hook_in_layer is replaced by add_layer (only appends BBLAYERS; never deletes upstream files)
+    #   3) add meta-learn layer after meta-imx-v2x
+    #   4) append meta-swupdate-imx / meta-swupdate layers conditionally (same as MYIR setup script)
+    #
     # Usage (run from ~/project/learn):
     #   EULA=1 DISTRO=fsl-imx-xwayland \
     #   MACHINE=imx93-11x11-lpddr4x-evk-learn \
     #   source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
-    #
-    # 必须以 source 方式运行，不要用 sh 或 ./ 运行，否则导出的环境变量
-    # 和切换后的目录不会留在当前 shell。
 
-    OPTIND=1
-    LEARN_CWD="$(pwd)"
-    BUILD_DIR="build-learn"
-    while getopts "b:" opt; do
-        case "$opt" in
-            b) BUILD_DIR="$OPTARG" ;;
-            *) echo "Usage: source ... [-b build-dir]"; return 1 ;;
+    . sources/meta-imx/tools/setup-utils.sh
+
+    CWD=`pwd`
+    PROGNAME="setup-environment"
+
+    usage()
+    {
+        echo -e "\nUsage: source imx-setup-release-learn.sh [-b build-dir] [-h]"
+        echo "    default build-dir: build-learn"
+        echo "    default machine:   imx93-11x11-lpddr4x-evk-learn"
+    }
+
+    clean_up()
+    {
+        unset CWD BUILD_DIR FSLDISTRO
+        unset fsl_setup_help fsl_setup_error fsl_setup_flag
+        unset usage clean_up
+    }
+
+    # parse options
+    OLD_OPTIND=$OPTIND
+    unset FSLDISTRO
+    while getopts "b:h" fsl_setup_flag
+    do
+        case $fsl_setup_flag in
+            b) BUILD_DIR="$OPTARG"
+               echo -e "\n Build directory is " $BUILD_DIR
+               ;;
+            h) fsl_setup_help='true'
+               ;;
+            \?) fsl_setup_error='true'
+                ;;
         esac
     done
-    shift $((OPTIND - 1))
-
-    if [ ! -f "${LEARN_CWD}/sources/base/setup-environment" ] || \
-       [ ! -d "${LEARN_CWD}/sources/meta-imx" ] || \
-       [ ! -d "${LEARN_CWD}/sources/meta-freescale" ]; then
-        echo "ERROR: run this script from ~/project/learn after repo sync"
-        return 1
+    shift $((OPTIND-1))
+    if [ $# -ne 0 ]; then
+        fsl_setup_error=true
+        echo -e "Invalid command line ending: '$@'"
+    fi
+    OPTIND=$OLD_OPTIND
+    if test $fsl_setup_help; then
+        usage && clean_up && return 1
+    elif test $fsl_setup_error; then
+        clean_up && return 1
     fi
 
-    : "${DISTRO:=fsl-imx-xwayland}"
-    : "${MACHINE:=imx93-11x11-lpddr4x-evk-learn}"
-    LEARN_DISTRO="${DISTRO}"
-    LEARN_MACHINE="${MACHINE}"
-    LEARN_WS="${LEARN_CWD}"
-
-    # learn/sources/meta-imx 里的 EULA 文件
-    export FSL_EULA_FILE="${LEARN_WS}/sources/meta-imx/LICENSE.txt"
-    if [ ! -f "${FSL_EULA_FILE}" ]; then
-        echo "ERROR: EULA file not found: ${FSL_EULA_FILE}"
-        return 1
+    if [ -z "$DISTRO" ]; then
+        if [ -z "$FSLDISTRO" ]; then
+            FSLDISTRO='fsl-imx-xwayland'
+        fi
+    else
+        FSLDISTRO="$DISTRO"
     fi
 
-    # 用 base/setup-environment 创建 build 目录与 local.conf。
-    # 它会在结束时 unset CWD/DISTRO/MACHINE，所以上面先把需要的值
-    # 保存到 LEARN_* 变量中。
-    EULA="${EULA:-1}" DISTRO="${LEARN_DISTRO}" MACHINE="${LEARN_MACHINE}" \
-        . "${LEARN_WS}/sources/base/setup-environment" "${BUILD_DIR}"
-    rc=$?
-    [ $rc -ne 0 ] && return $rc
-
-    cd "${LEARN_WS}/${BUILD_DIR}" || return 1
-
-    # 与官方/MYIR 一致的 Debian 打包和 package-management；
-    # 用标记行保证重复运行脚本不会重复追加。
-    if ! grep -q '^# ---- learn build settings ----$' conf/local.conf; then
-        cat >> conf/local.conf <<'EOF'
-
-    # ---- learn build settings ----
-    PACKAGE_CLASSES = "package_deb"
-    EXTRA_IMAGE_FEATURES += "package-management"
-    EOF
+    if [ -z "$BUILD_DIR" ]; then
+        BUILD_DIR='build-learn'
     fi
 
-    # 直接生成完整的 bblayers.conf，避免 hook_in_layer 删除官方文件。
-    cat > conf/bblayers.conf <<EOF
-    LCONF_VERSION = "7"
-    BBPATH = "\${TOPDIR}"
-    BSPDIR := "${LEARN_WS}"
-    BBFILES ?= ""
-    BBLAYERS = " \
-      \${BSPDIR}/sources/poky/meta \
-      \${BSPDIR}/sources/poky/meta-poky \
-      \${BSPDIR}/sources/meta-openembedded/meta-oe \
-      \${BSPDIR}/sources/meta-openembedded/meta-multimedia \
-      \${BSPDIR}/sources/meta-openembedded/meta-python \
-      \${BSPDIR}/sources/meta-freescale \
-      \${BSPDIR}/sources/meta-freescale-3rdparty \
-      \${BSPDIR}/sources/meta-freescale-distro \
-      \${BSPDIR}/sources/meta-imx/meta-imx-bsp \
-      \${BSPDIR}/sources/meta-imx/meta-imx-sdk \
-      \${BSPDIR}/sources/meta-imx/meta-imx-ml \
-      \${BSPDIR}/sources/meta-imx/meta-imx-v2x \
-      \${BSPDIR}/sources/meta-imx/meta-learn \
-      \${BSPDIR}/sources/meta-nxp-demo-experience \
-      \${BSPDIR}/sources/meta-nxp-connectivity/meta-nxp-matter-baseline \
-      \${BSPDIR}/sources/meta-nxp-connectivity/meta-nxp-openthread \
-      \${BSPDIR}/sources/meta-arm/meta-arm \
-      \${BSPDIR}/sources/meta-arm/meta-arm-toolchain \
-      \${BSPDIR}/sources/meta-clang \
-      \${BSPDIR}/sources/meta-openembedded/meta-gnome \
-      \${BSPDIR}/sources/meta-openembedded/meta-networking \
-      \${BSPDIR}/sources/meta-openembedded/meta-filesystems \
-      \${BSPDIR}/sources/meta-openembedded/meta-perl \
-      \${BSPDIR}/sources/meta-qt6 \
-      \${BSPDIR}/sources/meta-security/meta-parsec \
-      \${BSPDIR}/sources/meta-security/meta-tpm \
-      \${BSPDIR}/sources/meta-virtualization \
-      \${BSPDIR}/sources/meta-freescale-ml \
-      \${BSPDIR}/sources/meta-swupdate-imx \
-      \${BSPDIR}/sources/meta-swupdate \
-    "
-    EOF
+    if [ -z "$MACHINE" ]; then
+        MACHINE='imx93-11x11-lpddr4x-evk-learn'
+    fi
 
-    cd "${LEARN_WS}" || return 1
-    echo "build-learn ready: ${LEARN_WS}/${BUILD_DIR}"
-    echo "MACHINE=${LEARN_MACHINE} DISTRO=${LEARN_DISTRO}"
+    # check required workspace directories
+    if [ ! -f sources/meta-imx/LICENSE.txt ] || \
+       [ ! -d sources/meta-imx/meta-learn ] || \
+       [ ! -d sources/meta-freescale ] || \
+       [ ! -f sources/base/setup-environment ] || \
+       [ ! -e setup-environment ]; then
+        echo "ERROR: run this script from ~/project/learn after repo sync;"
+        echo "       create sources/meta-imx/meta-learn first (see 2.1/2.2)."
+        clean_up && return 1
+    fi
+
+    # Override the click-through in meta-freescale
+    FSL_EULA_FILE=$CWD/sources/meta-imx/LICENSE.txt
+
+    # Set up the basic yocto environment (same as official script)
+    DISTRO=$FSLDISTRO MACHINE=$MACHINE . ./$PROGNAME $BUILD_DIR
+
+    # Point to the current directory since the last command changed the directory to $BUILD_DIR
+    BUILD_DIR=.
+
+    if [ ! -e $BUILD_DIR/conf/local.conf ]; then
+        echo -e "\n ERROR - No build directory is set yet. Run the 'setup-environment' script before running this script to create " $BUILD_DIR
+        echo -e "\n"
+        clean_up && return 1
+    fi
+
+    # On the first script run, backup local.conf; consecutive runs restore it (same as official script)
+    if [ ! -e $BUILD_DIR/conf/local.conf.org ]; then
+        cp $BUILD_DIR/conf/local.conf $BUILD_DIR/conf/local.conf.org
+    else
+        cp $BUILD_DIR/conf/local.conf.org $BUILD_DIR/conf/local.conf
+    fi
+
+    echo >> conf/local.conf
+    echo "# Switch to Debian packaging and include package-management in the image" >> conf/local.conf
+    echo "PACKAGE_CLASSES = \"package_deb\"" >> conf/local.conf
+    echo "EXTRA_IMAGE_FEATURES += \"package-management\"" >> conf/local.conf
+
+    if [ ! -e $BUILD_DIR/conf/bblayers.conf.org ]; then
+        cp $BUILD_DIR/conf/bblayers.conf $BUILD_DIR/conf/bblayers.conf.org
+    else
+        cp $BUILD_DIR/conf/bblayers.conf.org $BUILD_DIR/conf/bblayers.conf
+    fi
+
+    # Same idea as hook_in_layer, but does NOT delete any upstream machine/bbclass file.
+    add_layer()
+    {
+        echo "BBLAYERS += \"\${BSPDIR}/sources/$1\"" >> conf/bblayers.conf
+    }
+
+    echo "" >> $BUILD_DIR/conf/bblayers.conf
+    echo "# i.MX Yocto Project Release layers" >> $BUILD_DIR/conf/bblayers.conf
+    add_layer meta-imx/meta-imx-bsp
+    add_layer meta-imx/meta-imx-sdk
+    add_layer meta-imx/meta-imx-ml
+    add_layer meta-imx/meta-imx-v2x
+    add_layer meta-imx/meta-learn
+    add_layer meta-nxp-demo-experience
+    add_layer meta-nxp-connectivity/meta-nxp-matter-baseline
+    add_layer meta-nxp-connectivity/meta-nxp-openthread
+
+    echo "" >> $BUILD_DIR/conf/bblayers.conf
+    add_layer meta-arm/meta-arm
+    add_layer meta-arm/meta-arm-toolchain
+    add_layer meta-clang
+    add_layer meta-openembedded/meta-gnome
+    add_layer meta-openembedded/meta-networking
+    add_layer meta-openembedded/meta-filesystems
+    add_layer meta-openembedded/meta-perl
+    add_layer meta-qt6
+    add_layer meta-security/meta-parsec
+    add_layer meta-security/meta-tpm
+    add_layer meta-virtualization
+    add_layer meta-freescale-ml
+
+    if [ -d ../sources/meta-swupdate-imx ]; then
+        echo "" >> $BUILD_DIR/conf/bblayers.conf
+        echo "# SWUpdate layers" >> $BUILD_DIR/conf/bblayers.conf
+        add_layer meta-swupdate-imx
+    fi
+    if [ -d ../sources/meta-swupdate ]; then
+        add_layer meta-swupdate
+    fi
+
+    echo "Learn build environment ready. Run: bitbake core-image-learn"
+    cd $BUILD_DIR
+    unset FSLDISTRO
     LEARN_EOF
     chmod 0755 ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh
 
 逐项说明：
 
-    1) 为什么用 LEARN_CWD/LEARN_WS/LEARN_MACHINE 这些名字：
-       sources/base/setup-environment 结束时会执行 clean_up，unset 掉
-       CWD、MACHINE、DISTRO、PROGNAME 等变量。如果我们在 source 它之后
-       还使用 $CWD，就会得到空值。因此调用前先保存为 LEARN_* 变量。
-    2) 为什么 FSL_EULA_FILE 指向 learn/sources/meta-imx/LICENSE.txt：
-       repo sync 后 meta-imx 项目位于 learn/sources/meta-imx，EULA 就是
-       这个仓库根目录的 LICENSE.txt。
-    3) 为什么删除官方脚本里的 hook_in_layer：
-       hook_in_layer 会执行 machine_overrides，删除上游
-       sources/meta-freescale 中的同名 machine 文件（官方脚本的警告也说明
-       这种做法不推荐）。我们直接生成 bblayers.conf，不碰任何源文件。
-    4) 为什么不挂 meta-myir：
-       learn manifest 不包含 meta-myir；meta-myir 的 collection 名也和
-       meta-imx 相同，绝对不能同时加入 BBLAYERS。
-    5) local.conf 追加的 PACKAGE_CLASSES/EXTRA_IMAGE_FEATURES 与官方/MYIR
-       setup 脚本一致；用标记行去重，重复 source 不会追加第二遍。
-    6) 脚本每次都会重写 conf/bblayers.conf；如果你手工改过 bblayers.conf，
-       重新运行脚本会覆盖它，这是预期行为。
-    7) 以 source 方式运行：`. script` 或 `source script`（bash）。直接执行
-       `./script` 或 `sh script` 时目录切换和 export 不会留在当前 shell，
-       bitbake 也不会进入 build-learn。
-    8) 第 2.0.3 步 repo sync 后先确保 learn/sources/meta-imx 和
-       learn/sources/meta-freescale 在正确分支，再运行本脚本。
+    1) 为什么可以直接以官方脚本为模板：
+       learn 工作区中 repo 同步后的目录布局与官方一致（sources/meta-imx、
+       sources/meta-freescale、sources/base/setup-environment 和
+       sources/meta-freescale 等）；所以官方脚本的绝大多数内容可以原样保留。
+    2) 为什么把 hook_in_layer 改为 add_layer：
+       官方 setup-utils.sh 里的 hook_in_layer 除了追加 BBLAYERS 外，还会调用
+       machine_overrides / bbclass_overrides，使用 rm 删除上游层中同名文件
+       （官方脚本自己也打印 “Overrides by file replacement ... discouraged”
+       警告）。这会导致 sources/meta-freescale 原文件被删，违反本方案
+       “官方原文件零修改”的规则。add_layer 只执行一行 echo 追加 BBLAYERS，
+       不修改任何源文件。
+    3) 为什么 setup-environment 调用之后不再使用 $CWD：
+       sources/base/setup-environment 结束时执行 clean_up，会 unset
+       CWD、MACHINE、DISTRO、PROGNAME 等变量，并把当前目录切到 build 目录。
+       本脚本沿用官方写法：在调用前保存 CWD 只用于 FSL_EULA_FILE；调用后
+       用 BUILD_DIR=.、相对路径 conf/ 和 ../sources/... 继续操作，所以不依赖
+       被 unset 的 CWD。
+    4) local.conf/bblayers.conf 的备份/恢复：
+       与官方一致：首次运行保存 .org，后续运行先从 .org 恢复再追加。这样
+       不会出现重复追加；但如果你手工编辑了 build-learn/conf/local.conf，
+       再次运行脚本会覆盖回 .org 版本，因此建议把自定义配置放到
+       conf/site.conf 或先备份。
+    5) 为什么 FSL_EULA_FILE 用 $CWD/sources/meta-imx/LICENSE.txt：
+       repo sync 后 meta-imx 位于 learn/sources/meta-imx，EULA 就是这个仓库
+       根目录的 LICENSE.txt，和官方脚本的路径完全一致。
+    6) 为什么 swupdate 两层放在末尾条件追加：
+       与 MYIR myir-setup-release.sh 一致；只有目录存在时才写入 BBLAYERS。
+       这两个层不是 meta-learn 的硬依赖（不要在 layer.conf 的 LAYERDEPENDS
+       里写它们），只在 BBLAYERS 中按需存在。
+    7) 为什么不挂 meta-myir：
+       learn manifest 不包含 meta-myir；它的 collection 名与 meta-imx 相同，
+       绝不能同时加入 BBLAYERS。
+    8) 以 source 方式运行：`. script` 或 `source script`（bash）。直接执行
+       `./script` 或 `sh script` 时目录切换和 export 不会留在当前 shell。
+    9) 运行前检查脚本顶部的条件：必须在 ~/project/learn 下执行，且
+       sources/meta-imx/meta-learn、sources/meta-freescale、
+       sources/base/setup-environment、setup-environment 软链接都存在。
+       缺 meta-learn 时先按 2.1/2.2 创建。
 
 ### 2.5 验证 meta-learn 接入
 
