@@ -28,7 +28,8 @@
 
     1) 每个操作代码块先执行 cd ~/project/learn，之后使用相对 learn 的短路径
        （如 sources/meta-imx/...）；旧工作区只读参考路径写为 ../imx/...。
-    2) 模板派生文件（如 2.1 layer.conf、2.4 setup 脚本、6.2 私有脚本）：
+    2) 模板派生文件（如 2.1 layer.conf、2.4 setup 脚本、3.3 board conf、
+       6.2 私有脚本）：
        目标路径（目录不存在时先 mkdir -p）+ cp 模板 + 改动表（明确到行号/
        变量/新增/删除）+ 最小 unified diff；不提供 patch 命令。
     3) 没有模板母本的全新文件（bbappend、独立 recipe、小配置）：
@@ -274,9 +275,9 @@ recipe/bbappend/layer 会看不懂。
     其他私有 *-learn.bb            无官方对应；参照 MYIR 对应 recipe + 官方 class
 
 补充说明：
-    - 2.1 的 layer.conf 和 2.4 的 imx-setup-release-learn.sh 是直接复制
-      meta-skeleton / 官方脚本后再做最小修改，正文分别给出改动表和最小
-      unified diff；
+    - 2.1 的 layer.conf、2.4 的 imx-setup-release-learn.sh 和 3.3 的
+      imx93-11x11-lpddr4x-evk-learn.conf 是直接复制 meta-skeleton / 官方
+      文件后再做修改，正文分别给出改动表和最小 unified diff；
     - 其余新增文件没有可直接整份复制的母本，保留完整的 heredoc 创建命令；
     - 6.2 中从 MYIR 复制的脚本/配置同时给出目标路径、cp 命令、改动表和
       最小 unified diff；内容不变的文件只要求复制并改名。
@@ -1824,58 +1825,146 @@ MACHINE=imx93-11x11-lpddr4x-evk-learn is invalid。
         IMAGE_FSTYPES:append = " ext4"
         secure-boot 变量（默认关闭）
 
-#### 3.3.2 meta-learn 新增文件（用创建命令写入）
+#### 3.3.2 meta-learn 新增文件（从官方 board conf 复制后修改）
 
+
+目标路径：
+
+    ~/project/learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+
+模板来源（只读，不修改）：
+
+    ~/project/learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf
+
+conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保留文件权限：
 
     cd ~/project/learn
-    mkdir -p sources/meta-freescale/conf/machine
-    cat > sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf <<'LEARN_EOF'
-    require include/imx93-evk-learn.inc
+    cp -p sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf \
+       sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
 
-    KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk-learn"
-    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+相对官方 imx93-11x11-lpddr4x-evk.conf 的改动表
+（行号按当前 47 行的官方文件基线）：
 
-    # 覆盖官方 include 里 KERNEL_DEVICETREE = 单个基础 dtb 的赋值
-    KERNEL_DEVICETREE = " \
-        freescale/${KERNEL_DEVICETREE_BASENAME}.dtb \
-        freescale/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
-        freescale/${KERNEL_DEVICETREE_BASENAME}-lvds.dtb \
-        freescale/${KERNEL_DEVICETREE_BASENAME}-rgb.dtb \
-    "
+    行号 / 位置       操作        官方原文 -> 修改/新增内容
+    ----------------- ----------- ------------------------------------------------
+    第 7 行           修改        require include/imx93-evk.inc
+                                  -> require include/imx93-evk-learn.inc
+    第 9 行           修改        KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk"
+                                  -> KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk-learn"
+    第 9 行之后       添加 1 行   IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+    第 11~28 行       替换        删除官方 KERNEL_DEVICETREE:append:use-nxp-bsp
+                                  （17 个 EVK 变体 dtb），改为：
+                                      # 覆盖官方 include 里 KERNEL_DEVICETREE = 单个基础 dtb 的赋值
+                                      KERNEL_DEVICETREE = " \
+                                          freescale/${KERNEL_DEVICETREE_BASENAME}.dtb \
+                                          freescale/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
+                                          freescale/${KERNEL_DEVICETREE_BASENAME}-lvds.dtb \
+                                          freescale/${KERNEL_DEVICETREE_BASENAME}-rgb.dtb \
+                                      "
+    第 30 行          删除        UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
+                                  （改由 3.2.2 的 imx93-evk-learn.inc 统一设置）
+    第 31 行之后      添加        UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+                                  （放在 DDR_FIRMWARE_NAME 之前）
+    第 32~37 行       保持        DDR_FIRMWARE_NAME 不变
+    第 39 行          保持        WKS_FILE_DEPENDS:append:imx-nxp-bsp 不变
+    第 41~42 行       删除        两个不需要的 M33 demo：
+                                      mcore-demos/imx93-11x11-evk_m33_TCM_low_power_wakeword.bin \
+                                      mcore-demos/imx93-11x11-evk_m33_TCM_power_mode_switch.bin \
+                                  （保留其余 3 个 M33 demo，与 MYIR 一致）
+    第 46 行之后      添加        以下新增配置：
+                                      DEFAULT_TIMEZONE = "Asia/Shanghai"
+                                      IMAGE_FSTYPES:append = " ext4"
 
-    UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+                                      # secure boot 变量：distro feature 保持注释 = 默认关闭
+                                      #DISTRO_FEATURES:append = " secure-boot"
+                                      UBOOT_SIGN_ENABLE = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+                                      KERNEL_CONTAINER_TARGETS = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+                                      SECURE_BOOT_FILES = " \
+                                          os_cntr_signed.bin \
+                                          os_cntr_signed_lvds.bin \
+                                          os_cntr_signed_rgb.bin \
+                                          os_cntr_signed_hdmi.bin \
+                                      "
+                                      IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+                                          ${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '${SECURE_BOOT_FILES}', '', d)} \
+                                      "
 
-    DDR_FIRMWARE_NAME = " \
-        lpddr4_dmem_1d_v202201.bin \
-        lpddr4_dmem_2d_v202201.bin \
-        lpddr4_imem_1d_v202201.bin \
-        lpddr4_imem_2d_v202201.bin \
-    "
+说明：文件头第 1~6 行的 #@TYPE/#@NAME/#@SOC/#@DESCRIPTION/#@MAINTAINER
+注释保持官方原样（仅注释，不影响构建）。
 
-    DEFAULT_TIMEZONE = "Asia/Shanghai"
-    IMAGE_FSTYPES:append = " ext4"
+最小 unified diff（只列改动，不放 patch 命令）：
 
-    # secure boot 变量：distro feature 保持注释 = 默认关闭
-    #DISTRO_FEATURES:append = " secure-boot"
-    UBOOT_SIGN_ENABLE = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
-    KERNEL_CONTAINER_TARGETS = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
-    SECURE_BOOT_FILES = " \
-        os_cntr_signed.bin \
-        os_cntr_signed_lvds.bin \
-        os_cntr_signed_rgb.bin \
-        os_cntr_signed_hdmi.bin \
-    "
-    IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
-        ${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '${SECURE_BOOT_FILES}', '', d)} \
-    "
+    --- sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk.conf
+    +++ sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+    @@ -4,30 +4,20 @@
+     #@DESCRIPTION: Machine configuration for NXP i.MX 93 11x11 EVK with LPDDR4X
+     #@MAINTAINER: Jun Zhu <junzhu@nxp.com>
 
-    WKS_FILE_DEPENDS:append:imx-nxp-bsp = " imx-m33-demos"
-    IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
-        mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_pingpong_rtos_linux_remote.bin \
-        mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_str_echo_rtos.bin \
-        mcore-demos/imx93-11x11-evk_m33_TCM_sai_low_power_audio.bin \
-    "
-    LEARN_EOF
+    -require include/imx93-evk.inc
+    +require include/imx93-evk-learn.inc
+
+    -KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk"
+    +KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk-learn"
+    +IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+    -KERNEL_DEVICETREE:append:use-nxp-bsp = " \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-aud-hat.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-boe-wxga-lvds-panel.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-flexio-i2c.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-flexspi-m2.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-i2c-spi-slave.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-i3c.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-inmate.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-iw612-otbr.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-ld.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-lpuart.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-mqs.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-mt9m114.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-rm67199.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-root.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-rpmsg.dtb \
+    -    freescale/${KERNEL_DEVICETREE_BASENAME}-rpmsg-lpv.dtb \
+    - "
+    +# 覆盖官方 include 里 KERNEL_DEVICETREE = 单个基础 dtb 的赋值
+    +KERNEL_DEVICETREE = " \
+    +    freescale/${KERNEL_DEVICETREE_BASENAME}.dtb \
+    +    freescale/${KERNEL_DEVICETREE_BASENAME}-hdmi.dtb \
+    +    freescale/${KERNEL_DEVICETREE_BASENAME}-lvds.dtb \
+    +    freescale/${KERNEL_DEVICETREE_BASENAME}-rgb.dtb \
+    +"
+
+    -UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
+    +UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+
+     DDR_FIRMWARE_NAME = " \
+         lpddr4_dmem_1d_v202201.bin \
+    @@ -38,10 +28,24 @@
+
+     WKS_FILE_DEPENDS:append:imx-nxp-bsp = " imx-m33-demos"
+     IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+    -    mcore-demos/imx93-11x11-evk_m33_TCM_low_power_wakeword.bin \
+    -    mcore-demos/imx93-11x11-evk_m33_TCM_power_mode_switch.bin \
+         mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_pingpong_rtos_linux_remote.bin \
+         mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_str_echo_rtos.bin \
+         mcore-demos/imx93-11x11-evk_m33_TCM_sai_low_power_audio.bin \
+     "
+
+    +DEFAULT_TIMEZONE = "Asia/Shanghai"
+    +IMAGE_FSTYPES:append = " ext4"
+    +
+    +# secure boot 变量：distro feature 保持注释 = 默认关闭
+    +#DISTRO_FEATURES:append = " secure-boot"
+    +UBOOT_SIGN_ENABLE = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+    +KERNEL_CONTAINER_TARGETS = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '1', '0', d)}"
+    +SECURE_BOOT_FILES = " \
+    +    os_cntr_signed.bin \
+    +    os_cntr_signed_lvds.bin \
+    +    os_cntr_signed_rgb.bin \
+    +    os_cntr_signed_hdmi.bin \
+    +"
+    +IMAGE_BOOT_FILES:append:imx-nxp-bsp = " \
+    +    ${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', '${SECURE_BOOT_FILES}', '', d)} \
+    +"
 
 #### 3.3.3 逐项说明
 
@@ -1899,15 +1988,19 @@ MACHINE=imx93-11x11-lpddr4x-evk-learn is invalid。
     4) KERNEL_DEVICETREE = 四个 dtb
        官方 include 里面先写了
            KERNEL_DEVICETREE = "freescale/${KERNEL_DEVICETREE_BASENAME}.dtb"
-       这里在 require 之后用强赋值覆盖成 4 个，和 MYIR 的 4 个 DTB 等价。
-       本文件没有 require 官方 board conf，所以不会带入官方那 17 个
-       EVK 变体 dtb，也不需要写一堆 :remove。
+       官方 board conf 原本用 KERNEL_DEVICETREE:append:use-nxp-bsp 追加
+       17 个 EVK 变体 dtb。我们复制官方 board conf 后，把这一整段 append
+       替换成 KERNEL_DEVICETREE 强赋值 4 个 dtb，和 MYIR 的 4 个 DTB 等价。
+       这里必须用强赋值覆盖，而不能继续用 :append：否则官方 include 里的
+       基础 dtb 会保留，再追加我们的列表，最终多出一个重复 dtb。
        目录前缀用 freescale/，与官方一致；所以 kernel 源码里这 4 个 dts
        必须放到 arch/arm64/boot/dts/freescale/ 下（见 3.4）。
 
     5) UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
-       值为 imx93-11x11-evk-learn.dtb；U-Boot 和 imx-boot 都按这个名字
-       找 U-Boot 自己的 dtb，所以 U-Boot 源码也要有同名 dtb（见 3.4）。
+       值为 imx93-11x11-evk-learn.dtb；官方 include 已有同名的默认赋值，
+       这里在 board conf 里显式写出，便于阅读和核对。U-Boot 和 imx-boot
+       都按这个名字找 U-Boot 自己的 dtb，所以 U-Boot 源码也要有同名 dtb
+       （见 3.4）。
 
     6) DDR_FIRMWARE_NAME
        与官方/MYIR 相同的 4 个 Synopsys LPDDR4 firmware 文件名，imx-boot
@@ -1928,12 +2021,22 @@ MACHINE=imx93-11x11-lpddr4x-evk-learn is invalid。
     9) M33 demo 文件
        路径仍为官方 NXP demo 资源名 imx93-11x11-evk_m33_*，不是 MYIR
        板名；这些是 NXP 预编译 demo，文件名不随 MACHINE 改名。
+       官方 board conf 有 5 个 M33 demo，复制后删除了
+       low_power_wakeword 和 power_mode_switch 两项，只保留 3 项，
+       与 MYIR 一致。
        IMAGE_BOOT_FILES 里 secure-boot 追加块和 M33 追加块都带
        :imx-nxp-bsp 条件，最终都生效（两个 :append 会依次追加）。
 
     10) 没有在文件里写 MACHINE = "..."
        按照 Yocto 约定，MACHINE 由 conf/machine/<MACHINE>.conf 的文件名
        或 build 环境变量决定；machine conf 内不重复写 MACHINE。
+
+    11) 官方 UBOOT_CONFIG_BASENAME 行已删除
+       官方 board conf 第 30 行原本是
+           UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
+       本方案在 3.2.2 的 imx93-evk-learn.inc 中统一设置为
+           UBOOT_CONFIG_BASENAME = "imx93_11x11_evk_learn"
+       因此 board conf 不再重复定义。
 
 ### 3.4 命名映射表与源码侧必须做的改名
 
@@ -5354,7 +5457,8 @@ hub 分支推送、manifest 推送和 learn repo sync。
     learn/sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
 
 操作：
-    1) 按 3.2/3.3 的创建命令写入；
+    1) 按 3.2 的创建命令写入 imx93-evk-learn.inc；按 3.3 复制官方
+       imx93-11x11-lpddr4x-evk.conf 后按改动表和 diff 修改；
     2) 按 3.4.1~3.4.3 在你自己的 kernel/U-Boot 源码 fork 中完成复制、
        改名并 push；4.1/4.2 的 bbappend 会在 7.2 更新为你的 fork URL、
        分支和实际 SRCREV。源码改名是构建成功的前提；不做源码改名时
