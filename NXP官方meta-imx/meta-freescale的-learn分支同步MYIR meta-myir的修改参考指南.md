@@ -22,6 +22,21 @@
 - 附录 B：官方目标文件 → meta-learn 文件速查表
 
 
+## 读前说明：创建命令可直接复制执行
+
+从第 2 章开始，每个“完整内容/创建文件”代码块都写成可直接复制执行的 bash 命令：
+
+    mkdir -p 父目录
+    cat > 目标文件 <<'LEARN_EOF'
+    文件内容
+    LEARN_EOF
+
+命令使用 `~/project/...` 绝对家目录路径，因此在任何当前目录粘贴执行都会写到
+正确位置；模板复制类操作也已给出 `cp`/`sed` 命令。执行前请确认：
+- 当前在 `~/project/learn` 的 `-learn` 分支工作区；
+- 需要替换的 SRCREV 占位符（4.1/4.2）已替换成你的真实提交号；
+- 含私钥的 CST tar 包不要提交到公开 git 仓库。
+
 ## 文档目的
 
 本文是《NXP官方meta-imx/meta-freescale被MYIR改造为meta-myir的分析.md》
@@ -945,6 +960,8 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
 
 ~/project/learn/sources/meta-imx/meta-learn/conf/layer.conf：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/conf
+    cat > ~/project/learn/sources/meta-imx/meta-learn/conf/layer.conf <<'LEARN_EOF'
     BBPATH .= ":${LAYERDIR}"
 
     BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
@@ -958,6 +975,7 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
 
     LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
     LAYERSERIES_COMPAT_meta-learn = "walnascar"
+    LEARN_EOF
 
 这份文件就足够了。逐行解释：
 
@@ -1089,8 +1107,10 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
     cp ~/project/learn/sources/poky/meta/COPYING.MIT \
        meta-learn/COPYING.MIT
 
-meta-learn/README.md 直接写入下面内容：
+meta-learn/README.md 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/README.md <<'LEARN_EOF'
     # meta-learn
 
     本层是学习用增量层，基于官方 meta-imx / meta-freescale 的 -learn 分支。
@@ -1101,6 +1121,7 @@ meta-learn/README.md 直接写入下面内容：
     - 不要把 meta-myir 加入 BBLAYERS，不要修改官方层文件；
     - 镜像为 core-image-learn / core-image-burn-learn；
     - 构建入口为 tools/imx-setup-release-learn.sh。
+    LEARN_EOF
 
 ### 2.3 BBLAYERS 完整目标清单
 
@@ -1225,8 +1246,10 @@ MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在�
 目录存在与否追加 meta-swupdate-imx / meta-swupdate。
 
 我们的 learn 脚本不 source 这两个脚本直接改写它们，而是新建一份，
-完整内容如下（写入时去掉每行左侧公共的 4 个缩进空格）：
+创建命令（可复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/tools
+    cat > ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh <<'LEARN_EOF'
     #!/bin/sh
     # Usage (run from ~/project/learn):
     #   EULA=1 DISTRO=fsl-imx-xwayland \
@@ -1331,6 +1354,8 @@ MYIR 脚本与官方几乎相同，只是把 meta-imx 换成 meta-myir，并在�
     cd "${LEARN_WS}" || return 1
     echo "build-learn ready: ${LEARN_WS}/${BUILD_DIR}"
     echo "MACHINE=${LEARN_MACHINE} DISTRO=${LEARN_DISTRO}"
+    LEARN_EOF
+    chmod 0755 ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh
 
 逐项说明：
 
@@ -1515,6 +1540,8 @@ cd ~/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
 #### 3.2.3 meta-learn 的完整文件（照抄写入）
 
 
+    mkdir -p ~/project/learn/sources/meta-freescale/conf/machine/include
+    cat > ~/project/learn/sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc <<'LEARN_EOF'
     require conf/machine/include/imx93-evk.inc
 
     MACHINE_FEATURES:remove = "bluetooth nxpiw612-sdio nxpwifi-all-sdio"
@@ -1529,6 +1556,7 @@ cd ~/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
         "${@bb.utils.contains('UBOOT_CONFIG', 'sd_1g', '${IMXBOOT_TARGETS_SD}', \
             bb.utils.contains('UBOOT_CONFIG', 'sd_2g', '${IMXBOOT_TARGETS_SD}', \
                 'INVALID', d), d)}"
+    LEARN_EOF
 
 逐行说明（为什么这样写）：
 
@@ -1622,6 +1650,8 @@ cd ~/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
 #### 3.3.2 meta-learn 的完整文件（照抄写入）
 
 
+    mkdir -p ~/project/learn/sources/meta-freescale/conf/machine
+    cat > ~/project/learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf <<'LEARN_EOF'
     require include/imx93-evk-learn.inc
 
     KERNEL_DEVICETREE_BASENAME = "imx93-11x11-evk-learn"
@@ -1667,6 +1697,7 @@ cd ~/project/learn && repo sync -j4，再按 2.3 检查 ls 目录。
         mcore-demos/imx93-11x11-evk_m33_TCM_rpmsg_lite_str_echo_rtos.bin \
         mcore-demos/imx93-11x11-evk_m33_TCM_sai_low_power_audio.bin \
     "
+    LEARN_EOF
 
 #### 3.3.3 逐项说明
 
@@ -2055,8 +2086,10 @@ MYIR 直接修改了官方 recipe 的副本：
 新增文件：
     learn/sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
 
-完整内容（照抄写入，但 SRCREV 必须替换为你在 3.4.1 记下的提交号）：
+创建命令（复制执行；SRCREV 必须替换为你在 3.4.1 记下的提交号）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-kernel/linux
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend <<'LEARN_EOF'
     # 使用你自己 fork 的 kernel 源码和由 KERNEL_DEVICETREE_BASENAME 派生的 defconfig
     LINUX_IMX_SRC = "git://github.com/fourworld/myir-imx-linux.git;protocol=https;branch=${SRCBRANCH}"
     SRCBRANCH = "develop_6.12.49-learn"
@@ -2065,6 +2098,7 @@ MYIR 直接修改了官方 recipe 的副本：
     IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
 
     # 不要启用 AUTOREV，可复现构建必须固定 SRCREV
+    LEARN_EOF
 
 逐行说明：
     1) LINUX_IMX_SRC = ...
@@ -2165,8 +2199,10 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
 如果你的 fork 账号/仓库名不是 fourworld/myir-imx-uboot，同时替换两处的
 UBOOT_SRC。
 
-u-boot-imx_%.bbappend 完整内容：
+u-boot-imx_%.bbappend 创建命令：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/u-boot
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
     UBOOT_SRC = "git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
@@ -2175,16 +2211,23 @@ u-boot-imx_%.bbappend 完整内容：
     SRCREV = "<粘贴 U-Boot fork 的 40 位提交号>"
 
     SRC_URI:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' file://ahab.cfg', '', d)}"
+    LEARN_EOF
 
-u-boot-imx-tools_%.bbappend 完整内容：
+u-boot-imx-tools_%.bbappend 创建命令：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/u-boot
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend <<'LEARN_EOF'
     UBOOT_SRC = "git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
     SRCBRANCH = "develop_v2025.04-learn"
     SRCREV = "<粘贴 U-Boot fork 的 40 位提交号>"
+    LEARN_EOF
 
-ahab.cfg 完整内容（末尾必须有换行）：
+ahab.cfg 创建命令（末尾必须有换行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/u-boot/files
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/u-boot/files/ahab.cfg <<'LEARN_EOF'
     CONFIG_AHAB_BOOT=y
+    LEARN_EOF
 
 逐项说明：
     1) 为什么需要两个 bbappend：
@@ -2265,10 +2308,13 @@ patch 只改一行：
     meta-learn/recipes-bsp/libubootenv/files/
         0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
 
-bbappend 完整内容：
+bbappend 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/libubootenv
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
     SRC_URI += "file://0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch"
+    LEARN_EOF
 
 patch 做法（直接复制，避免手工抄 tab 出错）：
 
@@ -2351,9 +2397,12 @@ MYIR 在 meta-myir-bsp 新增一个同名 append：
 新增文件：
     meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
 
-完整内容（照抄）：
+创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/packagegroups
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend <<'LEARN_EOF'
     RDEPENDS:${PN}:remove = "connman connman-tools connman-tests connman-client"
+    LEARN_EOF
 
 说明：官方 meta-imx-sdk 的 append 仍然生效，我们的 append 在更高优先级
 层继续追加 :remove，最终合并结果移除 connman 相关依赖。
@@ -2440,9 +2489,12 @@ MYIR 在自己的 meta-myir-bsp 放了：
     meta-learn/recipes-core/udev/udev-extraconf_%.bbappend
     meta-learn/recipes-core/udev/udev-extraconf/mount.sh
 
-bbappend 完整内容：
+bbappend 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/udev
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf_%.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+    LEARN_EOF
 
 mount.sh 做法（直接复制 MYIR 最终文件，不再手工改 poky 版本）：
 
@@ -2517,12 +2569,15 @@ MYIR 在自己的 meta-myir-bsp 复制了官方 append，并增加两行：
     meta-learn/recipes-core/psplash/files/learn_logo.png
     meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch
 
-bbappend 完整内容：
+bbappend 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/psplash_git.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
     SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
     SRC_URI += "file://0001-learn-set-psplash-background-black.patch"
+    LEARN_EOF
 
 logo 文件做法：
 
@@ -2604,8 +2659,10 @@ poky，file://simple.script 解析到 MYIR 文件（同名覆盖机制）。
     meta-learn/recipes-core/busybox/busybox_%.bbappend
     meta-learn/recipes-core/busybox/files/simple-learn.script
 
-bbappend 完整内容：
+bbappend 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/busybox_%.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
     SRC_URI += "file://simple-learn.script;subdir=${BP}"
@@ -2617,24 +2674,14 @@ bbappend 完整内容：
         sed -i "s:/SBIN_DIR/:${base_sbindir}/:" \
             ${D}${sysconfdir}/udhcpc.d/50default
     }
+    LEARN_EOF
 
-simple-learn.script 做法：
+simple-learn.script 做法（直接复制 MYIR 的最终文件，已包含 metric 逻辑）：
+
     mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files
-    cp ~/project/learn/sources/poky/meta/recipes-core/busybox/files/simple.script \
+    cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-core/busybox/busybox/simple.script \
        ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
-    # 然后在 renew|bound 分支的 metric=10 之后插入下面这段：
-    case "$interface" in
-        eth*)
-            metric=10
-            ;;
-        wlan0)
-            metric=20
-            ;;
-        ppp0)
-            metric=30
-            ;;
-    esac
-    chmod 0755 simple-learn.script
+    chmod 0755 ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
 
 说明：
     1) 为什么用新文件名 simple-learn.script 而不是同名覆盖：
@@ -2736,8 +2783,10 @@ swu_public.pem 是 9 行测试公钥（来自 MYIR），量产必须替换。
     meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg
     meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
 
-bbappend 完整内容：
+bbappend 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate_%.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 
     # 上游 swupdate.inc 的 SRC_URI 已有 file://defconfig；
@@ -2755,6 +2804,7 @@ bbappend 完整内容：
         install -m 0644 ${UNPACKDIR}/learn-swupdate.cfg ${D}${sysconfdir}/swupdate.cfg
         install -m 0644 ${UNPACKDIR}/learn-swu_public.pem ${D}${sysconfdir}/swu_public.pem
     }
+    LEARN_EOF
 
 各文件做法：
     先创建目录：
@@ -2768,14 +2818,25 @@ bbappend 完整内容：
        CONFIG_UBOOT_DEFAULTENV="/etc/u-boot-imx-initial-env"、
        CONFIG_HW_COMPATIBILITY_FILE="/etc/hwrevision"、
        CONFIG_SW_VERSIONS_FILE="/etc/sw-versions"。
-    2) learn-swupdate.cfg：照抄 MYIR swupdate.cfg 的 8 行内容（见上）。
+    2) learn-swupdate.cfg：执行下面命令创建（内容与 MYIR 的 swupdate.cfg 相同）：
+
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg <<'LEARN_EOF'
+    globals :
+    {
+            public-key-file = "/etc/swu_public.pem";
+            loglevel = 4;
+            syslog = true;
+            no-reinstalling = "1.0";
+    };
+    LEARN_EOF
+
     3) learn-swu_public.pem：
        cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/swu_public.pem \
           ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
        学习用测试公钥；量产换自己的公钥，私钥不进仓库。
 
 覆盖机制（与 MYIR 的差别）：
-    - defconfig 仍靠同名文件查找：meta-learn 优先级 20 最高，因此
+    - defconfig 仍靠同名文件查找：meta-learn 优先级 10 最高，因此
       file://defconfig 命中我们的 defconfig；不用重复添加 URI。
     - cfg/pem 使用 learn-* 新文件名 + 显式 do_install:append 覆盖固定契约
       路径 /etc/swupdate.cfg、/etc/swu_public.pem；因为我们的 append
@@ -2879,8 +2940,10 @@ MYIR 原逻辑的问题：
     cp ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/csf_*.txt \
        ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files/
 
-bbappend 完整内容（照抄写入）：
+bbappend 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
     SRC_URI += " \
         file://csf_boot_image.txt \
@@ -2989,6 +3052,7 @@ bbappend 完整内容（照抄写入）：
             install -m 0644 ${S}/os_cntr_signed*.bin ${DEPLOYDIR}/
         fi
     }
+    LEARN_EOF
 
 关键说明：
     1) 为什么不用 `${MACHINE}` 推 suffix：
@@ -3096,8 +3160,10 @@ recipe，用 drop-in/独立 rule 文件实现相同效果：
     meta-learn/recipes-core/systemd/files/10-learn-ntp.conf
     meta-learn/recipes-core/systemd/files/99-learn-touchscreen.rules
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/systemd
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/systemd/systemd-config-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn systemd and udev configuration (watchdog, NTP, touchscreen)"
     LICENSE = "MIT"
     LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
@@ -3131,19 +3197,22 @@ recipe 完整内容：
     "
 
     RDEPENDS:${PN} += "systemd udev"
+    LEARN_EOF
 
-三个配置文件完整内容：
+创建三个配置文件（复制执行）：
 
-    10-learn-watchdog.conf：
-        [Manager]
-        RuntimeWatchdogSec=30
-
-    10-learn-ntp.conf：
-        [Time]
-        NTP=ntp.ntsc.ac.cn cn.ntp.org.cn
-
-    99-learn-touchscreen.rules：
-        SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_TOUCHSCREEN}=="1", SYMLINK+="input/touchscreen0"
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/systemd/files
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/systemd/files/10-learn-watchdog.conf <<'LEARN_EOF'
+    [Manager]
+    RuntimeWatchdogSec=30
+    LEARN_EOF
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/systemd/files/10-learn-ntp.conf <<'LEARN_EOF'
+    [Time]
+    NTP=ntp.ntsc.ac.cn cn.ntp.org.cn
+    LEARN_EOF
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/systemd/files/99-learn-touchscreen.rules <<'LEARN_EOF'
+    SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_TOUCHSCREEN}=="1", SYMLINK+="input/touchscreen0"
+    LEARN_EOF
 
 说明：
     - 固定契约目录仍用 systemd/udev 官方读取路径：
@@ -3203,14 +3272,17 @@ MYIR 在动态层新增了：
 新增：
     meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
 
-完整内容：
+创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-security/optee
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb <<'LEARN_EOF'
     require recipes-security/optee/optee-examples.inc
 
     COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
 
     # 与 MYIR 的 optee-examples_4.8.0.bb 保持相同的 SRCREV
     SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
+    LEARN_EOF
 
 说明：
     - 我们的 recipe 文件名和 PN 是 optee-examples-learn，因此生成的包名
@@ -3273,8 +3345,10 @@ recipe 关键点：
         Software_Content_Register_CST.txt
         licenses/GPL-2
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn CST signing tools and keys for i.MX AHAB"
     LICENSE = "GPL-2.0-only"
     LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=54859035e4a74627c5fc90dd17a62132"
@@ -3312,6 +3386,7 @@ recipe 完整内容：
     }
 
     addtask deploy after do_unpack before do_build
+    LEARN_EOF
 
 相对 MYIR 的明确修正：
     1) S 从 ${WORKDIR}/crts-key 改为 ${UNPACKDIR}/crts-key；
@@ -3453,8 +3528,10 @@ MYIR 的 myir-image-emmc.bb 在：
 新增文件：
     learn/sources/meta-imx/meta-learn/recipes-fsl/images/core-image-learn.bb
 
-完整内容（照抄写入）：
+创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-fsl/images
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-fsl/images/core-image-learn.bb <<'LEARN_EOF'
     require recipes-fsl/images/imx-image-core.bb
 
     IMAGE_FEATURES += " tools-testapps"
@@ -3503,6 +3580,7 @@ MYIR 的 myir-image-emmc.bb 在：
     OPTEE_TEST:mx9-nxp-bsp = "lvm2 optee-test python3-cryptography optee-examples-learn openssl"
 
     export IMAGE_BASENAME = "core-image-learn"
+    LEARN_EOF
 
 逐项说明：
     1) require recipes-fsl/images/imx-image-core.bb
@@ -3575,8 +3653,10 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
 新增文件：
     learn/sources/meta-imx/meta-learn/recipes-fsl/images/core-image-burn-learn.bb
 
-完整内容（照抄写入）：
+创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-fsl/images
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-fsl/images/core-image-burn-learn.bb <<'LEARN_EOF'
     DESCRIPTION = "Learn factory burn core image"
     LICENSE = "MIT"
 
@@ -3617,6 +3697,7 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
     IMAGE_INSTALL:remove = "udev-extraconf"
 
     export IMAGE_BASENAME = "core-image-burn-learn"
+    LEARN_EOF
 
 说明：
     1) 直接 inherit core-image，不 require core-image-learn，也不 require
@@ -3688,8 +3769,10 @@ poky/meta/conf/distro/include/init-manager-systemd.inc 把 ROOT_HOME 设为
         burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
     meta-learn/recipes-bsp/fac-burn-learn/files/licenses/GPL-2
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/fac-burn-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn factory eMMC burn package"
     DESCRIPTION = "Boot from SD and burn full rootfs to eMMC automatically"
 
@@ -3756,6 +3839,7 @@ recipe 完整内容：
     "
 
     INSANE_SKIP:${PN} += "buildpaths"
+    LEARN_EOF
 
 说明：相比 MYIR recipe，这里额外增加了
     do_install[depends] += "imx-boot:do_deploy"
@@ -3763,8 +3847,10 @@ recipe 完整内容：
 os_cntr_signed*.bin）之前，imx-boot 已经完成构建和部署；否则单独构建
 core-image-burn-learn 时可能找不到 ${DEPLOY_DIR_IMAGE}/imx-boot。
 
-fac-burn-learn.service 完整内容：
+fac-burn-learn.service 创建命令：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/fac-burn-learn.service <<'LEARN_EOF'
     [Unit]
     Description=Learn factory eMMC burn service
     After=psplash-quit.service
@@ -3775,6 +3861,7 @@ fac-burn-learn.service 完整内容：
 
     [Install]
     WantedBy=multi-user.target
+    LEARN_EOF
 
 脚本文件操作：
     mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/home/root \
@@ -3921,10 +4008,12 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
     sed -i -e 's|/etc/myir_udhcpd.conf|/etc/learn-udhcpd.conf|g' \
            -e 's|/etc/myir_hostapd.conf|/etc/learn-hostapd.conf|g' learn-wifi-ap
     chmod 0755 learn-wifi-ap learn-wifi-sta
-    # 然后在上一层目录新建 auto-wifi-learn.bb，写入下面完整内容
+    # 下面的创建命令会生成 auto-wifi-learn.bb
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/auto-wifi-learn.bb <<'LEARN_EOF'
     SUMMARY = "Auto wifi ap and sta"
     DESCRIPTION = "Script to connect wifi sta and ap for learn boards"
     LICENSE = "MIT"
@@ -3960,6 +4049,7 @@ recipe 完整内容：
         ${sysconfdir}/learn-hostapd.conf \
         ${sysconfdir}/learn-udhcpd.conf \
     "
+    LEARN_EOF
 
 注意：
     - MYIR 原 recipe 没有显式写 S，这里补上 S = "${UNPACKDIR}/${BP}"，
@@ -4035,10 +4125,12 @@ recipe 完整内容：
     sed -i -e 's|/etc/ppp/peers/quectel-chat-connect|/etc/ppp/chatscripts/learn-quectel-chat-connect|g' \
         -e 's|/etc/ppp/peers/quectel-chat-disconnect|/etc/ppp/chatscripts/learn-quectel-chat-disconnect|g' \
         learn-quectel-chat-connect learn-quectel-chat-disconnect
-    # 然后在上一层目录新建 ppp-quectel-learn.bb，写入下面完整内容
+    # 下面的创建命令会生成 ppp-quectel-learn.bb
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/ppp-quectel-learn.bb <<'LEARN_EOF'
     SUMMARY = "PPP config file for Quectel EC20"
     LICENSE = "MIT"
     LIC_FILES_CHKSUM = "file://LICENSE;md5=012014e923710289dc42fed1dfa3a267"
@@ -4069,6 +4161,7 @@ recipe 完整内容：
     }
 
     FILES:${PN} += "${sysconfdir}/ppp"
+    LEARN_EOF
 
 注意：
     - MYIR 的 LICENSE 文本写的是 “This package is provided under the LGPLv2
@@ -4122,10 +4215,12 @@ dial 文件里的 connect/disconnect 指向新文件名。
     cp "$src/licenses/GPL-2" licenses/GPL-2
     sed -i 's|/usr/bin/autorun.sh|/usr/bin/learn-autorun.sh|g' learn-autorun.service
     chmod 0755 learn-autorun.sh
-    # 然后在上一层目录新建 autorun-script-learn.bb，写入下面完整内容
+    # 下面的创建命令会生成 autorun-script-learn.bb
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/autorun-script-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/autorun-script-learn.bb <<'LEARN_EOF'
     SUMMARY = "auto run scripts"
     DESCRIPTION = "sometimes we need scripts auto run with system boot up"
     LICENSE = "GPL-2.0-or-later"
@@ -4161,6 +4256,7 @@ recipe 完整内容：
     SYSTEMD_PACKAGES = "${PN}"
     SYSTEMD_SERVICE:${PN} = "learn-autorun.service"
     SYSTEMD_AUTO_ENABLE = "enable"
+    LEARN_EOF
 
 说明：
     - 占位脚本只 echo 一行；需要自动运行命令时在 learn-autorun.sh 里追加；
@@ -4259,11 +4355,27 @@ recipe 完整内容：
         -e 's|99-myir-swupdate.conf|99-learn-swupdate.conf|g' \
         learn-swupdate.sh
     chmod 0755 learn-swupdate.sh
-    # 新建 learn-swupdate.service，写入上面第 3) 条的完整内容
-    # 然后在上一层目录新建 board-info-learn.bb，写入下面完整内容
+    cat > learn-swupdate.service <<'LEARN_EOF'
+    [Unit]
+    Description=Learn SWUpdate configuration service
+    After=systemd-journald.service
+    Before=swupdate.service
 
-recipe 完整内容：
+    [Service]
+    Type=oneshot
+    ExecStart=/etc/learn-swupdate.sh
+    RemainAfterExit=yes
+    KillMode=mixed
 
+    [Install]
+    WantedBy=multi-user.target
+    LEARN_EOF
+    # 下面的创建命令会生成 board-info-learn.bb
+
+recipe 创建命令（复制执行）：
+
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-core/board-info-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-core/board-info-learn/board-info-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn board info and SWUpdate launcher"
     DESCRIPTION = "Installs hwrevision, sw-versions, board partition info and SWUpdate launcher service"
     LICENSE = "GPL-2.0-only"
@@ -4303,6 +4415,7 @@ recipe 完整内容：
     SYSTEMD_AUTO_ENABLE = "enable"
 
     RDEPENDS:${PN} += "bash"
+    LEARN_EOF
 
 固定契约路径（必须保持这些名字，不改 learn）：
     /etc/hwrevision
@@ -4340,8 +4453,10 @@ recipe 完整内容：
 新文件：
     meta-learn/recipes-graphics/lvgl-demo-learn/lvgl-demo-learn_1.0.bb
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo-learn/lvgl-demo-learn_1.0.bb <<'LEARN_EOF'
     DESCRIPTION = "MEasyLVGL GUI Library"
     LICENSE = "CLOSED"
 
@@ -4375,6 +4490,7 @@ recipe 完整内容：
         ${bindir}/learn_lvgl \
         ${datadir}/learn/lv_demos \
     "
+    LEARN_EOF
 
 说明：
     - 编译出的二进制名仍是源码工程里的 myir_lvgl（在 ${B}/myir_lvgl）；
@@ -4442,8 +4558,10 @@ recipe 完整内容：
            clean:
            <TAB>rm -f $(TARGETS) *.o
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/myir-test-function-learn_1.0.bb <<'LEARN_EOF'
     SUMMARY = "UART and Watchdog test applications for learn boards"
     DESCRIPTION = "Simple UART and watchdog test programs for RS232/RS485 and watchdog testing"
     LICENSE = "MIT"
@@ -4475,6 +4593,7 @@ recipe 完整内容：
         ${bindir}/learn_uart_test \
         ${bindir}/learn_watchdog_test \
     "
+    LEARN_EOF
 
 说明：可执行文件名按规则改为 learn_uart_test / learn_watchdog_test；
 测试命令名同步变化。
@@ -4536,10 +4655,12 @@ recipe 完整内容：
     cp "$src/licenses/GPL-2" licenses/GPL-2
     sed -i 's|/usr/share/myir/Music/|/usr/share/learn/Music/|g' etc/learn_test/learn_audio_play
     chmod 0755 etc/learn_test/learn_audio_play etc/learn_test/learn_camera_capture etc/learn_test/learn_camera_preview
-    # 然后在 recipes-support/myir-tools-learn/ 下新建 myir-tools-learn.bb，写入下面完整内容
+    # 下面的创建命令会生成 myir-tools-learn.bb
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-support/myir-tools-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/myir-tools-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn audio and camera test utilities"
     DESCRIPTION = "Learn audio/camera test scripts and sample media files"
     LICENSE = "GPL-2.0-only"
@@ -4581,6 +4702,7 @@ recipe 完整内容：
         ${datadir}/learn/Music/ \
         ${sysconfdir}/learn_test/ \
     "
+    LEARN_EOF
 
 说明：
     - PACKAGE_ARCH = "${MACHINE_ARCH}" 必须保留，因为 FILESEXTRAPATHS 使用
@@ -4624,10 +4746,12 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     /dev/mmcblk0 0x700000 0x4000
     /dev/mmcblk0 0x704000 0x4000
     EOF
-    # 然后在 recipes-bsp/uboot-env-learn/ 下新建 uboot-env-learn.bb，写入下面完整内容
+    # 下面的创建命令会生成 uboot-env-learn.bb
 
-recipe 完整内容：
+recipe 创建命令（复制执行）：
 
+    mkdir -p ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn
+    cat > ~/project/learn/sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/uboot-env-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn U-Boot environment configuration"
     DESCRIPTION = "Installs /etc/fw_env.config for the learn machine"
     LICENSE = "MIT"
@@ -4648,6 +4772,7 @@ recipe 完整内容：
     }
 
     FILES:${PN} += "${sysconfdir}/fw_env.config"
+    LEARN_EOF
 
 说明：
     - 去掉 MYIR 原 recipe 的 `inherit allarch`；因为内容按 ${MACHINE}
@@ -4764,6 +4889,10 @@ recipe 完整内容：
 
 ## 七、分阶段落地步骤与每阶段验证
 
+
+说明：本章每个阶段涉及的文件创建/模板复制命令，已经在第 2~6 章对应小节的
+“创建命令（复制执行）”和“操作命令”代码块中给出；按阶段顺序找到对应小节，
+直接复制块内命令执行即可，不需要手工逐行敲文件内容。
 
 阶段 0 ~ 8 只新增下面三类内容，任何阶段都不能修改官方原文件：
     learn/sources/meta-imx/meta-learn/ 下的文件
