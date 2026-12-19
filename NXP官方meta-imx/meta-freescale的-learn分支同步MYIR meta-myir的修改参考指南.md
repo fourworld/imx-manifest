@@ -2027,11 +2027,7 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
        IMAGE_BOOT_FILES 里 secure-boot 追加块和 M33 追加块都带
        :imx-nxp-bsp 条件，最终都生效（两个 :append 会依次追加）。
 
-    10) 没有在文件里写 MACHINE = "..."
-       按照 Yocto 约定，MACHINE 由 conf/machine/<MACHINE>.conf 的文件名
-       或 build 环境变量决定；machine conf 内不重复写 MACHINE。
-
-    11) 官方 UBOOT_CONFIG_BASENAME 行已删除
+    10) 官方 UBOOT_CONFIG_BASENAME 行已删除
        官方 board conf 第 30 行原本是
            UBOOT_CONFIG_BASENAME = "imx93_11x11_evk"
        本方案在 3.2.2 的 imx93-evk-learn.inc 中统一设置为
