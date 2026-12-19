@@ -1,10 +1,34 @@
-===============================================================================
-        NXP官方meta-imx/meta-freescale被MYIR改造为meta-myir的分析
-       以 MYIR i.MX93（myd-lmx9x-11x11）和 meta-myir 6.12.49-2.2.0 为例
-===============================================================================
+# NXP官方meta-imx/meta-freescale被MYIR改造为meta-myir的分析
 
-文档目的
---------
+以 MYIR i.MX93（myd-lmx9x-11x11）和 meta-myir 6.12.49-2.2.0 为例
+
+## 目录
+
+- 文档目的
+- 一、先建立正确的心智模型
+- 二、官方基线：meta-imx 与 meta-freescale 由哪些部分组成
+- 三、MYIR 改造的总路线
+- 四、第 1 步：复制官方 meta-imx 并改名
+- 五、第 2 步：改造 setup 脚本和 EULA
+- 六、第 3 步：machine 配置移植
+- 七、第 4 步：U-Boot 和 Kernel 源码切换（概览）
+- 八、第 5 步：镜像 recipe 移植
+- 九、第 6 步：MYIR 私有 recipe 的组织
+- 十、第 7 步：系统集成修改
+- 十一、第 8 步：安全启动
+- 十二、第 9 步：SWUpdate 和 A/B OTA
+- 十三、第 10 步：编译和验证
+- 十四、38 个 commit 逐提交分析台账
+- 十五、关键文件逐 hunk 详细分析
+- 十六、附录 A：INIT..HEAD 140 文件完整差异总表（含官方对应位置）
+- 十七、维护、升级、排查时如何看这些差异
+- 十八、附录 B：官方参考文件地图
+- 十九、附录 C：关键变量速查
+- 二十、总结
+
+
+## 文档目的
+
 本文是分析/对照文档，详细说明：
 
 1. NXP 官方 meta-imx / meta-freescale 是怎么被 MYIR 改造成 meta-myir 的；
@@ -21,7 +45,7 @@ OTA 的组织方式与差异。U-Boot 和 Kernel 源码内部的板级移植，�
 
 本文的配套操作文档是：
 
-    NXP官方meta-imx/meta-freescale的-learn分支同步MYIR meta-myir的修改参考指南.txt
+    NXP官方meta-imx/meta-freescale的-learn分支同步MYIR meta-myir的修改参考指南.md
 
 配套文档讲“如何不 fork meta-myir，而把有效修改同步到官方 meta-imx /
 meta-freescale 的 -learn 分支”。本文不展开建分支、分阶段改文件的操作
@@ -42,6 +66,13 @@ meta-freescale 的 -learn 分支”。本文不展开建分支、分阶段改文
 
 这个改动用于选择 2G 内存版本的 U-Boot defconfig，后文会解释；分析时
 需要区分“仓库 HEAD 状态”和“当前工作区状态”。
+
+工作区说明：
+
+    本文分析基于旧工作区 /home/pp/project/imx 的历史快照（MYIR 源码及官方基线）。
+    实际按 -learn 分支同步时的两阶段工作区流程——先在 hub 创建/推送 -learn 分支、
+    修改并推送 manifest，之后 /home/pp/project/learn 作为唯一后续工作区——见配套
+    B 文档 2.0 节；本文出现的旧工作区路径只用于对照分析。
 
 阅读顺序建议：
 
@@ -75,11 +106,11 @@ meta-freescale 的 -learn 分支”。本文不展开建分支、分阶段改文
     十九章    关键变量速查（附录 C）
     二十章    总结
 
-===============================================================================
-一、先建立正确的心智模型
-===============================================================================
+## 一、先建立正确的心智模型
 
-1.1 meta-myir 不是 meta-imx 的叠加层
+
+### 1.1 meta-myir 不是 meta-imx 的叠加层
+
 
 很多人第一次看到 manifest 里同时有 meta-imx 和 meta-myir，会以为：
 
@@ -129,7 +160,8 @@ meta-freescale 的 -learn 分支”。本文不展开建分支、分阶段改文
 配套的 B 文档。本文后续重点分析 37 个功能提交对应了哪些官方文件、
 哪些是有效改动、哪些是噪音。）
 
-1.2 正确的层次关系
+### 1.2 正确的层次关系
+
 
 可以把整个构建理解成下面这样：
 
@@ -160,7 +192,8 @@ meta-myir 内部又分成 5 个子 layer：
 当前 myir-setup-release.sh 只把前四个挂进 BBLAYERS，cockpit 没有挂入。
 这和官方 imx-setup-release.sh 的行为一致。
 
-1.3 构建入口
+### 1.3 构建入口
+
 
 init.sh 中实际使用的命令是：
 
@@ -191,11 +224,11 @@ myir-setup-release.sh 还会把 FSL_EULA_FILE 指向：
     sources/meta-myir/LICENSE.txt
 
 
-===============================================================================
-二、官方基线：meta-imx 与 meta-freescale 由哪些部分组成
-===============================================================================
+## 二、官方基线：meta-imx 与 meta-freescale 由哪些部分组成
 
-2.1 官方 meta-imx 的子 layer
+
+### 2.1 官方 meta-imx 的子 layer
+
 
 NXP 的 meta-imx 不是单层，而是一个包含多个子层的仓库：
 
@@ -219,7 +252,8 @@ NXP 的 meta-imx 不是单层，而是一个包含多个子层的仓库：
     meta-imx-cockpit
         - eCockpit 相关 recipe 和 machine
 
-2.2 官方关键配置文件
+### 2.2 官方关键配置文件
+
 
 后续对照时最常用的是这些文件：
 
@@ -266,7 +300,8 @@ NXP 的 meta-imx 不是单层，而是一个包含多个子层的仓库：
         NXP 提供的 SWUpdate 集成 layer，包含 systemd 服务、Web 页面、
         U-Boot 环境变量和 fw_env.config 等。
 
-2.3 官方 meta-imx 的 setup 脚本
+### 2.3 官方 meta-imx 的 setup 脚本
+
 
 官方脚本：
 
@@ -286,7 +321,8 @@ NXP 的 meta-imx 不是单层，而是一个包含多个子层的仓库：
 MYIR 的 myir-setup-release.sh 是在这个脚本上改路径得到的。
 
 
-2.4 官方 meta-freescale 的边界及和 MYIR 的关系
+### 2.4 官方 meta-freescale 的边界及和 MYIR 的关系
+
 
 meta-freescale 是社区维护的通用 i.MX layer，和 NXP 的 meta-imx 是两个
 独立仓库：
@@ -331,9 +367,8 @@ MYIR 的改造与它的关系：
       具体操作见配套 B 文档。
 
 
-===============================================================================
-三、MYIR 改造的总路线
-===============================================================================
+## 三、MYIR 改造的总路线
+
 
 meta-myir 的 git 历史非常清楚地展示了改造顺序。第一条提交是：
 
@@ -408,7 +443,8 @@ meta-myir 的 git 历史非常清楚地展示了改造顺序。第一条提交�
 b099f9ef62 修的是旧版 cst recipe 的 openssl 依赖，最终 922e 重写后
 已不需要）。完整的逐提交文件清单、关键 hunk、对应关系和坑点见第 14、15 章。
 
-3.2 改动分类总览
+### 3.2 改动分类总览
+
 
 把 MYIR 的全部改动按“性质”归类，比按提交时间看更容易抓住重点。
 
@@ -494,11 +530,11 @@ D. 开发期临时写法/误提交/噪音
 分类，而不是只看 commit 标题。
 
 
-===============================================================================
-四、第 1 步：复制官方 meta-imx 并改名
-===============================================================================
+## 四、第 1 步：复制官方 meta-imx 并改名
 
-4.1 复制的基线、提交和时间
+
+### 4.1 复制的基线、提交和时间
+
 
 这一章先回答三个最基本的问题：
 
@@ -549,7 +585,8 @@ MYIR 仓库的关键提交：
 NXP 更新，只能重新提取 vendor delta。要把有效改动同步到官方 -learn
 分支的具体操作见配套 B 文档。
 
-4.2 复制了哪些目录、多少个文件
+### 4.2 复制了哪些目录、多少个文件
+
 
 先看官方 tag 和 MYIR INIT 的共同点：
 
@@ -665,7 +702,8 @@ INIT 顶层条目共有 11 个：
 后面出现的“100644 变成 100755”都是后续提交带进来的噪音，不是 INIT
 造成的，属于无功能意义的模式变化。
 
-4.3 子目录和 layer collection 的改名
+### 4.3 子目录和 layer collection 的改名
+
 
 MYIR 把 5 个子 layer 目录改成了自己的名字：
 
@@ -722,7 +760,8 @@ recipe 逻辑尽量和 NXP 原版一致，迁移时不用改一堆变量。
 meta-myir-bsp 和官方 meta-imx-bsp（无论是 sources 还是 hub 中的版本）。
 两套 BSP 的 collection 同名，只能选一套。
 
-4.4 INIT 相对官方 tag 的 10 个内容差异
+### 4.4 INIT 相对官方 tag 的 10 个内容差异
+
 
 把官方路径按如下规则映射到 MYIR 路径后：
 
@@ -762,7 +801,8 @@ meta-myir-bsp 和官方 meta-imx-bsp（无论是 sources 还是 hub 中的版本
 
 下面逐个文件说明 INIT 到底改了什么。
 
-4.4.1 README.md
+#### 4.4.1 README.md
+
 
 只改了仓库名和 layer 名，把 NXP 的说明替换成 MYIR 的目录名：
 
@@ -784,7 +824,8 @@ meta-myir-bsp 和官方 meta-imx-bsp（无论是 sources 还是 hub 中的版本
 github.com/MYiR-Dev/meta-myir-imx，并不是 nxp-imx/meta-myir；
 这也说明 INIT 只是做了文本替换，没有做文档校对。
 
-4.4.2 SCR-6.12.49-2.2.0.txt
+#### 4.4.2 SCR-6.12.49-2.2.0.txt
+
 
 Software Content Register 里有 3 处 Patch Location 前缀改名：
 
@@ -799,7 +840,8 @@ Software Content Register 里有 3 处 Patch Location 前缀改名：
 
 只是溯源文档的路径前缀变化，不影响编译。
 
-4.4.3 imx-seco 的 v2x patch 注释
+#### 4.4.3 imx-seco 的 v2x patch 注释
+
 
 文件：
 
@@ -813,7 +855,8 @@ Software Content Register 里有 3 处 Patch Location 前缀改名：
 
 patch 的实际代码内容完全没变。
 
-4.4.4 imx-gpu-viv 的 overrides include
+#### 4.4.4 imx-gpu-viv 的 overrides include
+
 
 文件：
 
@@ -825,7 +868,8 @@ patch 的实际代码内容完全没变。
     -### Section 2: Changes to be kept in meta-imx ###
     +### Section 2: Changes to be kept in meta-myir ###
 
-4.4.5 meta-myir-cockpit/README
+#### 4.4.5 meta-myir-cockpit/README
+
 
 改了两行：
 
@@ -834,7 +878,8 @@ patch 的实际代码内容完全没变。
     +- Hook in the meta-myir-cockpit layer
     +$ hook_in_layer meta-myir/meta-myir-cockpit
 
-4.4.6 meta-myir-cockpit/conf/layer.conf
+#### 4.4.6 meta-myir-cockpit/conf/layer.conf
+
 
 把 cockpit 的 collection、pattern、priority 变量后缀和兼容系列
 全部从 meta-imx-cockpit 改成 meta-myir-cockpit：
@@ -850,7 +895,8 @@ patch 的实际代码内容完全没变。
 
 这是真正的 collection 改名，不是纯注释。
 
-4.4.7 meta-myir-v2x/README
+#### 4.4.7 meta-myir-v2x/README
+
 
 替换了层路径和层名：
 
@@ -863,7 +909,8 @@ patch 的实际代码内容完全没变。
 以及文档中把 meta-imx-bsp / meta-imx-sdk 替换成 meta-myir-bsp /
 meta-myir-sdk。
 
-4.4.8 meta-myir-v2x/conf/layer.conf
+#### 4.4.8 meta-myir-v2x/conf/layer.conf
+
 
 只改了一行 BBMASK：
 
@@ -874,7 +921,8 @@ meta-myir-sdk。
 否则 mask 会失效。这是“改名不仅是改路径，还要同步所有引用旧目录名
 的变量”的典型例子。
 
-4.4.9 tools/myir-setup-release.sh
+#### 4.4.9 tools/myir-setup-release.sh
+
 
 这是唯一改了文件名的文件。内容修改见 4.5 节。核心只有：
 
@@ -884,7 +932,8 @@ meta-myir-sdk。
 
 INIT 时还没有后面的 SWUpdate layer 追加逻辑。
 
-4.4.10 tools/setup-utils.sh
+#### 4.4.10 tools/setup-utils.sh
+
 
 只改注释中的示例路径：
 
@@ -893,7 +942,8 @@ INIT 时还没有后面的 SWUpdate layer 追加逻辑。
 
 函数实现完全未改。
 
-4.4.11 SBOM-NXP.spdx.json 和 LICENSE.txt
+#### 4.4.11 SBOM-NXP.spdx.json 和 LICENSE.txt
+
 
     SBOM-NXP.spdx.json：INIT 时完全没改（和官方 blob 相同）
     LICENSE.txt：INIT 时完全没改（和官方 blob 相同）
@@ -905,7 +955,8 @@ INIT 时还没有后面的 SWUpdate layer 追加逻辑。
     SBOM-NXP.spdx.json 原样保留；
     README.md、SCR 等只做文本前缀改名。
 
-4.5 myir-setup-release.sh 的 INIT 逐 hunk 差异
+### 4.5 myir-setup-release.sh 的 INIT 逐 hunk 差异
+
 
 官方文件：
 
@@ -982,7 +1033,8 @@ myir-setup-release.sh 相对官方因此是：
       meta-swupdate-imx 和 meta-swupdate 加入 BBLAYERS；
     - 其余 README/SCR/SBOM 等改名不影响构建逻辑。
 
-4.6 layer.conf 里必须理解的关键变量
+### 4.6 layer.conf 里必须理解的关键变量
+
 
 以 meta-myir-bsp/conf/layer.conf 为例，INIT 时内容与官方完全相同，
 但这些变量值得逐项理解：
@@ -1037,7 +1089,8 @@ myir-setup-release.sh 相对官方因此是：
     meta-myir-bsp/dynamic-layers/meta-arm/...，就是依赖 meta-arm
     collection 存在时才会加载。
 
-4.7 文件名差异和符号链接
+### 4.7 文件名差异和符号链接
+
 
 INIT 时除 setup 脚本改名外，没有其他路径差异。两个 symlink 是
 官方仓库本来就有的：
@@ -1054,7 +1107,8 @@ imx-image-full。复制仓库时如果不用 `cp -a` 或 git，容易把 symlink
 展开成普通文件，导致 recipe 行为变化。分析/同步时可用
 `git ls-files -s` 确认这两个条目仍是 120000。
 
-4.8 “两套口径”必须分开：INIT 对 tag，和 INIT..HEAD
+### 4.8 “两套口径”必须分开：INIT 对 tag，和 INIT..HEAD
+
 
 旧版文档在这里容易混淆，所以这里明确分成三套口径：
 
@@ -1106,7 +1160,8 @@ imx-image-full。复制仓库时如果不用 `cp -a` 或 git，容易把 symlink
     INIT 时改了 10 个 blob（其中 setup 脚本还改了名）；
     之后 37 个提交又动了 140 个文件路径（A70/D63/M7）。
 
-4.9 对照官方 meta-freescale 的边界
+### 4.9 对照官方 meta-freescale 的边界
+
 
 meta-myir 只 fork 了 meta-imx，没有 fork meta-freescale。因此 MYIR
 的 machine include 是在 meta-myir-bsp/conf/machine/include/ 下新建的，
@@ -1145,7 +1200,8 @@ meta-myir 只 fork 了 meta-imx，没有 fork meta-freescale。因此 MYIR
 在官方 -learn 分支上具体把 machine/include 放在哪个目录，属于配套 B
 文档的操作内容；从分析角度，只需记住这两个文件的“母本”是 meta-freescale。
 
-4.10 第 1 步分析结论：哪些是机械复制改名
+### 4.10 第 1 步分析结论：哪些是机械复制改名
+
 
 INIT 这一步可以概括为：
 
@@ -1171,11 +1227,11 @@ INIT 这一步可以概括为：
 功能改造从下一章 setup/SWUpdate 和后续 machine、镜像、recipe、系统
 集成等提交才开始。
 
-===============================================================================
-五、第 2 步：改造 setup 脚本和 EULA
-===============================================================================
+## 五、第 2 步：改造 setup 脚本和 EULA
 
-5.1 myir-setup-release.sh 与官方脚本的差异
+
+### 5.1 myir-setup-release.sh 与官方脚本的差异
+
 
 官方：
 
@@ -1216,7 +1272,8 @@ MYIR：
 
 也就是说，MYIR 在官方 setup 流程上增加了 SWUpdate 两个 layer。
 
-5.2 setup-utils.sh 的 hook_in_layer 机制
+### 5.2 setup-utils.sh 的 hook_in_layer 机制
+
 
 meta-myir/tools/setup-utils.sh 和官方基本一致，只改了注释中的示例路径。
 核心函数是：
@@ -1260,7 +1317,8 @@ meta-myir/tools/setup-utils.sh 和官方基本一致，只改了注释中的示�
       meta-swupdate 加入 BBLAYERS；这是对官方 setup 脚本的功能性补充，
       前面的 4 个 hunk 都是路径/层名改名。
 
-5.3 EULA=1 的作用
+### 5.3 EULA=1 的作用
+
 
 base/setup-environment 会检查 local.conf 中是否已有：
 
@@ -1284,7 +1342,8 @@ base/setup-environment 会检查 local.conf 中是否已有：
 
 两者配合，构建系统才会接受 NXP 的二进制 EULA。
 
-5.4 local.conf 和 bblayers.conf 会被重置
+### 5.4 local.conf 和 bblayers.conf 会被重置
+
 
 myir-setup-release.sh 中有：
 
@@ -1327,11 +1386,11 @@ myir-setup-release.sh 中有：
 local.conf.org 覆盖。这是分析构建结果不一致时常见的环境原因。
 
 
-===============================================================================
-六、第 3 步：machine 配置移植
-===============================================================================
+## 六、第 3 步：machine 配置移植
 
-6.1 MYIR machine 的参照对象
+
+### 6.1 MYIR machine 的参照对象
+
 
 MYIR 新增了两个文件：
 
@@ -1348,7 +1407,8 @@ MYIR 新增了两个文件：
 注意：NXP 官方专门板级 machine 在 meta-freescale 中，而 meta-imx-bsp 中
 还有一个 consolidated 的 imx93evk.conf。MYIR 参照的是前者。
 
-6.2 myd-lmx9x-11x11.conf 的结构
+### 6.2 myd-lmx9x-11x11.conf 的结构
+
 
 当前内容（节选）：
 
@@ -1451,7 +1511,8 @@ MYIR 新增了两个文件：
    UBOOT_SIGN_ENABLE 和 KERNEL_CONTAINER_TARGETS 都由 distro feature
    secure-boot 控制。默认 secure-boot 被注释掉，所以值为 0。
 
-6.3 myir-lmx9x-evk.inc 与官方 imx93-evk.inc 的差异
+### 6.3 myir-lmx9x-evk.inc 与官方 imx93-evk.inc 的差异
+
 
 MYIR 的 include 基本是官方 imx93-evk.inc 的裁剪版：
 
@@ -1508,7 +1569,8 @@ MYIR 的 include 基本是官方 imx93-evk.inc 的裁剪版：
     MYIR 在自己的 include 中只保留 i.MX93 SoC 必需部分，
     把板级差异（DDR 容量、DTB、U-Boot defconfig）放到 machine conf。
 
-6.4 MYIR machine 文件的参照来源与放置位置分析
+### 6.4 MYIR machine 文件的参照来源与放置位置分析
+
 
 MYIR 的两个 machine 文件与官方 meta-freescale 的对应关系：
 
@@ -1547,13 +1609,13 @@ MYIR 的两个 machine 文件与官方 meta-freescale 的对应关系：
     的裁剪”作为板级适配的一部分单独列出，不要把 imx93-evk.inc 的
     公共内容算成 MYIR 原创。
 
-===============================================================================
-七、第 4 步：U-Boot 和 Kernel 源码切换（概览）
-===============================================================================
+## 七、第 4 步：U-Boot 和 Kernel 源码切换（概览）
+
 
 这一部分只讲 layer 层面怎么接，具体驱动和 DTS 移植见后续文档。
 
-7.1 U-Boot
+### 7.1 U-Boot
+
 
 官方：
 
@@ -1577,7 +1639,8 @@ MYIR：
     - SRCREV 固定，保证可复现；
     - 注释掉的 AUTOREV 不建议在生产中使用。
 
-7.2 Kernel
+### 7.2 Kernel
+
 
 官方：
 
@@ -1609,7 +1672,8 @@ MYIR：
 
 才能生效。
 
-7.3 为什么这一步不放在 meta 指南里展开
+### 7.3 为什么这一步不放在 meta 指南里展开
+
 
 因为 U-Boot/Kernel 移植涉及：
 
@@ -1626,11 +1690,11 @@ MYIR：
     uboot与kernel移植参考指南.txt
 
 
-===============================================================================
-八、第 5 步：镜像 recipe 移植
-===============================================================================
+## 八、第 5 步：镜像 recipe 移植
 
-8.1 官方基础镜像
+
+### 8.1 官方基础镜像
+
 
 NXP 的：
 
@@ -1669,7 +1733,8 @@ NXP 的：
 
     export IMAGE_BASENAME = "imx-image-core"
 
-8.2 myir-image-emmc 的来源
+### 8.2 myir-image-emmc 的来源
+
 
 MYIR 的：
 
@@ -1738,7 +1803,8 @@ local.conf 追加：
 
 所以最终镜像仍然带包管理功能。
 
-8.3 myir-image-burn 的来源
+### 8.3 myir-image-burn 的来源
+
 
     meta-myir/meta-myir-sdk/recipes-fsl/images/myir-image-burn.bb
 
@@ -1755,7 +1821,8 @@ local.conf 追加：
 因为 burn 镜像启动后要自动执行烧录脚本，不希望 udev 自动挂载 eMMC 分区
 干扰烧录流程。
 
-8.4 myir-fac-burn 的依赖关系
+### 8.4 myir-fac-burn 的依赖关系
+
 
 myir-fac-burn.bb 关键内容：
 
@@ -1793,7 +1860,8 @@ myir-fac-burn.bb 关键内容：
     然后把 imx-boot、kernel/dtb、rootfs-full.ext4 打包进 burn 镜像；
     开机后 fac-burn-emmc.service 执行 burn_emmc.sh。
 
-8.5 单分区和双分区烧录
+### 8.5 单分区和双分区烧录
+
 
 单分区脚本：
 
@@ -1838,7 +1906,8 @@ ALIGN_FIX=8 是尾部安全余量。）最后执行：
 
 启用 eMMC boot 分区。更详细的逐函数分析和坑点见 15.6.2。
 
-8.6 DUAL_ROOTFS 变量
+### 8.6 DUAL_ROOTFS 变量
+
 
 DUAL_ROOTFS 不是 Yocto 核心变量，而是 myir-fac-burn.bb 自己定义的：
 
@@ -1859,9 +1928,8 @@ init.sh 注释中提到：
 local.conf、distro conf 或 machine conf 中。
 
 
-===============================================================================
-九、第 6 步：MYIR 私有 recipe 的组织
-===============================================================================
+## 九、第 6 步：MYIR 私有 recipe 的组织
+
 
 MYIR 把所有私有 recipe 放在：
 
@@ -1887,7 +1955,8 @@ MYIR 把所有私有 recipe 放在：
     ppp-quectel/ppp-quectel.bb
     swupdate/swupdate_%.bbappend
 
-9.1 autorun-script
+### 9.1 autorun-script
+
 
 作用：
 
@@ -1905,7 +1974,8 @@ MYIR 把所有私有 recipe 放在：
 
 这是典型的 systemd oneshot 服务。
 
-9.2 auto-wifi
+### 9.2 auto-wifi
+
 
 作用：
 
@@ -1919,7 +1989,8 @@ MYIR 把所有私有 recipe 放在：
 
 这是板级用户态脚本，不涉及驱动编译。
 
-9.3 board-info
+### 9.3 board-info
+
 
 作用：
 
@@ -1948,7 +2019,8 @@ sw-versions 当前内容：
 
 myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 
-9.4 cst-signing-tools
+### 9.4 cst-signing-tools
+
 
 作用：
 
@@ -1974,11 +2046,13 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 
 它不做编译，只把签名材料部署到 DEPLOY_DIR_IMAGE，供 imx-boot 使用。
 
-9.5 myir-fac-burn
+### 9.5 myir-fac-burn
+
 
 见第 8 章。它把烧录脚本、imx-boot、kernel/dtb、rootfs 打包进 burn 镜像。
 
-9.6 myir-lvgl
+### 9.6 myir-lvgl
+
 
 作用：
 
@@ -1994,7 +2068,8 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 
 这是外部 git 源码 recipe，使用固定 SRCREV。
 
-9.7 myir-test-function
+### 9.7 myir-test-function
+
 
 作用：
 
@@ -2006,7 +2081,8 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
     do_compile() { oe_runmake }
     do_install 安装到 ${bindir}
 
-9.8 myir-tools
+### 9.8 myir-tools
+
 
 作用：
 
@@ -2020,7 +2096,8 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 
 注意它使用了 `${MACHINE}` 子目录，所以不同板子可以放不同资源。
 
-9.9 ppp-quectel
+### 9.9 ppp-quectel
+
 
 作用：
 
@@ -2031,7 +2108,8 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
     RDEPENDS:${PN} = "ppp"
     安装到 /etc/ppp/peers 和 /etc/ppp/chatscripts
 
-9.10 swupdate_%.bbappend
+### 9.10 swupdate_%.bbappend
+
 
 作用：
 
@@ -2047,7 +2125,8 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 
 这是典型的 bbappend：不复制整个 swupdate recipe，只追加配置和依赖。
 
-9.11 MYIR 私有 recipe 的共性（理解用，不是新 recipe 模板）
+### 9.11 MYIR 私有 recipe 的共性（理解用，不是新 recipe 模板）
+
 
 从 MYIR 的 recipes-myir 可以总结出它常用的组织方式，读代码时按这些
 特征看会更快：
@@ -2076,11 +2155,11 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 每个 recipe 的具体文件、行数、hunk 和落点见第 14、15 章；这里只归纳
 共性，不提供新 recipe 模板。
 
-===============================================================================
-十、第 7 步：系统集成修改
-===============================================================================
+## 十、第 7 步：系统集成修改
 
-10.1 systemd：看门狗、触摸屏、NTP
+
+### 10.1 systemd：看门狗、触摸屏、NTP
+
 
 文件：
 
@@ -2134,7 +2213,8 @@ myir-swupdate.service 开机执行 /etc/myir-swupdate.sh。
 检查 sed 匹配、system.conf 格式、touchscreen.rules 是否仍存在；逐行分析
 和推荐改法见 15.7。
 
-10.2 udev：按 bootslot 控制 eMMC 自动挂载
+### 10.2 udev：按 bootslot 控制 eMMC 自动挂载
+
 
 文件：
 
@@ -2178,7 +2258,8 @@ A/B 双分区系统中，当前系统只应该使用当前 bootslot 对应的 bo
 如果不忽略另一个槽的分区，udev 会自动把非当前 rootfs 挂到 /run/media，
 既浪费空间，也可能导致误操作。
 
-10.3 libubootenv：默认环境文件改名
+### 10.3 libubootenv：默认环境文件改名
+
 
 文件：
 
@@ -2196,7 +2277,8 @@ A/B 双分区系统中，当前系统只应该使用当前 bootslot 对应的 bo
     而 libubootenv 默认找 u-boot-initial-env。
     不改的话 fw_printenv 可能找不到默认环境。
 
-10.4 uboot-env：安装 fw_env.config
+### 10.4 uboot-env：安装 fw_env.config
+
 
 文件：
 
@@ -2219,7 +2301,8 @@ recipe 安装：
 
 注意文件名带 MACHINE，所以不同板子可以有不同的偏移。
 
-10.5 psplash：MYIR logo 和黑色背景
+### 10.5 psplash：MYIR logo 和黑色背景
+
 
 文件：
 
@@ -2242,7 +2325,8 @@ bbappend 增加：
 
 这是纯品牌化修改。
 
-10.6 connman 移除
+### 10.6 connman 移除
+
 
 文件：
 
@@ -2259,7 +2343,8 @@ bbappend 增加：
     注意这只移除 packagegroup 的 RDEPENDS，不删除 connman recipe，
     也不保证镜像里没有任何其他路径再拉入 connman。
 
-10.7 busybox 与 udhcpc 的 metric 覆盖
+### 10.7 busybox 与 udhcpc 的 metric 覆盖
+
 
 这里要纠正旧版文档的一处说法：busybox_%.bbappend 和 ftpget.cfg 在
 官方 meta-imx-bsp 中本来就存在，MYIR 的 INIT 原样复制了它们，并没有
@@ -2287,7 +2372,8 @@ busybox/simple.script）。
 DHCP 提供的 router 网关，metric 递增 1。它只影响使用这个脚本的
 udhcpc，不影响 wpa_supplicant/pppd 自己维护的路由。详细分析见 15.14.3。
 
-10.8 optee-examples
+### 10.8 optee-examples
+
 
 文件：
 
@@ -2305,7 +2391,8 @@ udhcpc，不影响 wpa_supplicant/pppd 自己维护的路由。详细分析见 1
     MYIR 的 OP-TEE 是 4.8.0，需要补一个匹配版本的 recipe。
     COMPATIBLE_MACHINE 限定为 mx93-nxp-bsp。
 
-10.9 只是注释改名的文件
+### 10.9 只是注释改名的文件
+
 
 以下文件虽然有 diff，但没有功能变化：
 
@@ -2318,11 +2405,11 @@ udhcpc，不影响 wpa_supplicant/pppd 自己维护的路由。详细分析见 1
 看 diff 时不要把这类改动误认为功能修改。
 
 
-===============================================================================
-十一、第 8 步：安全启动
-===============================================================================
+## 十一、第 8 步：安全启动
 
-11.1 总体流程
+
+### 11.1 总体流程
+
 
 安全启动相关变量在 machine 中：
 
@@ -2355,7 +2442,8 @@ udhcpc，不影响 wpa_supplicant/pppd 自己维护的路由。详细分析见 1
 
 会触发 imx-boot 的签名流程。
 
-11.2 cst-signing-tools
+### 11.2 cst-signing-tools
+
 
 recipe：
 
@@ -2378,7 +2466,8 @@ recipe：
 这些是 CST 工具、证书、密钥（含私钥）和 CSF 描述文件。它们来自 recipe
 files/ 下的 crts-key.tar.gz 等本地文件，不需要在构建时联网或生成密钥。
 
-11.2.1 cst-signing-tools 的三次变化
+#### 11.2.1 cst-signing-tools 的三次变化
+
 
     1) ee83d9bbfe（2026-03-24）：首版 79 行 recipe，
        SRC_URI 从 git://github.com/MYiR-Dev/cst-tools.git 拉代码，
@@ -2395,7 +2484,8 @@ files/ 下的 crts-key.tar.gz 等本地文件，不需要在构建时联网或�
 而且已经进入 git 历史。量产必须生成自己的 PKI 并离线保管私钥；
 任何公开仓库/分支都不应包含这些私钥材料。
 
-11.3 U-Boot 的 AHAB 配置
+### 11.3 U-Boot 的 AHAB 配置
+
 
 文件：
 
@@ -2426,7 +2516,8 @@ ahab.cfg：
     - ahab.cfg 文件当前没有结尾换行，merge_config.sh 仍能读最后一行，
       但新分支建议补换行。
 
-11.4 imx-boot 的签名流程
+### 11.4 imx-boot 的签名流程
+
 
 文件：
 
@@ -2484,7 +2575,8 @@ ahab.cfg：
     - do_deploy 在 target 循环内重复 install os_cntr_signed* 3 次。
     完整逐段分析见 15.9。
 
-11.5 需要注意的地方
+### 11.5 需要注意的地方
+
 
 1) 硬编码 DTB 名称
 
@@ -2514,11 +2606,11 @@ key_pass.txt）和 crts/（SRK table 等），其中私钥/口令已进入 git �
 OTA 包也需要签名校验（见下一章）。两者要一起规划。
 
 
-===============================================================================
-十二、第 9 步：SWUpdate 和 A/B OTA
-===============================================================================
+## 十二、第 9 步：SWUpdate 和 A/B OTA
 
-12.1 manifest 中新增的 layer
+
+### 12.1 manifest 中新增的 layer
+
 
 imx-6.12.49-2.2.0_dev.xml 新增：
 
@@ -2536,7 +2628,8 @@ imx-6.12.49-2.2.0_dev.xml 新增：
 
 myir-setup-release.sh 在目录存在时把它们加入 BBLAYERS。
 
-12.2 meta-swupdate 和 meta-swupdate-imx 的分工
+### 12.2 meta-swupdate 和 meta-swupdate-imx 的分工
+
 
 meta-swupdate：
 
@@ -2561,7 +2654,8 @@ layer collection：
         BBFILE_COLLECTIONS += "meta-swupdate-ad"
         BBFILE_PRIORITY_meta-swupdate-ad = "7"
 
-12.3 MYIR 的 swupdate 配置
+### 12.3 MYIR 的 swupdate 配置
+
 
 文件：
 
@@ -2600,7 +2694,8 @@ defconfig 关键项：
     - 支持 raw RSA 签名；
     - 打开 Web 服务器和 mongoose。
 
-12.3.1 配置是怎么被安装进镜像的（关键，容易看漏）
+#### 12.3.1 配置是怎么被安装进镜像的（关键，容易看漏）
+
 
 MYIR 的 swupdate_%.bbappend 只有 5 行，没有写 do_install：
 
@@ -2634,7 +2729,8 @@ file://swupdate.cfg 和 file://swu_public.pem 最终解析/解包成 MYIR 的
 顺序，是一种脆弱的实现方式；如果要修正，可改为不同文件名 +
 显式 do_install（见 15.11.4）。
 
-12.3.2 defconfig 的中间变化（不要只看 HEAD）
+#### 12.3.2 defconfig 的中间变化（不要只看 HEAD）
+
 
     8c22911f8a：初始 defconfig 把 HASH_VERIFY / SIGNED_IMAGES /
                 ENCRYPTED_IMAGES 三个选项写成 not set；
@@ -2647,7 +2743,8 @@ file://swupdate.cfg 和 file://swu_public.pem 最终解析/解包成 MYIR 的
 `# CONFIG_CURL_SSL is not set`，而后面有 CONFIG_DOWNLOAD_SSL=y；
 不同 SWUpdate 版本的 kconfig 依赖可能不同，构建后要检查生成的 .config。
 
-12.4 board-info 与 OTA 状态
+### 12.4 board-info 与 OTA 状态
+
 
 board-info 安装：
 
@@ -2685,7 +2782,8 @@ myir-swupdate.sh 做三件事：
 2.1.0 和本 BSP 的 2.2.0 不一致，说明这只是测试地址/测试包，不要原样
 带到产品。
 
-12.4.1 服务启动和脚本细节（当前 HEAD）
+#### 12.4.1 服务启动和脚本细节（当前 HEAD）
+
 
     - myir-swupdate.service 的 ExecStart=/etc/myir-swupdate.sh，
       但没有 Type=oneshot，且只 After=systemd-journald.service；
@@ -2710,7 +2808,8 @@ myir-swupdate.sh 做三件事：
 
 逐行分析见 15.13。
 
-12.5 A/B 分区与 mount.sh 的配合
+### 12.5 A/B 分区与 mount.sh 的配合
+
 
 board_part_info.conf：
 
@@ -2743,7 +2842,8 @@ mount.sh：
 
 这样 udev 不会把非当前槽的分区自动挂载。
 
-12.6 fw_env.config 的偏移
+### 12.6 fw_env.config 的偏移
+
 
     /dev/mmcblk0    0x700000    0x4000
     /dev/mmcblk0    0x704000    0x4000
@@ -2756,7 +2856,8 @@ mount.sh：
     - 如果分区表或 U-Boot 配置变了，这里也要改；
     - myir-swupdate.sh 会根据当前 rootfs 设备把 /dev/mmcblkX 改成正确的设备。
 
-12.7 SWUpdate 镜像
+### 12.7 SWUpdate 镜像
+
 
 meta-swupdate-imx 还提供：
 
@@ -2769,7 +2870,8 @@ meta-swupdate-imx 还提供：
 
 这是 SWUpdate 恢复镜像/升级镜像的模板，不是主 rootfs。
 
-12.8 OTA 注意事项
+### 12.8 OTA 注意事项
+
 
     - swu_public.pem 是公钥，私钥不能放进镜像；
     - SWUpdate 的签名算法要和打包脚本一致；
@@ -2779,11 +2881,11 @@ meta-swupdate-imx 还提供：
     - 量产后要处理回滚、电源掉电、升级失败重试。
 
 
-===============================================================================
-十三、第 10 步：编译和验证
-===============================================================================
+## 十三、第 10 步：编译和验证
 
-13.1 初始化环境
+
+### 13.1 初始化环境
+
 
     cd /home/pp/project/imx
 
@@ -2792,19 +2894,22 @@ meta-swupdate-imx 还提供：
     MACHINE=myd-lmx9x-11x11 \
     source ./myir-setup-release.sh -b build-lmx9x
 
-13.2 查看 layer 和 recipe
+### 13.2 查看 layer 和 recipe
+
 
     bitbake-layers show-layers
     bitbake-layers show-recipes | grep -E "myir|imx-image|swupdate"
     bitbake-layers show-appends | grep -E "systemd|udev|psplash|swupdate"
 
-13.3 查看变量
+### 13.3 查看变量
+
 
     bitbake -e myir-image-emmc | grep -E "^MACHINE=|^DISTRO=|^IMAGE_INSTALL=|^IMAGE_FEATURES="
     bitbake -e virtual/kernel | grep -E "^SRC_URI=|^SRCREV=|^KERNEL_DEVICETREE="
     bitbake -e u-boot-imx | grep -E "^SRC_URI=|^SRCREV=|^UBOOT_CONFIG="
 
-13.4 编译
+### 13.4 编译
+
 
     bitbake myir-image-emmc
 
@@ -2817,7 +2922,8 @@ meta-swupdate-imx 还提供：
     # 编译 burn 镜像
     bitbake myir-image-burn
 
-13.5 查看产物
+### 13.5 查看产物
+
 
     ls -l tmp/deploy/images/myd-lmx9x-11x11/
 
@@ -2830,7 +2936,8 @@ meta-swupdate-imx 还提供：
     myd-lmx9x-11x11*.dtb
     Image
 
-13.6 上板检查
+### 13.6 上板检查
+
 
     # 查看机器型号
     cat /proc/device-tree/model
@@ -2857,7 +2964,8 @@ meta-swupdate-imx 还提供：
     systemctl status myir-swupdate.service
     cat /etc/swupdate/conf.d/99-myir-swupdate.conf
 
-13.7 常见问题
+### 13.7 常见问题
+
 
 问题：bitbake 报 BBFILE_COLLECTIONS 重复
 原因：同时加入了 meta-imx 和 meta-myir。
@@ -2888,11 +2996,11 @@ meta-swupdate-imx 还提供：
 原因：MYIR 仓库历史中部分提交改了文件模式。
 处理：分析时把这类 mode change 归为噪音；git diff --summary 可单独看。
 
-===============================================================================
-十四、38 个 commit 逐提交分析台账
-===============================================================================
+## 十四、38 个 commit 逐提交分析台账
 
-14.0 本章使用说明与统计口径
+
+### 14.0 本章使用说明与统计口径
+
 
 本章按时间顺序记录 meta-myir 的全部历史：
 
@@ -2922,7 +3030,8 @@ meta-swupdate-imx 还提供：
 的目录名直接当成官方目录名。
 
 
-14.1 b7ebc3e3bb（2026-03-06）INIT:copy meta-imx to meta-myir with imx/walnascar-6.12.49-2.2.
+### 14.1 b7ebc3e3bb（2026-03-06）INIT:copy meta-imx to meta-myir with imx/walnascar-6.12.49-2.2.
+
 
 目的与理解：
     把官方 meta-imx tag rel_imx_6.12.49_2.2.0（commit
@@ -2965,7 +3074,8 @@ meta-swupdate-imx 还提供：
     - LICENSE.txt 和 SBOM-NXP.spdx.json 在 INIT 时完全未改。
 
 
-14.2 6061194346（2026-03-10）FEAT: add myd-lmx9x machine
+### 14.2 6061194346（2026-03-10）FEAT: add myd-lmx9x machine
+
 
 commit：60611943469093810e85e442e7e0b9de7bd3bcd1
 
@@ -3106,7 +3216,8 @@ commit：60611943469093810e85e442e7e0b9de7bd3bcd1
     - 文件名第一版还是 myd-lmx9x / myir-imx93-evk，下一提交马上又改名，
       如果逐提交复现会遇到一次无意义的 rename，可合并处理。
 
-14.3 dc3062a4d9（2026-03-11）FEAT: add myd-lmx9x-11x11 machine
+### 14.3 dc3062a4d9（2026-03-11）FEAT: add myd-lmx9x-11x11 machine
+
 
 commit：dc3062a4d9a5db09d772ebde8695585a1c208e1b
 
@@ -3165,7 +3276,8 @@ commit：dc3062a4d9a5db09d772ebde8695585a1c208e1b
     - `?=` 是条件赋值（变量在本行尚未定义才赋值，区别于 ??= 的延迟默认值），作用是给 machine
       留出覆盖机会。
 
-14.4 0ab6860308（2026-03-13）FEAT: add myir-image-core
+### 14.4 0ab6860308（2026-03-13）FEAT: add myir-image-core
+
 
 commit：0ab6860308638bcfca05a32cf9e9f547b7db0b09
 
@@ -3209,7 +3321,8 @@ commit：0ab6860308638bcfca05a32cf9e9f547b7db0b09
       要同时看 local.conf；
     - 新文件模式是 100755，普通 .bb 应该是 100644。
 
-14.5 ae1f7cba65（2026-03-13）FIX: remove connman
+### 14.5 ae1f7cba65（2026-03-13）FIX: remove connman
+
 
 commit：ae1f7cba65277a593d7ea2c74a4283b893b1538d
 
@@ -3241,7 +3354,8 @@ commit：ae1f7cba65277a593d7ea2c74a4283b893b1538d
       （例如 IMAGE_INSTALL += "connman" 或 connman-conf）引入，仍会安装；
     - 没有删除 connman-conf 的配置，需另外检查是否残留 /etc 配置。
 
-14.6 d6ded9302e（2026-03-16）FEAT: add libubootenv for fw_setenv and fw_printenv
+### 14.6 d6ded9302e（2026-03-16）FEAT: add libubootenv for fw_setenv and fw_printenv
+
 
 commit：d6ded9302e31fdaeca62bab996f6b7fff81d7ddd
 
@@ -3305,7 +3419,8 @@ commit：d6ded9302e31fdaeca62bab996f6b7fff81d7ddd
       默认路径宏定义，需要编译后在目标上确认两个工具的默认文件一致。
     - SUMMARY/DESCRIPTION 是模板残留，建议写准确。
 
-14.7 517ccece96（2026-03-17）FEAT: psplash replace myir logo
+### 14.7 517ccece96（2026-03-17）FEAT: psplash replace myir logo
+
 
 commit：517ccece96ef31a74ff0999b87266ee57293fbc6
 
@@ -3334,7 +3449,8 @@ commit：517ccece96ef31a74ff0999b87266ee57293fbc6
       顺序会决定谁生效；
     - 仅换 logo 不影响背景，背景在 1bd36c6e44 单独改。
 
-14.8 46baff4da5（2026-03-17）FEAT: add Asia/Shanghai to timezone
+### 14.8 46baff4da5（2026-03-17）FEAT: add Asia/Shanghai to timezone
+
 
 commit：46baff4da5daa243ed9ab6968825a5ec8aa8f281
 
@@ -3367,7 +3483,8 @@ commit：46baff4da5daa243ed9ab6968825a5ec8aa8f281
     - 时区名必须是 tzdata 中真实存在的路径，写 Asia/Shanghai 不要写成
       Asia/China 或 GMT+8。
 
-14.9 55da5976e3（2026-03-18）FEAT: rename myir-image-core to myir-image-emmc
+### 14.9 55da5976e3（2026-03-18）FEAT: rename myir-image-core to myir-image-emmc
+
 
 commit：55da5976e3c54a6a52ed80fd46fbc031428f6485
 
@@ -3399,7 +3516,8 @@ commit：55da5976e3c54a6a52ed80fd46fbc031428f6485
     - IMAGE_BASENAME 是 export 的变量，删掉或写错会导致产物名退回默认
       （可能变成 recipe 文件名），检查 tmp/deploy/images/<machine>/。
 
-14.10 90cc72ff5f（2026-03-19）FEAT: create touch software link to touchscreen0
+### 14.10 90cc72ff5f（2026-03-19）FEAT: create touch software link to touchscreen0
+
 
 commit：90cc72ff5f63ae3ad02c157fc480d3c709daa8ec
 
@@ -3441,7 +3559,8 @@ commit：90cc72ff5f63ae3ad02c157fc480d3c709daa8ec
     - 路径中的 `${D}${sysconfdir}` 没加引号，路径含空格时会出问题（构建
       路径一般无空格，但建议加引号）。
 
-14.11 0f2bc6d5ff（2026-03-19）FEAT:Add watchdog feeding parameters
+### 14.11 0f2bc6d5ff（2026-03-19）FEAT:Add watchdog feeding parameters
+
 
 commit：0f2bc6d5ff8666cf633558502b36f06363eac58d
 
@@ -3484,7 +3603,8 @@ commit：0f2bc6d5ff8666cf633558502b36f06363eac58d
       只打印 warning 而不报错，容易漏掉；
     - 变量 `??=` 可被 local.conf 覆盖，但必须在解析前设置。
 
-14.12 a63ff6e580（2026-03-19）FEAT: Add ts_lib,iperf3,alsa,serialcheck,modetest,sqlite3
+### 14.12 a63ff6e580（2026-03-19）FEAT: Add ts_lib,iperf3,alsa,serialcheck,modetest,sqlite3
+
 
 commit：a63ff6e580d588465784d7ef27a6e3ad8c41b9d3
 
@@ -3524,7 +3644,8 @@ commit：a63ff6e580d588465784d7ef27a6e3ad8c41b9d3
     - 只加包，没有检查这些包的运行时依赖（例如 alsa-utils 的混音器
       配置、sqlite3 的命令行等）。
 
-14.13 2829900627（2026-03-19）FEAT:Add ppp package and ppp-quectel configuration
+### 14.13 2829900627（2026-03-19）FEAT:Add ppp package and ppp-quectel configuration
+
 
 commit：282990062753e69abd6e64401b74b77f7821329a
 
@@ -3579,7 +3700,8 @@ commit：282990062753e69abd6e64401b74b77f7821329a
     - 没有安装 pppd 的 ip-up/ip-down 脚本或默认路由配置，依赖 ppp
       包自身默认脚本。
 
-14.14 1371ccb530（2026-03-19）FEAT: set metric eth* 10 wlan0 20 ppp0 30
+### 14.14 1371ccb530（2026-03-19）FEAT: set metric eth* 10 wlan0 20 ppp0 30
+
 
 commit：1371ccb5303f23449cae735850b07c08ff6161c0
 
@@ -3638,7 +3760,8 @@ commit：1371ccb5303f23449cae735850b07c08ff6161c0
     - 脚本中新加的部分继承了原脚本的 /SBIN_DIR 占位替换机制，不能直接
       当普通 shell 脚本在主机上执行。
 
-14.15 0a2252ecef（2026-03-19）FEAT: add ifup_wifi_sta and ifup_wifi_ap
+### 14.15 0a2252ecef（2026-03-19）FEAT: add ifup_wifi_sta and ifup_wifi_ap
+
 
 commit：0a2252ecef05df0c4beaf094a5b196e77903264a
 
@@ -3714,7 +3837,8 @@ commit：0a2252ecef05df0c4beaf094a5b196e77903264a
       `==` 不一定可移植，建议用 POSIX `=`；
     - 3047 行配置绝大部分是注释，可精简成有效配置。
 
-14.16 7c900e172e（2026-03-19）FEAT:Add startup services
+### 14.16 7c900e172e（2026-03-19）FEAT:Add startup services
+
 
 commit：7c900e172e6d3dee5a3662e20ae474d5781dbde0
 
@@ -3777,7 +3901,8 @@ commit：7c900e172e6d3dee5a3662e20ae474d5781dbde0
       对脚本自身及子进程有效，systemd 环境里是否已有这些变量需确认；
     - recipe 没有声明对 bash（脚本是 sh）、psplash-quit 的 RDEPENDS。
 
-14.17 2950ed887a（2026-03-19）FEAT:add NTP ntsc service
+### 14.17 2950ed887a（2026-03-19）FEAT:add NTP ntsc service
+
 
 commit：2950ed887a643e4b7113b81630b1e7c52da9a4c1
 
@@ -3813,7 +3938,8 @@ commit：2950ed887a643e4b7113b81630b1e7c52da9a4c1
       该服务或服务被 disable，NTP 不会生效；
     - NTP 服务器是公网域名，内网/离线环境不适用。
 
-14.18 03837e82a1（2026-03-19）FEAT:add ppp and ppp-quectel
+### 14.18 03837e82a1（2026-03-19）FEAT:add ppp and ppp-quectel
+
 
 commit：03837e82a197c7697a2fd4aa5ff416b2c5cb276f
 
@@ -3841,7 +3967,8 @@ commit：03837e82a197c7697a2fd4aa5ff416b2c5cb276f
       的拨号管理，需要手动执行 pppd call quectel-dial 或自己的服务；
     - 没看到 /etc/ppp/ip-up 之类的自动路由脚本配置。
 
-14.19 9eac16b3ab（2026-03-19）FEAT: add myir-test-function
+### 14.19 9eac16b3ab（2026-03-19）FEAT: add myir-test-function
+
 
 commit：9eac16b3ab4bf15625f8be3f556abf2e11ad139a
 
@@ -3895,7 +4022,8 @@ commit：9eac16b3ab4bf15625f8be3f556abf2e11ad139a
       的完整集合（$(CFLAGS) 会被 oe_runmake 环境带入）；
     - 两个程序都没有 LICENSE 文件在源码中，靠 common license。
 
-14.20 3205e85461（2026-03-19）FEAT: add myir-image-burn
+### 14.20 3205e85461（2026-03-19）FEAT: add myir-image-burn
+
 
 commit：3205e85461fb4ba660b76aef071e8dae8eb50da0
 
@@ -3974,7 +4102,8 @@ commit：3205e85461fb4ba660b76aef071e8dae8eb50da0
     - `INSANE_SKIP:${PN} += "buildpaths"` 掩盖了构建路径问题，能理解
       原因但不应无条件复制。
 
-14.21 eb10420cd5（2026-03-21）FEAT: add myd-lmx9x-11x11-hdmi.dtb
+### 14.21 eb10420cd5（2026-03-21）FEAT: add myd-lmx9x-11x11-hdmi.dtb
+
 
 commit：eb10420cd57b1256fed1bab0b1bb2213b14263a5
 
@@ -4009,7 +4138,8 @@ commit：eb10420cd57b1256fed1bab0b1bb2213b14263a5
     - 安全启动开启时，SECURE_BOOT_FILES 中的 os_cntr_signed_hdmi.bin
       和这里的 -hdmi.dtb 必须一一对应。
 
-14.22 1bd36c6e44（2026-03-21）FIX: set pspalsh backgroud color to black
+### 14.22 1bd36c6e44（2026-03-21）FIX: set pspalsh backgroud color to black
+
 
 commit：1bd36c6e44cd94d1d6fa58755a2139af085ef535
 
@@ -4045,7 +4175,8 @@ commit：1bd36c6e44cd94d1d6fa58755a2139af085ef535
     - 背景改黑后文字颜色仍是 PSPLASH_TEXT_COLOR 0x6d,0x6d,0x70，对比度
       是否足够要在屏幕上看。
 
-14.23 59cdc86de3（2026-03-23）FIX: add mmc-utils to myir-image-burn and modify partition bootA rootA bootB rootfsB
+### 14.23 59cdc86de3（2026-03-23）FIX: add mmc-utils to myir-image-burn and modify partition bootA rootA bootB rootfsB
+
 
 commit：59cdc86de32d3a3fcb9b23788882ebad1164c482
 
@@ -4107,7 +4238,8 @@ commit：59cdc86de32d3a3fcb9b23788882ebad1164c482
     - `mmc-utils` 只加进 myir-image-burn，没加到 myir-fac-burn 的
       RDEPENDS；换镜像裁剪时可能缺 mmc 命令。
 
-14.24 8c22911f8a（2026-03-23）FEAT: add swupdate for myir-image-emmc
+### 14.24 8c22911f8a（2026-03-23）FEAT: add swupdate for myir-image-emmc
+
 
 commit：8c22911f8ac61ba9e0c92f62c01957498b611092
 
@@ -4185,7 +4317,8 @@ commit：8c22911f8ac61ba9e0c92f62c01957498b611092
     - 初始 defconfig 关闭签名校验，后续 db3 才打开；直接看 HEAD 会以为
       一开始就是开启的。
 
-14.25 db3cb7b1c5（2026-03-24）FEAT: add swu package signed check
+### 14.25 db3cb7b1c5（2026-03-24）FEAT: add swu package signed check
+
 
 commit：db3cb7b1c54ab4be30ff0ca6d86352b9e535157a
 
@@ -4221,7 +4354,8 @@ commit：db3cb7b1c54ab4be30ff0ca6d86352b9e535157a
       defconfig 中仍是 `#CONFIG_SSL_IMPL_GPGME is not set`，两者关系要
       通过 swupdate 实际配置确认。
 
-14.26 ee83d9bbfe（2026-03-24）FEAT: add DISTRO_FEATURES for secure boot and add ext4 to IMAGE_FSTYPE
+### 14.26 ee83d9bbfe（2026-03-24）FEAT: add DISTRO_FEATURES for secure boot and add ext4 to IMAGE_FSTYPE
+
 
 commit：ee83d9bbfe9aa108bc896a94687835ef5f238309
 
@@ -4335,7 +4469,8 @@ commit：ee83d9bbfe9aa108bc896a94687835ef5f238309
       UBOOT_CONFIG_FRAGMENT；
     - 文件 100644->100755 模式变化是噪音。
 
-14.27 e115137304（2026-03-25）FIX:add UBOOT_SIGN_ENABLE to control compile depends
+### 14.27 e115137304（2026-03-25）FIX:add UBOOT_SIGN_ENABLE to control compile depends
+
 
 commit：e115137304b394d46083ab8df2b842b89ed05218
 
@@ -4373,7 +4508,8 @@ commit：e115137304b394d46083ab8df2b842b89ed05218
       这里的 '1' 字符串匹配要求 machine 中确实设置成 '1'/'0'；
     - `${@...}` 若返回空字符串，`do_compile[depends] += ""` 是合法的。
 
-14.28 b7de25d6c5（2026-03-26）FEAT: add myir_lvgl demo
+### 14.28 b7de25d6c5（2026-03-26）FEAT: add myir_lvgl demo
+
 
 commit：b7de25d6c5cc7ee5df7a5959953508a3537a3e0f
 
@@ -4424,7 +4560,8 @@ commit：b7de25d6c5cc7ee5df7a5959953508a3537a3e0f
     - do_install 用 ${B}/myir_lvgl 假定 CMake 产物名/位置，cmake 版本
       变化或上游改 targets 可能失效。
 
-14.29 39457ea7f7（2026-03-26）FEAT: add myir-tools for myd-lmx9x-11x11
+### 14.29 39457ea7f7（2026-03-26）FEAT: add myir-tools for myd-lmx9x-11x11
+
 
 commit：39457ea7f74f2be3f7eb96c20b83ee44897b7610
 
@@ -4482,7 +4619,8 @@ commit：39457ea7f74f2be3f7eb96c20b83ee44897b7610
     - `myir_audio_play` 用交互式 read，自动化测试/无 tty 时可能阻塞；
     - 3.2M+14M 二进制直接进 git，若多次替换历史会膨胀。
 
-14.30 de0d81c955（2026-03-26）FIX: disable secure-boot default
+### 14.30 de0d81c955（2026-03-26）FIX: disable secure-boot default
+
 
 commit：de0d81c955975829f67a3e4ea2d2f5f5965eee88
 
@@ -4519,7 +4657,8 @@ commit：de0d81c955975829f67a3e4ea2d2f5f5965eee88
     - 打开 secure-boot 后 SWUpdate 还需要单独配置签名公钥，两者不是
       同一个开关。
 
-14.31 33dd334c27（2026-03-26）FEAT: update kernel and uboot SRC_URI
+### 14.31 33dd334c27（2026-03-26）FEAT: update kernel and uboot SRC_URI
+
 
 commit：33dd334c2708389cbbb4590cc50c8d3fd83c0473
 
@@ -4569,7 +4708,8 @@ commit：33dd334c2708389cbbb4590cc50c8d3fd83c0473
     - 注释掉的 AUTOREV 留在 recipe 中容易被人误取消注释；
     - 这两个文件在后续没有其他逻辑改动，主要是源地址/SRCREV。
 
-14.32 b099f9ef62（2026-04-01）FIX: fix compile srktools error
+### 14.32 b099f9ef62（2026-04-01）FIX: fix compile srktools error
+
 
 commit：b099f9ef620bf1ec1f87c1d9ce49e04e195c247a
 
@@ -4598,7 +4738,8 @@ commit：b099f9ef620bf1ec1f87c1d9ce49e04e195c247a
       do_generate_keys 执行前保证 openssl-native 已 populate sysroot；
     - 构建时生成私钥会让 sstate 不可复现且私钥留在工作目录，生产不推荐。
 
-14.33 f0b711ad11（2026-04-01）FIX: add SIGALG_RAWRSA and DOWNLOAD_SSL
+### 14.33 f0b711ad11（2026-04-01）FIX: add SIGALG_RAWRSA and DOWNLOAD_SSL
+
 
 commit：f0b711ad11ce3f9181531bd394af453da08574dc
 
@@ -4633,7 +4774,8 @@ commit：f0b711ad11ce3f9181531bd394af453da08574dc
     - 打开 ENCRYPTED_IMAGES 后是否真的需要加密，取决于 .swu 打包流程，
       不要以为签名=加密。
 
-14.34 6306e66387（2026-04-03）FEAT: add board-info for swupdate hw&software version and check fw_env.config part
+### 14.34 6306e66387（2026-04-03）FEAT: add board-info for swupdate hw&software version and check fw_env.config part
+
 
 commit：6306e66387eca6c5dac1cd370aaa847a8def7da4
 
@@ -4726,7 +4868,8 @@ commit：6306e66387eca6c5dac1cd370aaa847a8def7da4
     - `DESCRIPTION` 文案复制粘贴错误（说 driver request firmware），
       不影响构建但应修正。
 
-14.35 e7c63ecf70（2026-04-08）FEAT: control emmc mount part for swupdate
+### 14.35 e7c63ecf70（2026-04-08）FEAT: control emmc mount part for swupdate
+
 
 commit：e7c63ecf70f28526c91d8fbc4c365aab26cd103d
 
@@ -4772,7 +4915,8 @@ commit：e7c63ecf70f28526c91d8fbc4c365aab26cd103d
     - mount.sh 整文件覆盖，poky 升级 mount.sh 的修复不会自动继承，需要
       定期对比 poky 原版（可以用 diff 看除了新增函数外的 hunk）。
 
-14.36 7ae0dfb139（2026-04-16）FIX: use myir publick key and support for http OTA
+### 14.36 7ae0dfb139（2026-04-16）FIX: use myir publick key and support for http OTA
+
 
 commit：7ae0dfb139075ca9de3a8e8d5f7acd464cfc7fe8
 
@@ -4855,7 +4999,8 @@ commit：7ae0dfb139075ca9de3a8e8d5f7acd464cfc7fe8
       等由谁维护需要和 U-Boot/SWUpdate 打包配置一起确认，不能只看这个
       脚本。
 
-14.37 78ba402379（2026-04-16）FEAT: update kernel commit for DM crypto
+### 14.37 78ba402379（2026-04-16）FEAT: update kernel commit for DM crypto
+
 
 commit：78ba40237999f3d832347e437cfbf1ddfe618953
 
@@ -4888,7 +5033,8 @@ commit：78ba40237999f3d832347e437cfbf1ddfe618953
     - 如果内核仓库分支被重写，固定 SRCREV 对象可能无法拉取，最好保留
       归档/镜像。
 
-14.38 922e0f02a3（2026-04-30）FIX:Fix the replacement method for public key, private key, and configuration files
+### 14.38 922e0f02a3（2026-04-30）FIX:Fix the replacement method for public key, private key, and configuration files
+
 
 commit：922e0f02a31ea47dc81743ee6e25f87294d26677
 
@@ -4983,9 +5129,8 @@ commit：922e0f02a31ea47dc81743ee6e25f87294d26677
       在这个提交后全部作废，如果只按最终版落地就不会遇到它们。
 
 
-===============================================================================
-十五、关键文件逐 hunk 详细分析
-===============================================================================
+## 十五、关键文件逐 hunk 详细分析
+
 
 这一章不再按提交顺序讲，而是按“文件”讲：把 MYIR 真正改过或新增的
 关键文件全文/关键 hunk 拿出来，逐行说明它做什么、为什么这么写、
@@ -4999,7 +5144,8 @@ commit：922e0f02a31ea47dc81743ee6e25f87294d26677
 
 板级 machine/include 的官方母本在 meta-freescale（见 4.9 节、6.4 节）。
 
-15.1 myd-lmx9x-11x11.conf（machine 主配置）
+### 15.1 myd-lmx9x-11x11.conf（machine 主配置）
+
 
 当前工作区全文（nl -ba 行号；第 16 行是未提交修改后的 sd_2g）：
 
@@ -5191,7 +5337,8 @@ commit：922e0f02a31ea47dc81743ee6e25f87294d26677
     （或修正 require 路径）。文件模式用 100644，不要复制 MYIR 仓库的
     100755。
 
-15.2 myir-lmx9x-evk.inc（SoC 级 machine include）
+### 15.2 myir-lmx9x-evk.inc（SoC 级 machine include）
+
 
 当前全文（nl -ba）：
 
@@ -5372,7 +5519,8 @@ commit：922e0f02a31ea47dc81743ee6e25f87294d26677
       其他 machine 会缺少 DTB 配置（当前只有 MYIR board 使用它）；
     - 文件模式 100755 是噪音，应改为 100644。
 
-15.3 myir-image-emmc.bb（主镜像）
+### 15.3 myir-image-emmc.bb（主镜像）
+
 
 全文（nl -ba）：
 
@@ -5552,7 +5700,8 @@ commit：922e0f02a31ea47dc81743ee6e25f87294d26677
     - myir-image-emmc 与 myir-image-burn 有大量重复字段，后续修改
       建议抽 common include，但要注意 IMAGE_FEATURES/INSTALL 的差异。
 
-15.4 myir-image-burn.bb（烧录镜像）
+### 15.4 myir-image-burn.bb（烧录镜像）
+
 
 全文（nl -ba）：
 
@@ -5642,7 +5791,8 @@ commit：922e0f02a31ea47dc81743ee6e25f87294d26677
     - 量产 burn 镜像带 ssh root 登录/空密码，只能作为工厂内部工具，
       不要当正常产品镜像发布。
 
-15.5 myir-fac-burn.bb 与 fac-burn-emmc.service
+### 15.5 myir-fac-burn.bb 与 fac-burn-emmc.service
+
 
 myir-fac-burn.bb 全文（nl -ba）：
 
@@ -5817,9 +5967,11 @@ fac-burn-emmc.service 全文：
     - 服务没有设置 RemainAfterExit，烧录完后系统可能继续启动到
       multi-user，烧录期间应避免其他服务干扰；工厂模式通常可以接受。
 
-15.6 单分区和双分区烧录脚本
+### 15.6 单分区和双分区烧录脚本
 
-15.6.1 单分区脚本 burn_emmc_myd-lmx9x-11x11.sh
+
+#### 15.6.1 单分区脚本 burn_emmc_myd-lmx9x-11x11.sh
+
 
 脚本关键部分（行号按当前 HEAD）：
 
@@ -6014,7 +6166,8 @@ EOF
     状态；factory 模式允许重试/重新烧录。enable_bootpart 放在最后，
     避免半成品被当作可启动盘。
 
-15.6.2 双分区脚本 burn_emmc_myd-lmx9x-11x11_dual.sh
+#### 15.6.2 双分区脚本 burn_emmc_myd-lmx9x-11x11_dual.sh
+
 
 当前 HEAD 与单分区脚本共享 LED/echo/cmd_check/bootloader 函数，
 主要差异在分区布局、A/B 双份操作和校验。
@@ -6170,7 +6323,8 @@ EOF
 如果只改了烧录脚本的分区号而不同步 board-info/mount.sh/OTA 配置，
 系统启动后会出现挂错盘、升级写错槽等问题。
 
-15.6.3 烧录脚本的分析结论与改进建议
+#### 15.6.3 烧录脚本的分析结论与改进建议
+
 
     1. 用 shell 变量统一 BOOT_ROM_SIZE，不要在 sfdisk 第二行硬编码 10；
     2. 对 mkfs/mount/umount/sfdisk/partx/dd 每一步都检查返回值；
@@ -6185,7 +6339,8 @@ EOF
        Before=multi-user.target 或仅保留必要的 target 依赖；
     8. 量产烧录镜像移除 ssh 空密码/root 登录，或限制只在工厂网络。
 
-15.7 systemd_%.bbappend（看门狗、触摸屏、NTP）
+### 15.7 systemd_%.bbappend（看门狗、触摸屏、NTP）
+
 
 官方 meta-imx-bsp 原始文件只有 5 行：
 
@@ -6300,9 +6455,11 @@ MYIR 当前文件 40 行（nl -ba）：
             * 确认 timesyncd 包/服务启用；
             * 文件模式用 100644（MYIR 当前是 100755）。
 
-15.8 udev-extraconf_%.bbappend 与 mount.sh
+### 15.8 udev-extraconf_%.bbappend 与 mount.sh
 
-15.8.1 udev-extraconf_%.bbappend 全文（22 行）
+
+#### 15.8.1 udev-extraconf_%.bbappend 全文（22 行）
+
 
      1  # Freescale i.MX SOC extra configuration udev rules
      2  FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
@@ -6342,7 +6499,8 @@ MYIR 当前文件 40 行（nl -ba）：
     - 第 12~14 的 do_install:prepend 是官方处理 blacklist.conf 的逻辑，
       不要改动。
 
-15.8.2 mount.sh 新增函数与调用点
+#### 15.8.2 mount.sh 新增函数与调用点
+
 
 mount.sh 是在 poky 原版
 poky/meta/recipes-core/udev/udev-extraconf/mount.sh 基础上增加两处：
@@ -6426,7 +6584,8 @@ poky/meta/recipes-core/udev/udev-extraconf/mount.sh 基础上增加两处：
         或 cdrom 的入口处调用；返回 0 时直接 exit 0，不挂载。
         注意不是“删除设备”，只是这个 mount.sh 不自动挂载它。
 
-15.8.3 与 poky 原版的差异
+#### 15.8.3 与 poky 原版的差异
+
 
 对 poky 的 mount.sh 做 diff，只有两个 hunk：
 
@@ -6454,12 +6613,14 @@ poky/meta/recipes-core/udev/udev-extraconf/mount.sh 基础上增加两处：
     - 整文件覆盖 poky 的 mount.sh，版本升级时要合并 poky 修复；
     - 文件权限 100755 是必须的（mount.sh 是可执行脚本）。
 
-15.9 imx-boot_1.0.bb（安全启动签名核心）
+### 15.9 imx-boot_1.0.bb（安全启动签名核心）
+
 
 官方 meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb 共约 459 行。
 MYIR 版本增加到 579 行，相对官方只有 3 个功能 hunk（忽略空行/缩进）。
 
-15.9.1 hunk 1：依赖条件（当前约第 75~82 行）
+#### 15.9.1 hunk 1：依赖条件（当前约第 75~82 行）
+
 
     REV_OPTION ?= "REV=${IMX_SOC_REV_UPPER}"
     # Secure Boot signing dependencies
@@ -6488,7 +6649,8 @@ MYIR 版本增加到 579 行，相对官方只有 3 个功能 hunk（忽略空�
     - 变量值必须精确是字符串 '1'；machine 中用
       bb.utils.contains(..., '1', '0', d) 生成。
 
-15.9.2 hunk 2：do_compile 中的 kernel container 和签名（核心）
+#### 15.9.2 hunk 2：do_compile 中的 kernel container 和签名（核心）
+
 
 当前 do_compile 在 `for target in ${IMXBOOT_TARGETS}; do` 循环内，
 先执行官方 `compile_${SOC_FAMILY}`，然后插入：
@@ -6588,7 +6750,8 @@ MYIR 版本增加到 579 行，相对官方只有 3 个功能 hunk（忽略空�
        生成相同文件并反复覆盖。这是实现上的冗余/低效，但结果通常
        正确（前提是每次都成功）。
 
-15.9.3 hunk 2 的后半：签名 u-boot-atf 和二次打包
+#### 15.9.3 hunk 2 的后半：签名 u-boot-atf 和二次打包
+
 
 在官方 `case $target` 执行完（生成 flash.bin）后，插入：
 
@@ -6664,7 +6827,8 @@ MYIR 版本增加到 579 行，相对官方只有 3 个功能 hunk（忽略空�
 
     6) else 分支：非 secure-boot 时按官方原逻辑复制 flash.bin 到 S。
 
-15.9.4 hunk 3：do_deploy 安装签名产物（约 557~559 行）
+#### 15.9.4 hunk 3：do_deploy 安装签名产物（约 557~559 行）
+
 
     if [ "${UBOOT_SIGN_ENABLE}" = "1" ]; then
         install -m 0644 ${S}/os_cntr_signed* ${DEPLOYDIR}
@@ -6682,7 +6846,8 @@ MYIR 版本增加到 579 行，相对官方只有 3 个功能 hunk（忽略空�
     os_cntr_signed_hdmi.bin
 （由 KERNEL_DEVICETREE 的 4 个 dtb 生成）。
 
-15.9.5 安全启动完整时序（以当前配置开 secure-boot 为例）
+#### 15.9.5 安全启动完整时序（以当前配置开 secure-boot 为例）
+
 
     1. machine: DISTRO_FEATURES:append = " secure-boot"
        -> UBOOT_SIGN_ENABLE=1, KERNEL_CONTAINER_TARGETS=1
@@ -6707,7 +6872,8 @@ MYIR 版本增加到 579 行，相对官方只有 3 个功能 hunk（忽略空�
          SECURE_BOOT_FILES（os_cntr_signed*.bin）；
        - wic 生成 boot 分区时把这些文件和 Image/dtb 一起放进去。
 
-15.9.6 坑点和改进建议
+#### 15.9.6 坑点和改进建议
+
 
     - 硬编码 `imx93-11x11-evk.dtb`：换 DTB 名/SoC 要改两处 cp/make；
     - 未检查 make/cst 的返回值：失败可能继续或只在后续移文件时报错；
@@ -6724,9 +6890,11 @@ MYIR 版本增加到 579 行，相对官方只有 3 个功能 hunk（忽略空�
     - 如果后续修正，可把 secure-boot 逻辑拆成更清晰的脚本/patch，
       保留“签名失败必须 fatal”的原则。
 
-15.10 u-boot-imx-common_2025.04.inc 与 linux-imx_6.12.bb
+### 15.10 u-boot-imx-common_2025.04.inc 与 linux-imx_6.12.bb
 
-15.10.1 U-Boot 公共 include
+
+#### 15.10.1 U-Boot 公共 include
+
 
 官方（rel_imx_6.12.49_2.2.0）：
 
@@ -6789,7 +6957,8 @@ MYIR 当前：
     只改 UBOOT_SRC、SRCBRANCH、SRCREV（最终值）；保留官方文件其他内容；
     不要复制文件模式变化。
 
-15.10.2 Kernel recipe
+#### 15.10.2 Kernel recipe
+
 
 官方关键片段：
 
@@ -6867,9 +7036,11 @@ MYIR 当前：
     - 如果只改 recipe 的 SRCREV 但本地有旧 sstate，bitbake 应识别
       SRCREV 变化重建，但调试时可用 -c cleansstate virtual/kernel 确认。
 
-15.11 SWUpdate：bbappend、defconfig、swupdate.cfg、swu_public.pem
+### 15.11 SWUpdate：bbappend、defconfig、swupdate.cfg、swu_public.pem
 
-15.11.1 swupdate_%.bbappend 全文（6 行编号，含 1 个空行）
+
+#### 15.11.1 swupdate_%.bbappend 全文（6 行编号，含 1 个空行）
+
 
      1  FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
      2  SRC_URI += "file://defconfig"
@@ -6902,7 +7073,8 @@ MYIR 当前：
         依赖（尽管 defconfig 里 GPGME 配置看起来是关闭的；可能是
         swupdate 构建脚本固定检查/链接需要，或历史遗留）。
 
-15.11.2 swupdate/defconfig 与官方 NXP defconfig 的 diff
+#### 15.11.2 swupdate/defconfig 与官方 NXP defconfig 的 diff
+
 
 官方 meta-swupdate-imx/recipes-support/swupdate/swupdate/defconfig
 共约 96 行；MYIR 当前 101 行。相对官方只有以下差异：
@@ -7001,7 +7173,8 @@ HASH_VERIFY/SIGNED_IMAGES/ENCRYPTED_IMAGES 都关了；db3c 才把它们
 CONFIG_SIGNED_IMAGES 需要签名公钥；CONFIG_ENCRYPTED_IMAGES 只有在
 .swu 确实加密时才验证加密，如果镜像未加密要确认此选项不会拒绝。
 
-15.11.3 swupdate.cfg 与 swu_public.pem
+#### 15.11.3 swupdate.cfg 与 swu_public.pem
+
 
 swupdate.cfg（7 行）：
 
@@ -7026,7 +7199,8 @@ swu_public.pem 是 9 行 PEM 格式 RSA 公钥（2048 位），内容以
 `-----BEGIN PUBLIC KEY-----` 开头，body 为 base64，以
 `-----END PUBLIC KEY-----` 结束。只公钥进镜像，私钥应离线保存。
 
-15.11.4 配置覆盖链和安装路径（关键）
+#### 15.11.4 配置覆盖链和安装路径（关键）
+
 
 相关 layer 优先级：
 
@@ -7091,7 +7265,8 @@ swu_public.pem 是 9 行 PEM 格式 RSA 公钥（2048 位），内容以
     - 依赖 gpgme 但 CONFIG_SIGALG_RAWRSA 用的是 openssl/crypto 实现，
       需确认 gpgme 是否真正被需要（查看 swupdate .config/编译链接）。
 
-15.12 cst-signing-tools（最终 40 行）与签名材料
+### 15.12 cst-signing-tools（最终 40 行）与签名材料
+
 
 当前 cst-signing-tools.bb 全文（40 行）：
 
@@ -7201,9 +7376,11 @@ crt-key.tar.gz 内容概览（tar tzf）：
     - cst 工具依赖 host 的 openssl/glibc 版本；目前部署的是 linux64/
       bin 下预编译 x86_64 二进制，构建机若架构/库不兼容会失败。
 
-15.13 board-info（版本信息、分区脚本、服务）
+### 15.13 board-info（版本信息、分区脚本、服务）
 
-15.13.1 board-info.bb（51 行）
+
+#### 15.13.1 board-info.bb（51 行）
+
 
      1  SUMMARY = "myir baord info"
      2  DESCRIPTION = "sometimes driver will request firmware and wait for a 60s or 120s, We feed the firmware to it"
@@ -7287,7 +7464,8 @@ crt-key.tar.gz 内容概览（tar tzf）：
         - 安装 board_part_info.conf 到 /etc/board_part_info.conf。
     第 49~51 行：systemd 打包和自启设置。
 
-15.13.2 board_part_info.conf（4 行）
+#### 15.13.2 board_part_info.conf（4 行）
+
 
     EMMC_DEV=2
     SD_DEV=1
@@ -7307,7 +7485,8 @@ crt-key.tar.gz 内容概览（tar tzf）：
 注意 EMMC_DEV=2/SD_DEV=1 与烧录脚本 /dev/mmcblk0 的固定假设
 不一致，是分析时值得理清的配置问题。
 
-15.13.3 myir-swupdate.service（10 行）
+#### 15.13.3 myir-swupdate.service（10 行）
+
 
      [Unit]
      Description=SWUpdate daemon
@@ -7341,7 +7520,8 @@ crt-key.tar.gz 内容概览（tar tzf）：
       从 swupdate.service 复制过来的残留；
     - WantedBy=multi-user.target + AUTO_ENABLE=enable 使其开机运行。
 
-15.13.4 myir-swupdate.sh（最终 83 行）
+#### 15.13.4 myir-swupdate.sh（最终 83 行）
+
 
 当前脚本全文（nl -ba）：
 
@@ -7492,7 +7672,8 @@ crt-key.tar.gz 内容概览（tar tzf）：
         不影响全局 current_rootfs；但在某些 ash 实现中 local 行为/
         不支持 [[ 可能导致错误。
 
-15.13.5 sw-versions / hwrevision
+#### 15.13.5 sw-versions / hwrevision
+
 
 sw-versions 最终 3 行：
 
@@ -7511,7 +7692,8 @@ hwrevision 源文件是空文件；do_install 写入：
 CONFIG_HW_COMPATIBILITY_FILE="/etc/hwrevision" 会读取它；.swu 的
 hardware-compatibility 必须包含相同硬件字符串/版本，否则拒绝升级。
 
-15.13.6 board-info 整体注意点
+#### 15.13.6 board-info 整体注意点
+
 
     - myir-swupdate.service 和 swupdate.service 启动竞态（见上）；
     - myir-swupdate.sh 的 #!/bin/sh + bash 语法；
@@ -7523,9 +7705,11 @@ hardware-compatibility 必须包含相同硬件字符串/版本，否则拒绝�
     - 脚本没有检查 fw_env.config 是否存在，如果 uboot-env 未安装，
       sed 会报错但继续。
 
-15.14 其他系统集成关键文件（补漏）
+### 15.14 其他系统集成关键文件（补漏）
 
-15.14.1 psplash_git.bbappend 与黑底 patch
+
+#### 15.14.1 psplash_git.bbappend 与黑底 patch
+
 
 官方：
 
@@ -7549,7 +7733,8 @@ MYIR 增加两行：
     风险：psplash 升级可能改宏定义/变量名；文件名 backgroup 拼写
     错误；bbappend 当前 100755 模式噪音。
 
-15.14.2 libubootenv_%.bbappend + uboot-env.bb
+#### 15.14.2 libubootenv_%.bbappend + uboot-env.bb
+
 
 libubootenv_%.bbappend（4 行）：
 
@@ -7587,7 +7772,8 @@ uboot-env.bb（20 行）：
     inherit allarch + MACHINE 相关文件是潜在 sstate 复用风险，
     应改 PACKAGE_ARCH = "${MACHINE_ARCH}"；SUMMARY 是复制残留。
 
-15.14.3 busybox/simple.script
+#### 15.14.3 busybox/simple.script
+
 
 该文件覆盖 poky 的 udhcpc 默认脚本，差异集中在 renew|bound
 分支的默认路由 metric（第 59~78 行）：
@@ -7610,7 +7796,8 @@ router 网关 metric 递增 1。仅影响 udhcpc 的 renew/bound 事件；不
 修改 bbappend；潜在风险是 poky 升级 simple.script 后，本层版本
 不会自动包含 poky 的修复，需要手工同步（可对比 diff）。
 
-15.14.4 packagegroup-core-tools-testapps.bbappend
+#### 15.14.4 packagegroup-core-tools-testapps.bbappend
+
 
     RDEPENDS:${PN}:remove = "connman connman-tools connman-tests connman-client"
 
@@ -7618,7 +7805,8 @@ router 网关 metric 递增 1。仅影响 udhcpc 的 renew/bound 事件；不
 其他地方把 connman 拉进来（如 connman-conf、IMAGE_INSTALL 显式包）。
 文件末尾无换行，应补上。
 
-15.14.5 autorun-script / auto-wifi / ppp-quectel / myir-test-function / myir-tools / myir-lvgl
+#### 15.14.5 autorun-script / auto-wifi / ppp-quectel / myir-test-function / myir-tools / myir-lvgl
+
 
 这些 recipe 的逐文件内容已在第 14 章对应提交中说明，这里补充共性
 检查点：
@@ -7641,7 +7829,8 @@ router 网关 metric 递增 1。仅影响 udhcpc 的 renew/bound 事件；不
       应保持常规文件 100644、脚本 100755（并且 .bb/.inc/.conf/.txt/
       .patch 都 100644）。
 
-15.14.6 需要修正的旧文档描述（与当前 HEAD 对齐）
+#### 15.14.6 需要修正的旧文档描述（与当前 HEAD 对齐）
+
 
 旧版内容中有几处和当前 HEAD 不一致，阅读时以本章为准：
 
@@ -7667,11 +7856,11 @@ router 网关 metric 递增 1。仅影响 udhcpc 的 renew/bound 事件；不
        同名文件 + 优先级 8 覆盖其内容。
 
 
-===============================================================================
-十六、附录 A：INIT..HEAD 140 文件完整差异总表（含官方对应位置）
-===============================================================================
+## 十六、附录 A：INIT..HEAD 140 文件完整差异总表（含官方对应位置）
 
-A.1 口径和统计
+
+### A.1 口径和统计
+
 
 本附录统计 MYIR 仓库的：
 
@@ -7729,7 +7918,8 @@ A.1 口径和统计
        最终净文件状态，逐提交来源看第 14 章。
 
 
-A.2 meta-myir-bsp（137 个文件）
+### A.2 meta-myir-bsp（137 个文件）
+
 
 A.2.1 新增（68 个）
 
@@ -8154,7 +8344,8 @@ A.2.3 修改（6 个）
       官方位置: meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
   小计：6 个文件
 
-A.3 meta-myir-sdk（2 个文件）
+### A.3 meta-myir-sdk（2 个文件）
+
 
 A.3.1 新增（2 个）
 
@@ -8166,7 +8357,8 @@ A.3.1 新增（2 个）
       官方位置: meta-imx/meta-imx-sdk/recipes-fsl/images/myir-image-emmc.bb
   小计：2 个文件
 
-A.4 tools（1 个文件）
+### A.4 tools（1 个文件）
+
 
 A.4.1 修改（1 个）
 
@@ -8175,7 +8367,8 @@ A.4.1 修改（1 个）
       官方位置: meta-imx/tools/imx-setup-release.sh（只追加 SWUpdate 8 行；不改名）
   小计：1 个文件
 
-A.5 完整性核对
+### A.5 完整性核对
+
 
 本附录共列出：
 
@@ -8200,7 +8393,8 @@ A.5 完整性核对
 
 最后一行的插入/删除合计应为 6650/1940（不含二进制文件）。
 
-A.6 INIT 相对官方 tag 的 10 个内容差异（补充对照）
+### A.6 INIT 相对官方 tag 的 10 个内容差异（补充对照）
+
 
 以下不是 INIT..HEAD 的 140 个文件，而是 INIT 第一版复制后相对
 官方 tag rel_imx_6.12.49_2.2.0（1cfbbb8f...）的差异：
@@ -8228,7 +8422,8 @@ SBOM-NXP.spdx.json 和 LICENSE.txt 在 INIT 时未改。
 
 分析结论：这 10 个差异全部是机械改名/注释替换，不是功能改动。
 
-A.7 从 140 个文件反推“哪些最值得先看”
+### A.7 从 140 个文件反推“哪些最值得先看”
+
 
 第一次读 MYIR 代码，建议按以下顺序看（每类给出对应文件）：
 
@@ -8262,9 +8457,8 @@ A.7 从 140 个文件反推“哪些最值得先看”
         meta-imx/tools/imx-setup-release.sh（只加 8 行 SWUpdate）
 
 
-===============================================================================
-十七、维护、升级、排查时如何看这些差异
-===============================================================================
+## 十七、维护、升级、排查时如何看这些差异
+
 
 本章从“分析和对照”的角度讲维护、升级和排查：面对官方 meta-imx、
 meta-freescale、MYIR meta-myir 以及可能已经建立的 -learn 分支，怎样
@@ -8273,7 +8467,8 @@ meta-freescale、MYIR meta-myir 以及可能已经建立的 -learn 分支，怎�
 涉及在官方仓库上执行 git rebase、修改文件、提交的具体操作，见配套的
 《NXP官方meta-imx/meta-freescale的-learn分支同步MYIR meta-myir的修改参考指南》。
 
-17.1 保留三层基线，不要丢掉对照仓库
+### 17.1 保留三层基线，不要丢掉对照仓库
+
 
 分析差异时，建议文件系统中保留：
 
@@ -8299,7 +8494,8 @@ sources/meta-myir 当作要修改的目标。它们的价值：
 meta-imx-bsp 都声明 fsl-bsp-release；两个 meta-freescale 都声明
 freescale-layer）。分析时可以在文件系统层面并排存在，构建时只能选一套。
 
-17.2 三套口径和提取 MYIR vendor delta 的方法
+### 17.2 三套口径和提取 MYIR vendor delta 的方法
+
 
 分析前先明确你在看哪一套口径：
 
@@ -8366,7 +8562,8 @@ freescale-layer）。分析时可以在文件系统层面并排存在，构建�
           临时代理、注释/README/SCR 文本替换。
     - 对每个功能改动，找出它“参照的官方文件”和“MYIR 修改的 hunk”。
 
-17.3 升级 NXP 官方版本时如何分析差异
+### 17.3 升级 NXP 官方版本时如何分析差异
+
 
 当 NXP 发布新版本 meta-imx / meta-freescale 时，分析步骤：
 
@@ -8401,7 +8598,8 @@ freescale-layer）。分析时可以在文件系统层面并排存在，构建�
 也不要在没看冲突的情况下直接把新官方文件覆盖到同步分支（会丢失自己
 提交的改动）。
 
-17.4 跟随 MYIR 新版本时如何分析新提交
+### 17.4 跟随 MYIR 新版本时如何分析新提交
+
 
 如果 MYIR 发布新版本或新增提交：
 
@@ -8416,7 +8614,8 @@ freescale-layer）。分析时可以在文件系统层面并排存在，构建�
     5. 如果已维护同步分支，把新增有效 hunk 对应到同步分支对应文件，
        验证方式见配套 B 文档。
 
-17.5 版本记录和分析建议
+### 17.5 版本记录和分析建议
+
 
     - 记录每次分析/同步用的官方基线：meta-imx tag/commit、
       meta-freescale manifest revision、manifest 文件名；
@@ -8427,7 +8626,8 @@ freescale-layer）。分析时可以在文件系统层面并排存在，构建�
       为什么与 MYIR 不一致；
     - 私钥、口令、大 tar/音频文件名要记录来源，但不放进公开仓库。
 
-17.6 setup/local.conf 重置对差异分析的影响
+### 17.6 setup/local.conf 重置对差异分析的影响
+
 
 无论分析 MYIR 还是对比自己的构建，都要注意 build 目录的 conf 可能被
 setup 脚本重置：
@@ -8448,7 +8648,8 @@ myir-setup-release.sh / imx-setup-release.sh 在再次 source 时会：
       source 过 setup 脚本；
     - 差异分析要记录构建配置来源，避免把环境差异误判成 MYIR 修改。
 
-17.7 安全启动、OTA 和烧录差异的检查点
+### 17.7 安全启动、OTA 和烧录差异的检查点
+
 
 分析或升级这些功能时，重点核对：
 
@@ -8465,7 +8666,8 @@ myir-setup-release.sh / imx-setup-release.sh 在再次 source 时会：
     - SWUpdate/myir-swupdate 服务启动顺序、脚本 shebang、硬编码
       URL/版本号等 MYIR 现有问题（详见第 15.13 节）。
 
-17.8 排查差异时的常用命令
+### 17.8 排查差异时的常用命令
+
 
     # 看当前 BBLAYERS 和 layer collection
     bitbake-layers show-layers
@@ -8490,13 +8692,13 @@ myir-setup-release.sh / imx-setup-release.sh 在再次 source 时会：
     git -C /home/pp/project/imx/sources/meta-myir diff --summary --find-renames b7ebc3e3bb HEAD
     git -C /home/pp/project/hub/meta-imx diff --summary rel_imx_6.12.49_2.2.0..HEAD
 
-===============================================================================
-十八、附录 B：官方参考文件地图
-===============================================================================
+## 十八、附录 B：官方参考文件地图
+
 
 当你不知道某个配置应该参考哪里时，按下面的表查。
 
-B.1 machine 相关
+### B.1 machine 相关
+
 
     meta-freescale/conf/machine/include/imx-base.inc
     meta-freescale/conf/machine/include/imx93-evk.inc
@@ -8504,7 +8706,8 @@ B.1 machine 相关
     meta-freescale/conf/machine/include/arm/armv8-2a/tune-cortexa55.inc
     meta-imx/meta-imx-bsp/conf/machine/imx93evk.conf
 
-B.2 distro 相关
+### B.2 distro 相关
+
 
     meta-imx/meta-imx-sdk/conf/distro/fsl-imx-xwayland.conf
     meta-imx/meta-imx-sdk/conf/distro/fsl-imx-wayland.conf
@@ -8513,27 +8716,31 @@ B.2 distro 相关
     meta-imx/meta-imx-sdk/conf/distro/include/fsl-imx-base.inc
     meta-imx/meta-imx-sdk/conf/distro/include/fsl-imx-preferred-env.inc
 
-B.3 image 相关
+### B.3 image 相关
+
 
     meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-core.bb
     meta-imx/meta-imx-sdk/recipes-fsl/images/imx-image-multimedia.bb
     meta-imx/meta-imx-sdk/recipes-fsl/images/fsl-image-gui.bb
     meta-imx/meta-imx-sdk/recipes-fsl/images/fsl-image-validation-imx.bb
 
-B.4 bootloader 相关
+### B.4 bootloader 相关
+
 
     meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
     meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx_2025.04.bb
     meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
     meta-imx/meta-imx-bsp/recipes-bsp/imx-atf/imx-atf_2.12.bb
 
-B.5 kernel 相关
+### B.5 kernel 相关
+
 
     meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
     meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx-headers_6.12.bb
     meta-imx/meta-imx-bsp/recipes-kernel/linux-firmware/linux-firmware_%.bbappend
 
-B.6 系统集成相关
+### B.6 系统集成相关
+
 
     meta-imx/meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
     meta-imx/meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
@@ -8541,7 +8748,8 @@ B.6 系统集成相关
     meta-imx/meta-imx-bsp/recipes-core/packagegroups/
     meta-imx/meta-imx-bsp/recipes-core/busybox/
 
-B.7 安全相关
+### B.7 安全相关
+
 
     meta-imx/meta-imx-bsp/dynamic-layers/meta-arm/recipes-security/optee/
     meta-arm/meta-arm/recipes-security/optee/optee-examples.inc
@@ -8549,7 +8757,8 @@ B.7 安全相关
     meta-imx/meta-imx-bsp/recipes-bsp/imx-seco/
     meta-imx/meta-imx-bsp/recipes-bsp/imx-secure-enclave/
 
-B.8 OTA 相关
+### B.8 OTA 相关
+
 
     meta-swupdate/conf/layer.conf
     meta-swupdate-imx/conf/layer.conf
@@ -8557,7 +8766,8 @@ B.8 OTA 相关
     meta-swupdate-imx/recipes-core/systemd/systemd-swusys_1.0.bb
     meta-swupdate-imx/recipes-extended/images/swupdate-image%.bbappend
 
-B.9 工具和脚本
+### B.9 工具和脚本
+
 
     meta-myir/tools/myir-setup-release.sh      （MYIR fork 的改名版）
     meta-imx/tools/imx-setup-release.sh       （官方原名；MYIR 只在末尾追加 8 行）
@@ -8565,7 +8775,8 @@ B.9 工具和脚本
     base/setup-environment
     base/conf/bblayers.conf
 
-B.10 本指南相关命令
+### B.10 本指南相关命令
+
 
     # 看 layer
     bitbake-layers show-layers
@@ -8591,9 +8802,8 @@ B.10 本指南相关命令
     ls tmp/deploy/images/<machine>/
 
 
-===============================================================================
-十九、附录 C：关键变量速查
-===============================================================================
+## 十九、附录 C：关键变量速查
+
 
 MACHINE
     选择 machine conf。决定 MACHINEOVERRIDES、DTB、U-Boot 配置等。
@@ -8794,11 +9004,8 @@ SSTATE_DIR / DL_DIR
     共享状态缓存/下载缓存目录，常写在 local.conf 或 site.conf。
 
 
+## 二十、总结
 
-
-===============================================================================
-二十、总结
-===============================================================================
 
 用一句话概括 MYIR 的做法：
 
@@ -8844,4 +9051,4 @@ SSTATE_DIR / DL_DIR
 需要把 MYIR 的有效修改同步到官方 meta-imx / meta-freescale 的 -learn
 分支时，请使用配套文档：
 
-    NXP官方meta-imx/meta-freescale的-learn分支同步MYIR meta-myir的修改参考指南.txt
+    NXP官方meta-imx/meta-freescale的-learn分支同步MYIR meta-myir的修改参考指南.md
