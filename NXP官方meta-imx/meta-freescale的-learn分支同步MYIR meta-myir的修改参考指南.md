@@ -3544,11 +3544,14 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
             行/位置       操作      内容
             ------------  --------  -----------------------------------------------------
-            第 850 行后   添加 1 行 CONFIG_USB_NET_QMI_WWAN=y
             第 1073 行    修改      CONFIG_TRUSTED_KEYS=m -> =y；
             第 1075 行    修改      # CONFIG_TRUSTED_KEYS_TEE is not set -> =y
-            文件末尾      添加 16 行 GPIO_SYSFS/EXPERT/PPP*/
-            (第 1155 行后)          PPPOE*/SLHC/BLK_DEV_DM/TEE_CRYPTO
+            文件末尾      添加 16 行 CONFIG_USB_NET_QMI_WWAN=y、
+            (第 1155 行后)          GPIO_SYSFS/EXPERT/PPP*/PPPOE*/SLHC/
+                                    TEE_CRYPTO
+
+        说明：CONFIG_BLK_DEV_DM=m 已在 imx_v8_defconfig 第 269 行存在，
+        不再在文件末尾重复追加。
 
         已移出 C.3、在 4.1.5 对应章节追加的配置：
             - CONFIG_DRM_LT9611=y                     -> 4.1.5.1 显示驱动
@@ -3568,15 +3571,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
             --- arch/arm64/configs/imx_v8_defconfig
             +++ arch/arm64/configs/imx93-11x11-evk-learn_defconfig
-            @@ -848,6 +848,7 @@
-             CONFIG_LEDS_TRIGGER_DEFAULT_ON=y
-             CONFIG_LEDS_TRIGGER_PANIC=y
-             CONFIG_EDAC=y
-            +CONFIG_USB_NET_QMI_WWAN=y
-             CONFIG_EDAC_GHES=y
-             CONFIG_EDAC_LAYERSCAPE=m
-             CONFIG_EDAC_SYNOPSYS=y
-            @@ -1070,9 +1071,9 @@
+            @@ -1070,9 +1070,9 @@
              CONFIG_9P_FS=y
              CONFIG_NLS_CODEPAGE_437=y
              CONFIG_NLS_ISO8859_1=y
@@ -3588,10 +3583,11 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
              CONFIG_SECURITY=y
              CONFIG_CRYPTO_USER=y
              CONFIG_CRYPTO_TEST=m
-            @@ -1153,3 +1154,19 @@
+            @@ -1153,3 +1153,19 @@
              CONFIG_CORESIGHT_CPU_DEBUG=m
              CONFIG_CORESIGHT_CTI=m
              CONFIG_MEMTEST=y
+            +CONFIG_USB_NET_QMI_WWAN=y
             +CONFIG_GPIO_SYSFS=y
             +CONFIG_EXPERT=y
             +CONFIG_PPP=m
@@ -3606,7 +3602,6 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
             +CONFIG_PPP_ASYNC=m
             +CONFIG_PPP_SYNC_TTY=m
             +CONFIG_SLHC=m
-            +CONFIG_BLK_DEV_DM=m
             +CONFIG_TEE_CRYPTO=y
 
     C.4 CPU 热保护温度阈值（在 board DTS 中覆盖）
