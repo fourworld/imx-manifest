@@ -4201,18 +4201,38 @@ MYIR 在动态层新增了：
 新增：
     meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
 
-创建命令（复制执行）：
+模板（只读）：
+    sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
+参考（只读）：
+    ../imx/sources/meta-myir/meta-myir-bsp/dynamic-layers/meta-arm/
+        recipes-security/optee/optee-examples_4.8.0.bb
+
+先复制官方 meta-arm 模板并改名，再按改动表修改：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-security/optee
-    cat > sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb <<'LEARN_EOF'
-    require recipes-security/optee/optee-examples.inc
+    cp -p sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb \
+       sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
 
-    COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
+相对官方 optee-examples_4.4.0.bb 的改动表（行号按官方 4 行文件）：
 
-    # 与 MYIR 的 optee-examples_4.8.0.bb 保持相同的 SRCREV
-    SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
-    LEARN_EOF
+    行号  操作  内容
+    ----  ----  ---------------------------------------------------------------
+    2 后  添加  COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
+    3     修改  # v4.4.0 -> # v4.8.0
+    4     不变  SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
+
+最小 unified diff：
+
+    --- sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
+    +++ sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
+    @@ -1,4 +1,5 @@
+     require recipes-security/optee/optee-examples.inc
+
+    +COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
+    -# v4.4.0
+    +# v4.8.0
+     SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
 
 说明：
     - 我们的 recipe 文件名和 PN 是 optee-examples-learn，因此生成的包名
@@ -4237,7 +4257,7 @@ MYIR 在动态层新增了：
 期望：show-recipes 能同时看到 meta-arm 的 optee-examples 和 meta-learn 的
 optee-examples-learn；PN=optee-examples-learn；构建成功。
 
-    本节流程：新建独立 optee-examples-learn_4.8.0.bb，复用 meta-arm optee-examples.inc 并由 dynamic-layers/COMPATIBLE_MACHINE 限定；构建验证。
+    本节流程：复制 meta-arm optee-examples_4.4.0.bb 模板并改名 → 按改动表添加 COMPATIBLE_MACHINE/版本注释 → 构建验证。
 
 
 ### 4.10 cst-signing-tools-learn.bb 与签名材料
@@ -5434,7 +5454,7 @@ recipe 创建命令（复制执行）：
     ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/
         ppp-quectel.bb
         files/{quectel-dial,quectel-chat-connect,quectel-chat-disconnect,LICENSE}
-官方对应：无。
+官方对应：无（MYIR 私有 Quectel PPP 拨号脚本/配置，没有官方 recipe）。
 
 新文件：
     meta-learn/recipes-connectivity/ppp-quectel-learn/ppp-quectel-learn.bb
@@ -5595,7 +5615,7 @@ dial 文件里的 connect/disconnect 指向新文件名。
     ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/
         autorun-script.bb
         files/{autorun.service,autorun.sh,licenses/GPL-2}
-官方对应：无。
+官方对应：无（MYIR 私有开机自动执行服务/示例脚本，没有官方 recipe）。
 
 新文件：
     meta-learn/recipes-core/autorun-script-learn/autorun-script-learn.bb
@@ -6035,7 +6055,7 @@ recipe 创建命令（复制执行）：
     ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/
         myir-test-function_1.0.bb
         files/{Makefile,uart_test.c,watchdog.c}
-官方对应：无。
+官方对应：无（MYIR 板级串口/看门狗测试工具，没有官方 recipe）。
 
 新文件：
     meta-learn/recipes-devtools/myir-test-function-learn/myir-test-function-learn_1.0.bb
@@ -6163,7 +6183,7 @@ recipe 创建命令（复制执行）：
         files/myd-lmx9x-11x11/etc/myir_test/{myir_audio_play,myir_camera_capture,myir_camera_preview}
         files/myd-lmx9x-11x11/usr/share/myir/{song.mp3,song.wav}
         files/myd-lmx9x-11x11/licenses/GPL-2
-官方对应：无。
+官方对应：无（MYIR 私有测试脚本/音视频示例，没有官方 recipe）。
 
 新文件：
     meta-learn/recipes-support/myir-tools-learn/myir-tools-learn.bb
