@@ -2581,8 +2581,9 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                 &label { ... }：
                     修改 imx93.dtsi 中已有 SoC 节点，例如 &eqos、&fec、
                     &lpi2c1、&iomuxc；不是新增顶层节点。
-                gpios = <&at9555 0 GPIO_ACTIVE_LOW>：
-                    &at9555 是 GPIO 控制器 label，0 是该控制器内的引脚号，
+                gpios = <&nca9555 0 GPIO_ACTIVE_LOW>：
+                    &nca9555 是 GPIO 控制器 label（原理图器件为 NCA9555，
+                    compatible 仍用 "nxp,pca9555"），0 是该控制器内的引脚号，
                     GPIO_ACTIVE_LOW 是有效电平标志；
                     用 gpio 还是 gpios、每个参数几个 cell，由具体设备 binding
                     决定，按 MYIR 参考的节点原样使用。
@@ -2651,9 +2652,10 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         （&usdhc2 里引用它的属性在 C.1.3 第 4) 条单独处理；
                         pinctrl 组改名在 C.1.3 第 5) 条单独处理。）
 
-                    B.2 reg_audio_pwr（172~180）：注释掉这一行即可
+                    B.2 reg_audio_pwr（172~180）：注释掉这两行即可
 
                             gpio = <&adp5585 1 GPIO_ACTIVE_HIGH>;
+                            enable-active-high;
 
                     B.3 reg_vddio_1v8（191~198）：
 
@@ -2683,7 +2685,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                             regulator-name = "panel-power1";
                             regulator-min-microvolt = <3300000>;
                             regulator-max-microvolt = <3300000>;
-                            gpios = <&at9555 0 GPIO_ACTIVE_LOW>;
+                            gpios = <&nca9555 0 GPIO_ACTIVE_LOW>;
                             enable-active-high;
                             regulator-boot-on;
                             regulator-always-on;
@@ -2694,7 +2696,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                             regulator-name = "5640-power1";
                             regulator-min-microvolt = <3300000>;
                             regulator-max-microvolt = <3300000>;
-                            gpios = <&at9555 5 GPIO_ACTIVE_HIGH>;
+                            gpios = <&nca9555 5 GPIO_ACTIVE_HIGH>;
                             enable-active-high;
                             regulator-boot-on;
                             regulator-always-on;
@@ -2706,7 +2708,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                             regulator-min-microvolt = <3300000>;
                             regulator-max-microvolt = <3300000>;
                             startup-delay-us = <4000>;
-                            enable-active-high;
+                            // enable-active-high;
                         };
 
                         注意：reg_vref_1v8（NXP 111~116）本身不改，保持 NXP
@@ -2749,7 +2751,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                             led-user {
                                 label = "93x:led1";
-                                gpios = <&at9555 10 GPIO_ACTIVE_LOW>;
+                                gpios = <&nca9555 10 GPIO_ACTIVE_LOW>;
                                 max-brightness = <255>;
                                 linux,default-trigger = "heartbeat";
                             };
@@ -2796,25 +2798,31 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
             每一项只做一件事；行号是 NXP 模板行号。
 
-            1) 删除基础 DTS 上的 NXP HDMI 显示节点
+            1) 处理基础 DTS 上的 NXP HDMI 显示节点
 
-                1.1 删除整个 &dphy 节点（NXP 306~308）：
+                下面这些 NXP 显示节点在模板中删除或整块用 // 注释均可；
+                当前 learn 基础 DTS 采用 // 注释保留，只要保证不生效即可。
+
+                1.1 删除/注释整个 &dphy 节点（NXP 306~308）：
                         &dphy {
                             status = "okay";
                         };
 
-                1.2 删除整个 &dsi 节点（NXP 310~322）：
+                1.2 删除/注释整个 &dsi 节点（NXP 310~322）：
                         包括 ports/port@1/dsi_to_adv7535 整个块。
 
-                1.3 删除 &lpi2c1 里的 adv7535 子节点（NXP 423~435）：
+                1.3 删除/注释 &lpi2c1 里的 adv7535 子节点（NXP 423~435）：
                         即 adv7535: hdmi@3d { ... }; 整块。
                         （HDMI 放 hdmi 变体，基础 DTS 不带 HDMI 桥。）
 
-            2) &lcdif（381~384）：只删一行
+            2) &lcdif（381~384）：删 assigned-clock-rates，并把 status 改为 disabled
 
                     - assigned-clock-rates = <445333333>, <148444444>, <400000000>, <133333333>;
+                    - status = "okay";
+                    + status = "disabled";
 
-                status = "okay"; 保留；各显示变体会重新设置时钟。
+                基础 DTS 默认无屏，lcdif 保持 disabled；各显示变体会各自
+                重新设置时钟并写 status = "okay"。
 
             3) &usbotg1：删 port 块，加 extcon
 
@@ -2879,6 +2887,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                     改成：
                         ethphy2: ethernet-phy@6 {
+                            compatible = "ethernet-phy-ieee802.3-c22";
                             reg = <6>;
                             eee-broken-1000t;
                         };
@@ -2967,6 +2976,13 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                                 };
                             };
 
+                    7.1.7 新增 inertial-meter 节点（放在 &lpi2c1 末尾）：
+                            inertial-meter@6a {
+                                compatible = "st,lsm6dso";
+                                reg = <0x6a>;
+                            };
+                            （MYIR 参考同样挂在 &lpi2c1 下。）
+
                 7.2 &lpi2c2（443~553）
 
                     7.2.1 删除整个 pcal6524 节点：
@@ -2991,16 +3007,27 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                     7.2.4 删除整个 adp5585 节点：
                             adp5585: io-expander@34 { ... };
 
-                    7.2.5 新增 at9555 节点：
-                            at9555: at9555@20 {
+                    7.2.5 新增 NCA9555 GPIO 扩展节点：
+                            nca9555: gpio@20 {
                                 compatible = "nxp,pca9555";
                                 reg = <0x20>;
+                                gpio-controller;
                                 #gpio-cells = <2>;
-                                gpio_base = <130>;
                                 interrupt-controller;
                                 #interrupt-cells = <2>;
                                 status = "okay";
                             };
+
+                        说明：
+                            - 原理图上的 GPIO 扩展芯片是 NCA9555，节点名/label
+                              用 nca9555/gpio@20；
+                            - NCA9555 与 PCA9555 兼容，内核 gpio-pca953x 和
+                              gpio-pca95xx.yaml 只匹配 "nxp,pca9555"，所以
+                              compatible 必须保留 "nxp,pca9555"；
+                            - gpio-controller 是绑定必填属性，不能省略；
+                            - 不要写 gpio_base = <130>;：它来自 MYIR 旧版私有
+                              gpio-at9555.c 的 platform data 用法，当前 6.12
+                              内核的 gpio-pca953x DT probe 不解析该属性。
 
                 7.3 &lpi2c3（555~692）：整个节点替换为
 
@@ -3136,7 +3163,19 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                   <0x0 0xB0000000 0x0 0x08000000>、CMA size <0 0x08000000>
                   三处同步改到；
                 - reserved-memory 的 #address-cells/#size-cells 仍为 2/2；
+                - 基础 DTS 的 GPIO 扩展节点为 nca9555: gpio@20，含
+                  gpio-controller;，全文件无 at9555、无 gpio_base；
+                - &lcdif 为 status = "disabled";，基础 DTS 不带显示输出；
+                - ethphy2 含 compatible = "ethernet-phy-ieee802.3-c22";；
+                - inertial-meter@6a 挂在 &lpi2c1 下；
                 - 没有重复的 &mipi_csi、重复 label 或遗留 NXP 专有外设；
+                - 三个显示变体均 #include "imx93-11x11-evk-learn.dts"，
+                  无 &at9555 残留，全部使用 &nca9555；
+                - HDMI 的 hdmi@39 在 &lpi2c2 下，mipi_dsi_bridge1_out
+                  端点在 &dsi 下；hdmi@39/ports 单端口会产生一条
+                  graph_child_address warning，但 dtc 可正常编译，当前保留；
+                - Makefile 已包含 4 个 learn DTB；
+                - 用 dtc 编译 4 个 learn DTS 均通过（HDMI 仅上述 warning）；
                 - 不修改 NXP 原模板，不带入 MYIR 的空白/注释噪音；
                 - 后续编译 kernel 时由 dtc/BitBake 检查无 duplicate label/
                   unit-address 报错。
@@ -3144,7 +3183,10 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
     C.2 显示变体 DTS（lvds / hdmi / rgb）
 
         三个变体都先 cp 对应的 NXP 模板，然后按下面步骤逐块修改。
-        每个步骤只做一件事，删除和新增分开写。
+        每个步骤只做一件事，删除和新增分开写。三个变体最终都
+        #include "imx93-11x11-evk-learn.dts"，并各自覆盖 model；模板中不用
+        的 NXP 块可以删除，也可以像当前 learn 文件一样用 // 整块注释保留，
+        以不生效为准。
 
         C.2.1 LVDS：imx93-11x11-evk-learn-lvds.dts
 
@@ -3158,7 +3200,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                     - #include "imx93-11x11-evk.dts"
                     + #include "imx93-11x11-evk-learn.dts"
 
-            2) 删除下面这些 NXP 模板块（整块删除）：
+            2) 删除或整块注释下面这些 NXP 模板块（当前 learn 文件采用注释保留）：
                     &adv7535 { ... };
                     &backlight_lvds { ... };
                     &dphy { ... };
@@ -3226,7 +3268,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                             pinctrl-0 = <&lvds1_tpcs_pins>;
                             interrupt-parent = <&gpio3>;
                             interrupts = <25 IRQ_TYPE_EDGE_FALLING>;
-                            reset-gpios = <&at9555 7 GPIO_ACTIVE_LOW>;
+                            reset-gpios = <&nca9555 7 GPIO_ACTIVE_LOW>;
                             touchscreen-size-x = <1024>;
                             touchscreen-size-y = <600>;
                             status = "okay";
@@ -3237,7 +3279,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                     lvds1_tpcs_pins: lvds1tpcspins {
                         fsl,pins = <
-                            MX93_PAD_SD3_DATA3__GPIO3_IO25 0x57e
+                            MX93_PAD_SD3_DATA3__GPIO3_IO25 0x0000057E
                         >;
                     };
 
@@ -3253,7 +3295,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                     - #include "imx93-11x11-evk.dts"
                     + #include "imx93-11x11-evk-learn.dts"
 
-            2) 删除模板里的这些 NXP 块（整块删除）：
+            2) 删除或整块注释模板里的这些 NXP 块（当前 learn 文件采用注释保留）：
                     &adv7535 { ... };
                     /delete-node/ &dsi_to_adv7535;
                     /delete-node/ &adv7535_to_dsi;
@@ -3310,8 +3352,8 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                             vdd-supply = <&reg_vddio_1v8>;
                             vcc-supply = <&reg_vdd_3v3>;
                             reg = <0x39>;
-                            reset-gpios = <&at9555 9 GPIO_ACTIVE_HIGH>;
-                            enable-gpios = <&at9555 13 GPIO_ACTIVE_HIGH>;
+                            reset-gpios = <&nca9555 9 GPIO_ACTIVE_HIGH>;
+                            enable-gpios = <&nca9555 13 GPIO_ACTIVE_HIGH>;
                             interrupts-extended = <&gpio3 23 IRQ_TYPE_EDGE_FALLING>;
                             status = "okay";
 
@@ -3330,11 +3372,15 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         };
                     };
 
+                说明：hdmi@39 只有一个 port@0，dtc 会给出
+                graph_child_address warning（#address-cells/#size-cells
+                not necessary），但可正常编译，当前保留不改。
+
             8) 在 &iomuxc 里新增：
 
                     pinctrl_lt9611: pinctrl9611 {
                         fsl,pins = <
-                            MX93_PAD_SD3_DATA1__GPIO3_IO23 0x57e
+                            MX93_PAD_SD3_DATA1__GPIO3_IO23 0x0000057E
                         >;
                     };
 
@@ -3350,12 +3396,15 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                     - #include "imx93-9x9-qsb.dts"
                     + #include "imx93-11x11-evk-learn.dts"
 
-            2) 删除模板里的顶层 backlight/panel 块：
+            2) 删除或整块注释模板里的顶层 backlight/panel 块：
                     / { backlight: backlight { ... }; panel: panel { ... }; };
+               （当前 learn 文件采用注释保留。）
 
-            3) 删除模板里的 &sai3 { status = "disabled"; };
+            3) 删除或注释模板里的 &sai3 { status = "disabled"; };
+               （当前 learn 文件采用注释保留。）
 
-            4) 新增顶层 `/ { ... }` 块：
+            4) 新增顶层 `/ { ... }` 块（当前 learn 文件保留的 NXP 旧 backlight/
+               panel 注释块不生效，可删除或保留注释）：
 
                     / {
                         model = "NXP i.MX93 11X11 EVK board Learn RGB";
@@ -3386,7 +3435,8 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         status = "okay";
                     };
 
-            7) 用下面内容替换模板 &parallel_disp_fmt 块：
+            7) 用下面内容替换模板 &parallel_disp_fmt 块（不设置
+               fsl,interface-pix-fmt；当前 learn 文件以注释保留旧属性）：
 
                     &parallel_disp_fmt {
                         pinctrl-names = "default";
@@ -3414,7 +3464,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                             pinctrl-0 = <&rgb_tpcs_pins>;
                             interrupt-parent = <&gpio2>;
                             interrupts = <28 IRQ_TYPE_EDGE_FALLING>;
-                            reset-gpios = <&at9555 2 GPIO_ACTIVE_LOW>;
+                            reset-gpios = <&nca9555 2 GPIO_ACTIVE_LOW>;
                             touchscreen-size-x = <1024>;
                             touchscreen-size-y = <600>;
                             status = "okay";
@@ -3425,7 +3475,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                     rgb_tpcs_pins: rgbtpcspins {
                         fsl,pins = <
-                            MX93_PAD_GPIO_IO28__GPIO2_IO28 0x51e
+                            MX93_PAD_GPIO_IO28__GPIO2_IO28 0x0000051E
                         >;
                     };
 
@@ -3453,12 +3503,12 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                             MX93_PAD_GPIO_IO19__MEDIAMIX_DISP_DATA15    0x31e
                             MX93_PAD_GPIO_IO20__MEDIAMIX_DISP_DATA16    0x31e
                             MX93_PAD_GPIO_IO21__MEDIAMIX_DISP_DATA17    0x31e
-                            MX93_PAD_GPIO_IO22__MEDIAMIX_DISP_DATA18    0x51e
-                            MX93_PAD_GPIO_IO23__MEDIAMIX_DISP_DATA19    0x51e
-                            MX93_PAD_GPIO_IO24__MEDIAMIX_DISP_DATA20    0x51e
-                            MX93_PAD_GPIO_IO25__MEDIAMIX_DISP_DATA21    0x51e
-                            MX93_PAD_GPIO_IO26__MEDIAMIX_DISP_DATA22    0x51e
-                            MX93_PAD_GPIO_IO27__MEDIAMIX_DISP_DATA23    0x51e
+                            MX93_PAD_GPIO_IO22__MEDIAMIX_DISP_DATA18    0x0000051E
+                            MX93_PAD_GPIO_IO23__MEDIAMIX_DISP_DATA19    0x0000051E
+                            MX93_PAD_GPIO_IO24__MEDIAMIX_DISP_DATA20    0x0000051E
+                            MX93_PAD_GPIO_IO25__MEDIAMIX_DISP_DATA21    0x0000051E
+                            MX93_PAD_GPIO_IO26__MEDIAMIX_DISP_DATA22    0x0000051E
+                            MX93_PAD_GPIO_IO27__MEDIAMIX_DISP_DATA23    0x0000051E
                         >;
                     };
 
@@ -3491,8 +3541,15 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
             第 893 行后   添加 1 行 CONFIG_DRM_LT9611=y
             第 1070 行    替换      CONFIG_TRUSTED_KEYS=m -> =y；
             ~1080 行                打开 CONFIG_TRUSTED_KEYS_TEE=y
-            文件末尾      添加 17 行 GPIO_SYSFS/EXPERT/GPIO_AT9555/PPP*/
+            文件末尾      添加 16 行 GPIO_SYSFS/EXPERT/PPP*/
                                     PPPOE*/SLHC/BLK_DEV_DM/TEE_CRYPTO
+
+        说明：不要添加 CONFIG_GPIO_AT9555=y。MYIR 6.1/6.6 分支曾有私有
+        gpio-at9555.c（匹配 "analogtek,at9555" 并解析 gpio_base），但 6.12.49
+        已删除该驱动和 Kconfig 符号；myd-lmx9x-11x11_defconfig 里的
+        CONFIG_GPIO_AT9555=y 是从旧分支继承的无效项。NCA9555 与 PCA9555 兼容，
+        直接使用 imx_v8_defconfig 已有的 CONFIG_GPIO_PCA953X=y 和
+        CONFIG_GPIO_PCA953X_IRQ=y 即可，不要用 CONFIG_GPIO_AT9555 占据配置。
 
         最小 unified diff：
 
@@ -3571,13 +3628,12 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
              CONFIG_SECURITY=y
              CONFIG_CRYPTO_USER=y
              CONFIG_CRYPTO_TEST=m
-            @@ -1153,3 +1142,20 @@
+            @@ -1153,3 +1142,19 @@
              CONFIG_CORESIGHT_CPU_DEBUG=m
              CONFIG_CORESIGHT_CTI=m
              CONFIG_MEMTEST=y
             +CONFIG_GPIO_SYSFS=y
             +CONFIG_EXPERT=y
-            +CONFIG_GPIO_AT9555=y
             +CONFIG_PPP=m
             +CONFIG_PPP_BSDCOMP=m
             +CONFIG_PPP_DEFLATE=m
