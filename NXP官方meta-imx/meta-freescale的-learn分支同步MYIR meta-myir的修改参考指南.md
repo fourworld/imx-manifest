@@ -3522,27 +3522,40 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         status = "disabled";
                     };
 
-    C.3 Kernel defconfig：imx93-11x11-evk-learn_defconfig
+    C.3 Kernel 原生配置修改（最小系统阶段）
 
         模板：arch/arm64/configs/imx_v8_defconfig
-        参考：MYIR arch/arm64/configs/myd-lmx9x-11x11_defconfig
+        MYIR 参考：arch/arm64/configs/myd-lmx9x-11x11_defconfig（只读）
 
-        cp 后相对 imx_v8_defconfig 的改动表：
+        本节目录只保留 NXP/内核原生配置的改动；MYIR 私有驱动需要的配置项
+        移到 4.1.5 对应外设驱动章节，不在 C.3 提前写入。
+
+        最小系统阶段原则：
+        1) 基础系统使用基础 DTB imx93-11x11-evk-learn.dtb；
+        2) 原生配置尽量用新增/修改/注释表达，不做大段删除；
+        3) 内核本来已有但最小系统当前没用到的原生配置（如
+           CONFIG_TOUCHSCREEN_EDT_FT5X06=m、NXP RTC_DRV_* 列表）保持 NXP
+           原值不动，等后续外设/功能章节验证需要时再改；
+        4) =m/=y 的最终取值以
+           learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+           对应基础 DTB 的 bring-up 验证为准。
+
+        cp 后相对 imx_v8_defconfig 的改动表（仅原生配置）：
 
             行/位置       操作      内容
             ------------  --------  -----------------------------------------------------
-            第 2 行后     添加 1 行 CONFIG_RTL8733BU=m
-            第 374 行     修改      CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y
-            第 679 行后   添加 1 行 CONFIG_CUSTOMER_LOGO_LINUX_CLUT224=y
             第 850 行后   添加 1 行 CONFIG_USB_NET_QMI_WWAN=y
-            第 848~871    删除/替换 删除 NXP 的 RTC_DRV_* 组合，改为
-            (RTC 段)                CONFIG_RTC_DRV_RX8025T=y（保留
-                                    IMX_SC/IMX_RPMSG）
-            第 893 行后   添加 1 行 CONFIG_DRM_LT9611=y
-            第 1070 行    替换      CONFIG_TRUSTED_KEYS=m -> =y；
-            ~1080 行                打开 CONFIG_TRUSTED_KEYS_TEE=y
+            第 1073 行    修改      CONFIG_TRUSTED_KEYS=m -> =y；
+            第 1075 行    修改      # CONFIG_TRUSTED_KEYS_TEE is not set -> =y
             文件末尾      添加 16 行 GPIO_SYSFS/EXPERT/PPP*/
-                                    PPPOE*/SLHC/BLK_DEV_DM/TEE_CRYPTO
+            (第 1155 行后)          PPPOE*/SLHC/BLK_DEV_DM/TEE_CRYPTO
+
+        已移出 C.3、在 4.1.5 对应章节追加的配置：
+            - CONFIG_DRM_LT9611=y                     -> 4.1.5.1 显示驱动
+            - CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y   -> 4.1.5.1 显示/触摸
+            - CONFIG_RTC_DRV_RX8025T=y                -> 4.1.5.2 RTC
+            - CONFIG_RTL8733BU=m                      -> 4.1.5.3 WiFi
+            - CONFIG_CUSTOMER_LOGO_LINUX_CLUT224=y    -> 4.1.5.4 可选 Logo
 
         说明：不要添加 CONFIG_GPIO_AT9555=y。MYIR 6.1/6.6 分支曾有私有
         gpio-at9555.c（匹配 "analogtek,at9555" 并解析 gpio_base），但 6.12.49
@@ -3551,35 +3564,11 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
         直接使用 imx_v8_defconfig 已有的 CONFIG_GPIO_PCA953X=y 和
         CONFIG_GPIO_PCA953X_IRQ=y 即可，不要用 CONFIG_GPIO_AT9555 占据配置。
 
-        最小 unified diff：
+        最小 unified diff（仅原生配置）：
 
             --- arch/arm64/configs/imx_v8_defconfig
             +++ arch/arm64/configs/imx93-11x11-evk-learn_defconfig
-            @@ -1,5 +1,6 @@
-             CONFIG_SYSVIPC=y
-             CONFIG_POSIX_MQUEUE=y
-            +CONFIG_RTL8733BU=m
-             CONFIG_AUDIT=y
-             CONFIG_NO_HZ_IDLE=y
-             CONFIG_HIGH_RES_TIMERS=y
-            @@ -373,7 +374,7 @@
-             CONFIG_TOUCHSCREEN_EXC3000=y
-             CONFIG_TOUCHSCREEN_GOODIX=m
-             CONFIG_TOUCHSCREEN_ILITEK=y
-            -CONFIG_TOUCHSCREEN_EDT_FT5X06=m
-            +CONFIG_TOUCHSCREEN_EDT_FT5X06=y
-             CONFIG_TOUCHSCREEN_FTS=m
-             CONFIG_TOUCHSCREEN_SYNAPTICS_DSX_I2C=m
-             CONFIG_INPUT_MISC=y
-            @@ -678,6 +679,7 @@
-             CONFIG_BACKLIGHT_GPIO=y
-             CONFIG_BACKLIGHT_LED=y
-             CONFIG_LOGO=y
-            +CONFIG_CUSTOMER_LOGO_LINUX_CLUT224=y
-             # CONFIG_LOGO_LINUX_MONO is not set
-             # CONFIG_LOGO_LINUX_VGA16 is not set
-             CONFIG_SOUND=y
-            @@ -848,26 +850,12 @@
+            @@ -848,6 +848,7 @@
              CONFIG_LEDS_TRIGGER_DEFAULT_ON=y
              CONFIG_LEDS_TRIGGER_PANIC=y
              CONFIG_EDAC=y
@@ -3587,36 +3576,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
              CONFIG_EDAC_GHES=y
              CONFIG_EDAC_LAYERSCAPE=m
              CONFIG_EDAC_SYNOPSYS=y
-             CONFIG_RTC_CLASS=y
-            -CONFIG_RTC_DRV_DS1307=m
-            -CONFIG_RTC_DRV_HYM8563=m
-            -CONFIG_RTC_DRV_MAX77686=y
-            -CONFIG_RTC_DRV_PCF85363=m
-            -CONFIG_RTC_DRV_M41T80=m
-            -CONFIG_RTC_DRV_RX8581=m
-            -CONFIG_RTC_DRV_RV3028=m
-            -CONFIG_RTC_DRV_RV8803=m
-            -CONFIG_RTC_DRV_S5M=y
-            -CONFIG_RTC_DRV_DS3232=y
-            -CONFIG_RTC_DRV_PCF2127=m
-            -CONFIG_RTC_DRV_EFI=y
-            -CONFIG_RTC_DRV_CROS_EC=y
-            -CONFIG_RTC_DRV_PL031=y
-            -CONFIG_RTC_DRV_SNVS=y
-            -CONFIG_RTC_DRV_BBNSM=y
-            +CONFIG_RTC_DRV_RX8025T=y
-             CONFIG_RTC_DRV_IMX_SC=y
-             CONFIG_RTC_DRV_IMX_RPMSG=y
-             CONFIG_DMADEVICES=y
-            @@ -893,6 +881,7 @@
-             CONFIG_UIO_IVSHMEM=y
-             CONFIG_VFIO=y
-             CONFIG_VFIO_PCI=y
-            +CONFIG_DRM_LT9611=y
-             CONFIG_VIRTIO_PCI=y
-             CONFIG_VIRTIO_BALLOON=y
-             CONFIG_VIRTIO_INPUT=y
-            @@ -1070,9 +1059,9 @@
+            @@ -1070,9 +1071,9 @@
              CONFIG_9P_FS=y
              CONFIG_NLS_CODEPAGE_437=y
              CONFIG_NLS_ISO8859_1=y
@@ -3628,7 +3588,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
              CONFIG_SECURITY=y
              CONFIG_CRYPTO_USER=y
              CONFIG_CRYPTO_TEST=m
-            @@ -1153,3 +1142,19 @@
+            @@ -1153,3 +1154,19 @@
              CONFIG_CORESIGHT_CPU_DEBUG=m
              CONFIG_CORESIGHT_CTI=m
              CONFIG_MEMTEST=y
@@ -3649,32 +3609,33 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
             +CONFIG_BLK_DEV_DM=m
             +CONFIG_TEE_CRYPTO=y
 
-    C.4 公共 imx93.dtsi 的 2 行差异
+    C.4 CPU 热保护温度阈值（在 board DTS 中覆盖）
 
-        MYIR 的 arch/arm64/boot/dts/myir/imx93.dtsi 与 NXP 的
-        arch/arm64/boot/dts/freescale/imx93.dtsi 只差 CPU 热保护的两个
-        温度阈值；不要复制整份 dtsi。若需要与 MYIR 行为一致，在 NXP
-        freescale/imx93.dtsi 上做下面 2 行修改（会影响该 fork 中所有
-        使用它的 i.MX93 DTB，确认需要再改）：
+        MYIR 的 arch/arm64/boot/dts/myir/imx93.dtsi 与 NXP
+        arch/arm64/boot/dts/freescale/imx93.dtsi 只差 CPU 热保护两个
+        温度阈值（cpu_alert 80000 -> 90000，cpu_crit 90000 -> 115000）。
+        不要复制整份 dtsi，也不要修改公共 freescale/imx93.dtsi。
 
-            --- arch/arm64/boot/dts/freescale/imx93.dtsi
-            +++ arch/arm64/boot/dts/freescale/imx93.dtsi
-            @@ -188,13 +188,13 @@
-                         cpu_alert: cpu-alert {
-            -                    temperature = <80000>;
-            +                    temperature = <90000>;
-                                 hysteresis = <2000>;
-                                 type = "passive";
-                             };
-                             cpu_crit: cpu-crit {
-            -                    temperature = <90000>;
-            +                    temperature = <115000>;
-                                 hysteresis = <2000>;
-                                 type = "critical";
-                             };
+        直接在已提交的 imx93-11x11-evk-learn.dts 顶层（根节点 `/ { ... };`
+        之外）用 imx93.dtsi 已定义的 label 覆盖：
 
-        如果首次同步不改变整棵树的 i.MX93 热阈值，就保持 NXP
-        freescale/imx93.dtsi 不变，并在提交说明中记录这条差异。
+            &cpu_alert {
+                temperature = <90000>;
+            };
+
+            &cpu_crit {
+                temperature = <115000>;
+            };
+
+        说明：
+            - 这两个 label 由 imx93.dtsi 全局定义，board DTS 可直接按 label
+              覆盖；
+            - 三个显示变体都 include imx93-11x11-evk-learn.dts，会自动继承；
+            - hysteresis/type 以及 cooling-maps 里的 trip 引用保持不变；
+            - 已验证 dtc 编译通过，反编译确认 cpu-alert=90000、
+              cpu-crit=115000；
+            - 如果首次同步决定保持 NXP 默认 80000/90000，则不要加这两段
+              覆盖，并在提交说明中记录该决定。
 
 D) Makefile 引用修改
 
@@ -3805,6 +3766,190 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
 meta-learn 是否在 BBLAYERS 中。
 
     本节流程：只读检查仓库 → 真要改源码时才建本地 lf-6.12.y-learn（不 push）→ 复制 NXP 模板并按改动表合入 MYIR 差异 → commit → 有实际提交后才 push → 写 bbappend → 验证。
+
+
+#### 4.1.5 私有外设驱动移植（最小系统之后逐项进行）
+
+    本节承接 4.1.3：基础/显示变体 DTS 已经写好并提交。最小系统阶段只使用
+    imx93-11x11-evk-learn.dtb 和 C.3 的原生配置；以下私有驱动按节逐项移植，
+    每节对应一个功能、一个独立 commit，完成一项、验证一项，不要混在一个
+    提交里。
+
+    通用要求：
+        - 先判断 NXP/内核是否已有驱动，优先使用已有驱动；私有驱动只作为
+          增量提交到 lf-6.12.y-learn；
+        - ~/project/hub/myir-imx-linux 只读参考，不要在其中修改或 push；
+        - 每节只把自己对应的 defconfig 行追加到
+          arch/arm64/configs/imx93-11x11-evk-learn_defconfig；
+        - 每节完成后按 4.1.4 确认 SRCREV/bbappend，重新构建 kernel/DTB；
+        - 最终 =m/=y 取值和上板结果以
+          learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
+          对应基础 DTB/显示变体的 bring-up 验证为准。
+
+    4.1.5.1 显示驱动（默认 MYIR LT9611 方案，NXP lontium 作为备选）
+
+        本节的源码和配置默认只服务显示变体；最小系统阶段不启用。
+        DTS 已在 4.1.3 C.2 写好：
+            imx93-11x11-evk-learn-hdmi.dts（compatible = "myir,lt9611"）
+            imx93-11x11-evk-learn-lvds.dts（compatible = "myir,7-inch-lvds"）
+            imx93-11x11-evk-learn-rgb.dts（compatible = "myirtft_panel_7inch"）
+
+        A. LT9611：默认接收 MYIR 方案，二选一，不能同时混用
+
+           方案 A1（默认）：接收 MYIR drivers/gpu/drm/bridge/lt9611.c
+               - 新增文件：drivers/gpu/drm/bridge/lt9611.c
+               - drivers/gpu/drm/bridge/Kconfig 增加：
+                     config DRM_LT9611
+                            tristate "LT9611 DSI/HDMI bridge"
+                            depends on OF
+                            select DRM_PANEL_BRIDGE
+                            select DRM_KMS_HELPER
+                            select DRM_MIPI_DSI
+                            select REGMAP_I2C
+               - drivers/gpu/drm/bridge/Makefile 增加：
+                     obj-$(CONFIG_DRM_LT9611) += lt9611.o
+               - defconfig 追加：
+                     CONFIG_DRM_LT9611=y
+               - 注意事项：MYIR 的 lt9611.c 中 lt9611_gpio_init()/
+                 lt9611_regulator_init() 调用在 probe 里是注释状态；
+                 DTS 里的 reset-gpios/enable-gpios 实际未由该驱动控制。
+                 验证 HDMI 时先确认硬件电平/供电，后续如需要单独提交修复。
+
+           方案 A2（备选）：改用 NXP 已有的 lontium-lt9611.c
+               - NXP 已有 drivers/gpu/drm/bridge/lontium-lt9611.c 和
+                 Documentation/devicetree/bindings/display/bridge/lontium,lt9611.yaml，
+                 imx_v8_defconfig 已有 CONFIG_DRM_LONTIUM_LT9611=m。
+               - 如采用该方案，需要修改 DTS：
+                     compatible 改为 "lontium,lt9611"；
+                     增加 port@2（HDMI 输出 next bridge/connector），因为
+                     lt9611_parse_dt() 会调用
+                     drm_of_find_panel_or_bridge(dev->of_node, 2, -1, ...)；
+                     单 DSI 输入时 mode_valid 会拒绝 hdisplay > 2000
+                     （2K/4K 不支持，需要另行修改驱动）。
+               - defconfig 追加/修改：
+                     CONFIG_DRM_LONTIUM_LT9611=y
+               - 该方案不新增 MYIR lt9611.c，但需要额外的 DTS 端口改造。
+
+        B. 7 寸面板：修改 drivers/gpu/drm/panel/panel-simple.c
+
+            增加两组 panel_desc 和 platform_of_match 项（参考 MYIR 6.12.49）：
+                myir_tft_7inch_mode / myir_tft_7inch
+                    compatible = "myirtft_panel_7inch"（RGB 800x480）
+                myir_7_inch_lvds_mode / myir_7_inch_lvds
+                    compatible = "myir,7-inch-lvds"（LVDS 1025x600）
+            只合入与这两个面板有关的增量，不要带入无关空白修改。
+            CONFIG_DRM_PANEL_SIMPLE=y 已在 NXP imx_v8_defconfig 中，无需新增。
+
+        C. 触摸：到本节做 LVDS/RGB 触摸验证时再修改原生配置
+
+            C.3 阶段保持 NXP 默认 CONFIG_TOUCHSCREEN_EDT_FT5X06=m 不动；
+            在本节改为 =y：
+                - defconfig 修改：
+                      CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y
+            DTS 触摸节点（edt,edt-ft5406）已经写在 lvds/rgb 变体中。
+
+        验证：
+            - dtc 编译 4 个 learn DTS 通过；
+            - 构建 kernel 后，确认 DTB 中有对应 compatible，上板用变体 DTB
+              启动（切换 U-Boot 的 CONFIG_DEFAULT_FDT_FILE 或 fdtfile）；
+            - dmesg 确认 LT9611/panel/edt-ft5x06 探测成功，HDMI/LVDS/RGB
+              显示和触摸正常；
+            - 建议分开提交：LT9611 驱动、panel-simple 面板、触摸配置各一个
+              commit，便于回退和定位。
+
+    4.1.5.2 RX-8025T RTC 驱动
+
+        NXP 6.12 的 drivers/rtc/rtc-rx8025.c 只支持 RX-8025SA/NB（寄存器
+        地址编号 << 4）；RX-8025T 使用 << 0，需要单独支持。
+        DTS 已在基础 DTS 中：
+            rtc: rtc@32 {
+                compatible = "epson,rx8025t";
+                reg = <0x32>;
+                status = "okay";
+            };
+
+        默认方案：移植 MYIR 独立驱动
+            - 新增 drivers/rtc/rtc-rx8025t.c（415 行，compatible =
+              "epson,rx8025t"）；
+            - drivers/rtc/Kconfig 增加 config RTC_DRV_RX8025T；
+            - drivers/rtc/Makefile 增加 obj-$(CONFIG_RTC_DRV_RX8025T)
+              += rtc-rx8025t.o；
+            - defconfig 追加：CONFIG_RTC_DRV_RX8025T=y；
+            - 说明：该驱动当前只实现基础时间读写和 RAM sysfs，没有实现
+              alarm；如以后需要 alarm，可考虑把 RX-8025T 型号/寄存器移位和
+              DT compatible 合入现有 rtc-rx8025.c，避免长期保留两份驱动。
+
+        可选清理（不在 C.3 做）：
+            - NXP RTC_DRV_* 列表保持原值不动；如确实需要关闭其中不用的
+              原生 RTC 驱动，只在本节用逐行注释方式（例如
+              # CONFIG_RTC_DRV_DS1307 is not set）处理，不做大段删除；
+            - MYIR 对现有 rtc-rx8025.c 的 27 行 rx8025t 兼容补丁如果采用
+              新驱动则不需要带入。
+
+        验证：
+            - 构建 kernel 后，上板确认 /dev/rtc0 存在；
+            - 用 hwclock -r / hwclock -w（或 date + hwclock）验证读写；
+            - dmesg 确认 rx8025t probe 成功；
+            - 独立 commit。
+
+    4.1.5.3 RTL8733BU WiFi 驱动（按需）
+
+        主线和 NXP 6.12 都没有 RTL8733BU 驱动；需要板载 WiFi 时再实施，
+        最小系统阶段可以先不移植。
+
+        改动：
+            - 新增 drivers/staging/rtl8733bu/ 整目录（来自 MYIR 6.12.49，
+              约 810 个文件，Realtek 厂商驱动，体量大）；
+            - drivers/staging/Kconfig 增加 config RTL8733BU；
+            - drivers/staging/Makefile 增加 obj-$(CONFIG_RTL8733BU)
+              += rtl8733bu/；
+            - defconfig 追加：CONFIG_RTL8733BU=m（最终 =m/=y 按 bring-up
+              结果决定）；
+            - 与 meta-learn 的 auto-wifi 配方一起验证模块加载、固件和
+              网络接口；不使用 WiFi 时本节可整体跳过；
+            - 独立 commit。
+
+    4.1.5.4 可选：开机 Logo
+
+        主线/NXP 只有标准 logo（CONFIG_LOGO=y 和
+        drivers/video/logo/logo_linux_clut224.ppm），没有 MYIR 的
+        CONFIG_CUSTOMER_LOGO_LINUX_CLUT224 / CUSTOMER_LOGO_CENTER 框架；
+        meta-learn 已通过 psplash 处理用户态 logo，因此默认建议不搬 MYIR
+        整套内核 logo 框架。
+
+        如果确实需要内核早期 logo，两种方式任选：
+            - 最小方案：替换 drivers/video/logo/logo_linux_clut224.ppm 为
+              MYIR logo，保持标准 CONFIG_LOGO=y / LOGO_LINUX_CLUT224 配置；
+              居中可用内核参数 fbcon=logo-pos:center（NXP 6.12 已支持）；
+            - 完整 MYIR 方案：移植 drivers/video/logo/{Kconfig,Makefile,
+              logo.c,customer_logo_linux_clut224.ppm}、
+              drivers/video/fbdev/core/fb_logo.c、include/linux/linux_logo.h，
+              并在 defconfig 追加：
+                  CONFIG_CUSTOMER_LOGO_LINUX_CLUT224=y
+                  # 需要居中时再检查 CONFIG_CUSTOMER_LOGO_CENTER
+              （默认不推荐；如果采用，必须同时写入对应 Kconfig 项和 PPM 文件）
+            - 独立 commit，且不要影响 psplash 配方。
+
+    4.1.5.5 明确不接收的私有修改
+
+        以下 MYIR 修改对 i.MX93/LMX9X 不生效或没有实际代码，明确不进入
+        -learn 内核：
+            - drivers/watchdog/imx7ulp_wdt.c：NXP 原生驱动已经检测
+              WDOG_CS_EN、保留使能并设置 WDOG_HW_RUNNING；MYIR 额外在
+              probe 设置 WDOG_ACTIVE + ping 的逻辑重复且可能影响 watchdog
+              框架接管。除非实机复现看门狗复位问题，否则不接收。
+            - drivers/thermal/imx_thermal.c：LMX9X 使用
+              CONFIG_IMX8MM_THERMAL/CONFIG_IMX91_THERMAL，没有启用
+              CONFIG_IMX_THERMAL，该文件改动对 i.MX93 不生效；热保护阈值
+              按 C.4 在 board DTS 覆盖。
+            - drivers/tty/serial/fsl_lpuart.c 的 RS485 提交：实际只增加
+              两个 include，没有功能代码；NXP fsl_lpuart 已有 LPUART RTS
+              RS485 控制，因此不接收。RS485 若实测有问题需单独定位。
+            - 其余 JMX95/JS8MPQ/Y6ULX 平台的私有驱动（myir-lt9611.c、
+              panel-myir-mipi101c.c、ov13855.c、jaguar1_drv、es8388/es8389、
+              max967xx 修改、imx8 系列 media 修改、fec/realtek/gpmi/tcpm/
+              btnxpuart/gpio_wdt 修改、其他平台 DTS/defconfig 等）均不进入
+              LMX9X -learn 内核。
 
 
 ### 4.2 u-boot-imx_%.bbappend、u-boot-imx-tools_%.bbappend 与 U-Boot 源码
