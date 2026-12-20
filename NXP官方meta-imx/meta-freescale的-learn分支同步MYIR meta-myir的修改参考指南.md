@@ -2646,14 +2646,10 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                     B.1 reg_usdhc2_vmmc（118~128）：整块注释掉或删除
 
-                        MYIR 不用这个由 GPIO 控制的 VSD_3V3 稳压；
-                        同时把下面 &usdhc2 里的这一行注释掉：
-
-                        - vmmc-supply = <&reg_usdhc2_vmmc>;
-
-                        对应的 pinctrl 组在 &iomuxc 中改名为
-                        pinctrl_reg_pmic（见 C.1.3）。被注释块里的
-                        pinctrl-0 不用再改，整块留在注释里即可。
+                        MYIR 不用这个由 GPIO 控制的 VSD_3V3 稳压。
+                        整块保持原注释/删除即可，块内属性不需要逐行修改。
+                        （&usdhc2 里引用它的属性在 C.1.3 第 4) 条单独处理；
+                        pinctrl 组改名在 C.1.3 第 5) 条单独处理。）
 
                     B.2 reg_audio_pwr（172~180）：只删除 gpio 一行
 
@@ -2903,8 +2899,10 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                   linux,rs485-enabled-at-boot-time，status = "okay"；
                 - &sai3：整块改为 status = "disabled"；
                 - &micfil、&xcvr：status = "disabled"；
-                - &usdhc2：cd-gpios = <&gpio3 0 GPIO_ACTIVE_LOW>，
-                  注释 vmmc-supply = <&reg_usdhc2_vmmc>；
+                - &usdhc2：单独注释这一行：
+                      - vmmc-supply = <&reg_usdhc2_vmmc>;
+                  （因为 B.1 把 reg_usdhc2_vmmc 节点注释掉了；
+                    cd-gpios 的 00 与 0 等价，保持 NXP 原值即可，不需要改）
                 - &usdhc3：整块改为 status = "disabled"（删除 NXP 的
                   pinctrl/wifi_wake_host 等，MYIR 不用 SD3 WiFi）；
                 - &epxp、&isi、&dphy_rx 保持 NXP；&mipi_csi 只保留一份。
