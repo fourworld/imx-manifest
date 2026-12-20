@@ -2596,7 +2596,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
             1) model（NXP 第 16 行）：
                 - model = "NXP i.MX93 11X11 EVK board";
-                + model = "MYIR myd_lmx9x board";
+                + model = "NXP i.MX93 11X11 EVK board Learn";
                compatible = "fsl,imx93-11x11-evk", "fsl,imx93"; 保持不变
                （它决定驱动/machine 匹配）。
 
