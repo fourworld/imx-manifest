@@ -2628,7 +2628,6 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                 -----  ----------------------------------  ------------------------------------------------
                 删除   reg_can2_stby（93~100）            整块删掉
                 删除   reg_vdd_12v（102~109）             整块删掉
-                保留   reg_vref_1v8（111~116）            不改
                 注释   reg_usdhc2_vmmc（118~128）         整块注释掉；&usdhc2 里的
                                                            vmmc-supply 也注释掉；
                                                            pinctrl 改名见 C.1.3
@@ -2645,7 +2644,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                                                            增加 vin-supply = <&reg_vdd_3v3>
                 删除   reg_avdd_2v8（200~207）            整块删掉
                 删除   reg_hmisc_vddio（209~216）         整块删掉
-                添加   reg_panel_powr2 /                 在 reg_vref_1v8 前后添加：
+                添加   reg_panel_powr2 /                 在顶层 regulator 节点区域添加：
                        reg_5640_powr2                     regulator-fixed、3.3V、
                                                            gpios=<&at9555 0 ...> 或
                                                            <&at9555 5 ...>、
@@ -2669,6 +2668,10 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                                                            routing "Headphone Jack"->"HP_OUT"
                 调整   bt_sco_codec / sound-bt-sco /     各节点内加 status = "disabled";
                        sound-micfil / sound-xcvr          不要删除 NXP 节点，只禁用
+
+                注意：reg_vref_1v8（NXP 111~116）不需要修改，但被 &adc1 的
+                vref-supply 和 sgtl5000 的 VDDD-supply 引用，调整周围 regulator
+                节点时不要误删。
 
                 新节点的完整属性见 MYIR 参考第 93~234 行；只拷贝这些硬件节点，
                 不要把 MYIR 文件里的多余空行/注释/缩进一起带进来。
