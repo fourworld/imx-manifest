@@ -39,7 +39,9 @@
 4. 后续维护、升级和排查时应该怎么看这些差异。
 
 本文只分析 meta layer、machine、distro、image、系统集成、安全启动和
-OTA 的组织方式与差异。U-Boot 和 Kernel 源码内部的板级移植，见后续文档：
+OTA 的组织方式与差异。本文是学习/分析文档，不包含也不执行任何
+eFuse/OTP 烧写操作；量产阶段的密钥替换和 fuse 配置另章单独说明。
+U-Boot 和 Kernel 源码内部的板级移植，见后续文档：
 
     uboot与kernel移植参考指南.txt
 
@@ -2618,12 +2620,14 @@ ahab.cfg：
            选择 CST 的 AHAB 输出语法，区别于 AN14902 的 HAB4；
        [Install SRK] File = crts/SRK_1_2_3_4_table.bin
            srktool 由 4 个 SRK 证书生成的 SRK table，芯片用其中公钥
-           验证签名，并与烧进 OTP/fuse 的 SRK_1_2_3_4_fuse.bin 对应；
+           验证签名，并与 crts/ 中的 SRK_1_2_3_4_fuse.bin 对应
+           （学习流程只用该文件做对照，不执行 fuse/OTP 烧写）；
        Source / Source index = 0
            选 SRK1 证书和它在表中的索引 0；CST 在本地用 keys/ 中配对
            私钥签名；
        Source set = OEM / Revocations = 0x0
-           使用 OEM 信任集、不吊销 SRK；这并不等于已经烧 fuse；
+           CSF 声明使用 OEM 信任集、不吊销 SRK；学习流程只生成签名，
+           不烧写 fuse/OTP；
        [Authenticate Data] File = flash.bin
            要签的输入容器，名字来自 imx-mkimage 在 BOOT_STAGING 的输出；
        Offsets = 0x400 0x490
@@ -2659,9 +2663,9 @@ ahab.cfg：
      新 flags 时，必须重新检查 CST 打印的 Offsets，不能默认 0x400/0x490
      永远不变；
    - crts-key.tar.gz 里是 MYIR 的开发/学习密钥，含私钥和口令，不能
-     推到公开仓库；量产必须生成自己的 PKI，更新 keys/、crts/ 和
-     Source/Source index，并把新的 SRK hash 烧进 fuse。烧 fuse 前必须
-     确认流程，错误 fuse 不可逆；
+     推到公开仓库；本文学习流程只在构建主机上生成签名镜像，不修改
+     开发板 fuse/OTP。量产 PKI 替换和可能的 fuse 配置另章单独说明，
+     不在本文执行；
    - learn 层只做构建适配（S/UNPACKDIR、部署目录 cst-signing-learn、
      dtb 后缀推导、cst 缺失直接报错），不改 CSF 的语义字段，也不在
      构建时重新生成密钥。
@@ -4738,7 +4742,8 @@ commit：de0d81c955975829f67a3e4ea2d2f5f5965eee88
     落点：board machine conf。最终保持注释状态，避免默认构建变慢和
     依赖缺失。分析/测试时要启用可以在 local.conf 加
     DISTRO_FEATURES:append = " secure-boot"（或在 machine 临时取消注释），
-    并准备好密钥、证书、CSF 模板和烧录时的 SRK fuse。
+    并准备好密钥、证书、CSF 模板；本学习流程只生成签名镜像，不包含
+    也不执行任何 fuse/OTP 烧写。
 
 坑点/影响：
     - 注释掉 DISTRO_FEATURES 后，SECURE_BOOT_FILES 仍在 IMAGE_BOOT_FILES
@@ -7450,7 +7455,8 @@ crt-key.tar.gz 内容概览（tar tzf）：
     crts-key/
     crts-key/keys/        32 个条目（含私钥 .pem/.der、证书、脚本、
                           key_pass.txt、serial、index.txt 等）
-    crts-key/crts/        13 个条目（SRK 表、fuse bin、证书等）
+    crts-key/crts/        13 个条目（SRK 表、fuse 参考 bin、证书等；
+                          fuse bin 仅随包存在，学习流程不烧写）
     crts-key/linux64/     14 个条目（cst、srktool 等二进制/库）
 
 重要安全/质量提醒：

@@ -40,6 +40,12 @@
 - 需要替换的 SRCREV 占位符（4.1/4.2）已替换成你的真实提交号；
 - 含私钥的 CST tar 包不要提交到公开 git 仓库。
 
+学习范围边界（重要）：
+    本文是学习文档，所有签名/安全启动步骤只在构建主机上生成或修改镜像
+    文件；本文不包含也不执行任何 eFuse/OTP 烧写操作，也不会因为构建签名
+    镜像而改变开发板 fuse。量产阶段的密钥替换和 fuse 配置另章单独说明，
+    不属于本文学习流程。
+
 ## 文档目的
 
 本文是《NXP官方meta-imx/meta-freescale被MYIR改造为meta-myir的分析.md》
@@ -3825,18 +3831,20 @@ ${DEPLOY_DIR_IMAGE}/cst-signing-learn/）：
                                                                   不要自行改版本
     [Install SRK] File        crts/SRK_1_2_3_4_table.bin          srktool 用 4 个 SRK 证书生成的
                                                                   SRK table；芯片用其中公钥验证
-                                                                  签名，并与烧进 fuse 的
+                                                                  签名，并与 crts/ 中的
                                                                   SRK_1_2_3_4_fuse.bin 对应
+                                                                  （学习流程只用该文件做对照，
+                                                                  不执行 fuse/OTP 烧写）
     [Install SRK] Source      crts/SRK1_sha384_secp384r1_v3_usr_crt.pem
                                                                   指定用哪把 SRK 公钥证书验证；
                                                                   CST 在本地用 keys/ 中配对私钥
                                                                   生成 CMS 签名
     Source index               0                                   选 SRK table 中第 1 个 SRK
                                                                   （0..3），必须与 Source 对应
-    Source set                 OEM                                 使用 OEM SRK fuse 集（客户自己
-                                                                  的 SRK），不是 NXP 出厂密钥集；
-                                                                  量产时需把 OEM SRK hash 烧进
-                                                                  fuse
+    Source set                 OEM                                 CSF 声明使用 OEM 信任集（客户
+                                                                  自己的 SRK），不是 NXP 出厂
+                                                                  密钥集；学习流程只生成签名，
+                                                                  不烧写 fuse/OTP
     Revocations                0x0                                 不吊销任何 SRK；4 个 bit 对应
                                                                   SRK1..4，只有确实要吊销某把
                                                                   SRK 时才改
@@ -3882,9 +3890,10 @@ ${DEPLOY_DIR_IMAGE}/cst-signing-learn/）：
           key_pass.txt 和生成脚本；CST 本地签名两者都需要；
         - keys/ crts/ linux64/ 只部署到 ${DEPLOY_DIR_IMAGE}/cst-signing-learn，
           供 imx-boot 在构建期签名使用；recipe 不 do_install，不会进 rootfs；
-        - 这些是 MYIR 提供的开发/学习密钥；Source set = OEM 只是选择
-          OEM 信任集，并不等于已经烧 fuse。真正启用安全启动前必须确认
-          SRK fuse 烧写和密钥替换，不能随意烧 OTP/fuse。
+        - 这些是 MYIR 提供的开发/学习密钥；Source set = OEM 只是 CSF
+          中声明的信任集，并不表示已经做任何 fuse 配置。本文学习流程
+          不执行、也不提供任何 fuse/OTP 烧写操作，只生成签名镜像；
+          量产密钥替换和 fuse 配置另章单独说明。
 
 bbappend 创建命令（复制执行）：
 
@@ -4026,7 +4035,7 @@ bbappend 创建命令（复制执行）：
        安装 os_cntr_signed*.bin。
     6) 签名私钥只在 DEPLOY_DIR_IMAGE/cst-signing-learn 用于构建机签名，
        不会被打包进 rootfs；learn-crts-key.tar.gz 含私钥，绝不能推到公开
-       远端，量产必须换自己的 PKI。
+       远端，量产必须换自己的 PKI（量产另章说明）。
     7) 代码里 ${VAR} 是 BitBake 变量（解析配方时替换，如 ${S}、
        ${KERNEL_DEVICETREE}），$var 是 shell 变量（运行时使用，如
        $dtb、$type、$suffix）；照抄时不要把两类变量写混。
@@ -4047,6 +4056,8 @@ cst-signing-learn 目录存在（包含 keys/ crts/ linux64/ csf_*.txt）；
 os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
 
 安全启动回归测试（测试完必须恢复）：
+    该测试只改 local.conf 和构建产物，不修改开发板 fuse/OTP；不要执行
+    任何 fuse/OTP 烧写命令。
     1) 在 build-learn/conf/local.conf 临时加入：
            DISTRO_FEATURES:append = " secure-boot"
     2) 执行：
@@ -4303,8 +4314,10 @@ recipe 关键点：
            recipe 当前只调用 cst，其余保留供排查/后续换密钥使用。
        crts/
            公钥证书（SRK1..4 的 .pem/.der）、SRK_1_2_3_4_table.bin
-           （SRK table）、SRK_1_2_3_4_fuse.bin（SRK hash fuse 数据）。
-           csf_*.txt 里的 crts/... 相对路径就是指向这里。
+           （SRK table）、SRK_1_2_3_4_fuse.bin（SRK hash fuse 参考数据）。
+           csf_*.txt 里的 crts/... 相对路径就是指向这里。其中
+           SRK_1_2_3_4_fuse.bin 只是 MYIR 包内自带的参考文件，学习流程
+           只把它当作目录中的资料保留，不读取也不烧写。
        keys/
            私钥（与 crts/ 中证书配对）、key_pass.txt、PKI 生成脚本
            （ahab_pki_tree.sh 等）。CST 签名时在本地读取私钥，私钥不会
@@ -4328,18 +4341,17 @@ recipe 关键点：
 
     4) 为什么用 MYIR 的固定开发密钥而不是构建时重新生成：
        - 现有 csf_*.txt 引用的 SRK table/证书/私钥是一套完整配对；
-         如果构建时随机生成密钥而不改 CSF 和烧写流程，会与镜像内的
-         SRK table、fuse 文件及板端 fuse 不一致；
-       - 首次同步目标是先把构建和签名流程打通，密钥轮换/量产 PKI 是
-         单独的安全任务（见 4.12.3 安全提醒），不要混在首次同步里。
+         如果构建时随机生成密钥而不改 CSF 和签名流程，会与镜像内的
+         SRK table、crts 中的参考资料不一致；
+       - 首次同步目标是先把构建和签名流程打通，密钥轮换/量产 PKI 另章
+         说明，不要混在首次同步里，也不要在学习流程中触碰 fuse/OTP。
 
 安全边界（必须理解）：
     - keys/ 和 key_pass.txt 是私钥材料，crts-key.tar.gz 已包含它们；
       学习仓库里必须用 .git/info/exclude 隔离，不能推到公开远端；
-    - 这套 SRK/证书是 MYIR 参考材料，只适合学习/验证；量产要生成自己的
-      PKI，替换 keys/、crts/ 以及 CSF 中对应的 Source/Source index（如
-      变化），并把新的 SRK hash 烧进 fuse。烧 fuse 前务必确认流程，错误
-      fuse 会导致板子无法再验证其他密钥。
+    - 这套 SRK/证书是 MYIR 参考材料，只适合学习/验证；本文学习流程
+      只在构建主机上生成签名镜像，不修改开发板 fuse/OTP。量产 PKI 替换
+      和可能的 fuse 配置另章单独说明，不在本文执行。
 
 #### 4.12.2 meta-learn 怎么做
 
@@ -4461,7 +4473,8 @@ cst --version 输出包含 Code Signing Tool Version: 4.0.1。
 
 安全提醒：
     - learn-crts-key.tar.gz 内含私钥和 key_pass.txt，只放在本地/内部
-      仓库，不要 push 到公开远端；量产必须使用自己的 PKI 重新生成；
+      仓库，不要 push 到公开远端；量产必须使用自己的 PKI 重新生成
+      （量产另章说明）；
     - LICENSE 声明（GPL-2.0-only）与文件 GPL-2 内容来自 MYIR 原样；
       后续若要做合规清理，单独提交，不和首次同步混在一起。
 
@@ -6503,6 +6516,8 @@ SRCBRANCH 为对应 -learn 分支，SRCREV 指向该本地分支当前 HEAD 的 
 cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_signed*.bin。
 
 安全启动测试（测试完必须恢复）：
+    # 该测试只改 local.conf 和构建产物，不修改开发板 fuse/OTP；
+    # 不要执行任何 fuse/OTP 烧写命令。
     # 1) 在 build-learn/conf/local.conf 增加：
     #        DISTRO_FEATURES:append = " secure-boot"
     # 2) 执行：
@@ -7193,7 +7208,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
       chmod 用 git update-index --chmod 或在文件系统改后提交；
       验收 git diff --summary 不应出现已有官方文件的 mode change。
     - learn-crts-key.tar.gz 含私钥和 key_pass.txt，不能推送到公开远端；
-      量产换自己的 NXP CST PKI。
+      量产换自己的 NXP CST PKI（量产另章说明，学习流程不涉及 fuse/OTP
+      烧写）。
     - myir-tools-learn 含约 17MB 音频文件；生产裁剪作为后续提交。
     - ppp/auto-wifi/autorun/board-info/cst/myir-tools 的 LICENSE 声明与文本
       不一致，按 6.2.11 作为单独修正提交。
