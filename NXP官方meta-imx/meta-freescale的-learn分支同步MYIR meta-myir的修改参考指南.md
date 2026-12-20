@@ -2651,67 +2651,15 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         （&usdhc2 里引用它的属性在 C.1.3 第 4) 条单独处理；
                         pinctrl 组改名在 C.1.3 第 5) 条单独处理。）
 
-                    B.2 reg_audio_pwr（172~180）：只删除 gpio 一行
+                    B.2 reg_audio_pwr（172~180）：注释掉这一行即可
 
-                        NXP 原节点：
-                            reg_audio_pwr: regulator-audio-pwr {
-                                compatible = "regulator-fixed";
-                                regulator-name = "audio-pwr";
-                                regulator-min-microvolt = <3300000>;
-                                regulator-max-microvolt = <3300000>;
-                                gpio = <&adp5585 1 GPIO_ACTIVE_HIGH>;
-                                enable-active-high;
-                                regulator-always-on;
-                            };
+                            gpio = <&adp5585 1 GPIO_ACTIVE_HIGH>;
 
-                        改成：
-                            reg_audio_pwr: regulator-audio-pwr {
-                                compatible = "regulator-fixed";
-                                regulator-name = "audio-pwr";
-                                regulator-min-microvolt = <3300000>;
-                                regulator-max-microvolt = <3300000>;
-                                enable-active-high;
-                                regulator-always-on;
-                            };
+                    B.3 reg_vddio_1v8（191~198）：
 
-                        最小 diff：
-                            - gpio = <&adp5585 1 GPIO_ACTIVE_HIGH>;
-
-                        原因：MYIR 板上没有 adp5585 IO 扩展芯片，不能再用它
-                        控制音频电源；这里改成固定 3.3V、常开
-                        （enable-active-high + regulator-always-on）。
-
-                    B.3 reg_vddio_1v8（191~198）：删除 gpio，增加延迟和上级电源
-
-                        NXP 原节点：
-                            reg_vddio_1v8: regulator-vddo {
-                                compatible = "regulator-fixed";
-                                regulator-name = "VDDIO_1V8";
-                                gpio = <&adp5585_isp 6 GPIO_ACTIVE_HIGH>;
-                                regulator-min-microvolt = <1800000>;
-                                regulator-max-microvolt = <1800000>;
-                                enable-active-high;
-                            };
-
-                        改成：
-                            reg_vddio_1v8: regulator-vddo {
-                                compatible = "regulator-fixed";
-                                regulator-name = "VDDIO_1V8";
-                                regulator-min-microvolt = <1800000>;
-                                regulator-max-microvolt = <1800000>;
-                                startup-delay-us = <4000>;
-                                enable-active-high;
-                                vin-supply = <&reg_vdd_3v3>;
-                            };
-
-                        最小 diff：
-                            - gpio = <&adp5585_isp 6 GPIO_ACTIVE_HIGH>;
-                            + startup-delay-us = <4000>;
-                              enable-active-high;
-                            + vin-supply = <&reg_vdd_3v3>;
-
-                        原因：去掉 adp5585_isp 控制，改由新增的 reg_vdd_3v3
-                        供电，并在上电后延迟 4ms 再使能（MYIR 电源时序）。
+                        - 注释掉 gpio = <&adp5585_isp 6 GPIO_ACTIVE_HIGH>;
+                        - 增加 startup-delay-us = <4000>;
+                        - 增加 vin-supply = <&reg_vdd_3v3>;
 
                     B.4 下面 4 个 NXP 节点保留，只加一行 status = "disabled";
 
