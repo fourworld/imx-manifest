@@ -2515,54 +2515,287 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
               arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
               （MYIR 配方 SRCREV 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a）
 
-        改动表（位置按 NXP imx93-11x11-evk.dts；只合入 MYIR 确实需要的
-        硬件差异，不要把 MYIR 文件里的空白/注释噪音一起带入）：
+        不要直接把 MYIR 文件整份复制过来。按下面顺序做：
+            1) 先用 C.1.1 看懂 DTS 参数（尤其是 ethosu_mem）；
+            2) 按 C.1.2 改顶层 `/ { ... }` 里的内存/电源/音频/按键；
+            3) 按 C.1.3 改 `&xxx` 外设节点和 `&iomuxc`；
+            4) 按 C.1.4 用 diff 逐项核对。
 
-        位置/节点                         操作     内容/原因
-        --------------------------------  -------  ----------------------------------------------
-        第 16 行 model                   替换     NXP EVK 名称 -> MYIR/learn 板名
-        reserved-memory/cma               修改     CMA size 0x10000000 -> 0x08000000；
-        (约 26~45 行)                              ethosu_mem 改为 0xB0000000/0x08000000
-        reg_can2_stby / reg_vdd_12v /     删除     这些是 NXP EVK 的外设/电源节点，MYIR 不用
-        reg_usdhc3_vmmc / usdhc3_pwrseq /
-        reg_m2_pwr / backlight_lvds /
-        reg_dvdd_1v2 / reg_avdd_2v8 /
-        reg_hmisc_vddio (约 93~217 行)
-        reg_usdhc2_vmmc (约 118 行)       注释     改用 pinctrl_reg_pmic/PMIC 方案
-        新增 reg_panel_powr2 /            添加     MYIR 面板/摄像头供电（at9555）
-        reg_5640_powr2
-        reg_audio_pwr/reg_vref_1v8/       调整     去掉 adp5585 依赖，按 MYIR 电源常开/
-        reg_vdd_3v3/reg_vddio_1v8                 vin 关系调整
-        新增 sgtl5000_mclk /              添加     供 SGTL5000/OV5640 的时钟
-        mipi_csi_xtal24m
-        sound-wm8962 / codec wm8962       删除     改为 simple-audio-card + SGTL5000
-        sound-bt-sco / sound-micfil /     禁用     按 MYIR 参考设置 status = "disabled"
-        sound-xcvr / bt_sco_codec
-        新增 gpio-keys / leds             添加     USER1 按键、led-user/led-sys
-        &dphy / &dsi / adv7535            删除     基础 DTS 不带 HDMI 桥；HDMI 放 hdmi 变体
-        &eqos / &fec phy                  修改     phy reg 1/2 -> 4/6，改用 MYIR PHY 配置
-        &flexcan2                         禁用     status = "disabled"
-        新增 &flexcan1                    添加     MYIR CAN1 及 pinctrl
-        &lpm                              禁用     按 MYIR 参考 status = "disabled"
-        &lpi2c1 外设                      调整     删除 wm8962/adv7535；保留 inertial-meter；
-                                                  添加 rtc@32、24c32@50 EEPROM、
-                                                  typec@3d(ptn5150)、sgtl5000@a、ov5640@3c
-        &lpi2c2 外设                      调整     删除 pcal6524；PMIC 电压范围按 MYIR 调整；
-                                                  添加 at9555@20 (pca9555)
-        &lpi2c3                           删除     adp5585_isp/ap1302（MYIR 不用）
-        新增 &lpuart6 / &lpuart3          添加     调试串口/扩展串口；保留 lpuart1/lpuart5
-        &mipi_csi / &isi                  调整     端口按 OV5640/MYIR 摄像头链路连接
-        &iomuxc                           调整     删除已删外设的 pinctrl；增加 MYIR
-                                                  key/sysled/uart3/uart6/ov5640/lvds/rgb 等组
+        C.1.1 先看懂 DTS 参数（以 ethosu_mem 为例）
 
-        用 NXP 模板和 MYIR 参考的 diff 作为核对清单（不要直接覆盖）：
+            NXP 模板原节点（第 42~46 行）：
+                ethosu_mem: ethosu_region@C0000000 {
+                    compatible = "shared-dma-pool";
+                    reusable;
+                    reg = <0x0 0xC0000000 0x0 0x10000000>;
+                };
+
+            逐项说明：
+                ethosu_mem:
+                    节点 label（标签），供其它节点引用。例如 ethosu 节点用
+                    memory-region = <&ethosu_mem>; 引用它。改地址/大小时
+                    label 不要改，否则引用会断开。
+                ethosu_region@C0000000:
+                    节点名 + unit-address。@ 后面是该节点 reg 的起始地址
+                    （十六进制、不带 0x）。改了 reg 起始地址，这个 @ 值
+                    也要同步改，否则节点名和 reg 不一致。
+                    MYIR 把起始地址改为 0xB0000000，所以节点名改为
+                    ethosu_region@B0000000。
+                compatible/reusable:
+                    声明这是 shared-dma-pool 类型的可复用保留内存；这些是
+                    功能属性，不是地址/大小，不要按“地址”去改。
+                reg = <0x0 0xC0000000 0x0 0x10000000>:
+                    reserved-memory 节点上面声明了
+                        #address-cells = <2>;
+                        #size-cells = <2>;
+                    所以 reg 有 4 个 cell：
+                        第1、2个 = 起始地址高32位、低32位
+                        第3、4个 = 大小高32位、低32位
+                    NXP 的值：
+                        reg = <0x0 0xC0000000 0x0 0x10000000>;
+                        起始地址 = (0x0 << 32) | 0xC0000000 = 0xC0000000
+                        大小     = (0x0 << 32) | 0x10000000 = 0x10000000
+                                 = 256 MiB
+                    MYIR 的 2G 板级配置改为：
+                        reg = <0x0 0xB0000000 0x0 0x08000000>;
+                        起始地址 = 0xB0000000
+                        大小     = 0x08000000 = 128 MiB
+                    对应节点改为：
+                        ethosu_mem: ethosu_region@B0000000 {
+                            compatible = "shared-dma-pool";
+                            reusable;
+                            reg = <0x0 0xB0000000 0x0 0x08000000>;
+                        };
+                    注意：0x10000000 -> 0x08000000 是按 MYIR 内存规划把
+                    保留区从 256 MiB 改为 128 MiB，不是随便改；必须保证
+                    它不和 CMA、vdev0vring0/1、vdevbuffer、ele_reserved
+                    等其它保留区重叠（本文件其它保留区在 0xA4...，不重叠）。
+                linux,cma：
+                    alloc-ranges = <0 0x80000000 0 0x40000000>;
+                        表示在 0x80000000 起 1 GiB 范围内分配 CMA；
+                    size = <0 0x10000000>;
+                        NXP 默认 256 MiB；MYIR 改为 <0 0x08000000>（128 MiB）。
+                no-map / reuse / status：
+                    no-map 表示不映射进内核线性映射；reusable 表示可复用；
+                    status = "disabled" 关闭节点，不等于删除节点。
+                &label { ... }：
+                    修改 imx93.dtsi 中已有 SoC 节点，例如 &eqos、&fec、
+                    &lpi2c1、&iomuxc；不是新增顶层节点。
+                gpios = <&at9555 0 GPIO_ACTIVE_LOW>：
+                    &at9555 是 GPIO 控制器 label，0 是该控制器内的引脚号，
+                    GPIO_ACTIVE_LOW 是有效电平标志；
+                    用 gpio 还是 gpios、每个参数几个 cell，由具体设备 binding
+                    决定，按 MYIR 参考的节点原样使用。
+                interrupts / interrupt-parent：
+                    中断号、中断控制器、触发类型；换硬件连接时一起改。
+                pinctrl-0 = <&pinctrl_xxx>：
+                    引用 &iomuxc 里的引脚组；新增外设要同时添加对应 pinctrl，
+                    删除外设要清理不再引用的 pinctrl。
+
+        C.1.2 顶层 `/ { ... }` 的具体修改
+
+            1) model（NXP 第 16 行）：
+                - model = "NXP i.MX93 11X11 EVK board";
+                + model = "MYIR myd_lmx9x board";
+               compatible = "fsl,imx93-11x11-evk", "fsl,imx93"; 保持不变
+               （它决定驱动/machine 匹配）。
+
+            2) reserved-memory（NXP 第 29~84 行）：
+                只改 linux,cma 和 ethosu_mem 两处，其它 vdev0vring0/1、
+                vdevbuffer、ele_reserved 保持 NXP 原值：
+
+                linux,cma:
+                -   size = <0 0x10000000>;
+                +   size = <0 0x08000000>;
+
+                ethosu_mem（节点名和 reg 一起改）：
+                -   ethosu_mem: ethosu_region@C0000000 {
+                +   ethosu_mem: ethosu_region@B0000000 {
+                        compatible = "shared-dma-pool";
+                        reusable;
+                -       reg = <0x0 0xC0000000 0x0 0x10000000>;
+                +       reg = <0x0 0xB0000000 0x0 0x08000000>;
+                    };
+
+                说明：MYIR 参考里的 /* 2GDDR set to ... */ 是注释，不是
+                DTS 属性；可以不拷注释，但数值要保持 0xB0000000 /
+                0x08000000（CMA 是 0x08000000）。
+
+            3) 顶层电源、时钟、音频、按键 LED：
+                按下面逐块处理（行号是 NXP 模板行号）：
+
+                操作   NXP 节点/行号                      具体改法
+                -----  ----------------------------------  ------------------------------------------------
+                删除   reg_can2_stby（93~100）            整块删掉
+                删除   reg_vdd_12v（102~109）             整块删掉
+                保留   reg_vref_1v8（111~116）            不改
+                注释   reg_usdhc2_vmmc（118~128）         整块注释掉；&usdhc2 里的
+                                                           vmmc-supply 也注释掉；
+                                                           pinctrl 改名见 C.1.3
+                删除   backlight_lvds（130~139）          整块删掉（背光移到 lvds 变体）
+                删除   reg_m2_pwr（141~148）              整块删掉
+                删除   reg_usdhc3_vmmc（150~165）         整块删掉
+                删除   usdhc3_pwrseq（167~170）           整块删掉
+                调整   reg_audio_pwr（172~180）           删除 gpio = <&adp5585 1 ...>；
+                                                           保留 enable-active-high/
+                                                           regulator-always-on
+                删除   reg_dvdd_1v2（182~189）            整块删掉
+                调整   reg_vddio_1v8（191~198）           删除 gpio = <&adp5585_isp 6 ...>；
+                                                           增加 startup-delay-us = <4000>；
+                                                           增加 vin-supply = <&reg_vdd_3v3>
+                删除   reg_avdd_2v8（200~207）            整块删掉
+                删除   reg_hmisc_vddio（209~216）         整块删掉
+                添加   reg_panel_powr2 /                 在 reg_vref_1v8 前后添加：
+                       reg_5640_powr2                     regulator-fixed、3.3V、
+                                                           gpios=<&at9555 0 ...> 或
+                                                           <&at9555 5 ...>、
+                                                           regulator-boot-on/always-on
+                添加   reg_vdd_3v3                       3.3V regulator-fixed、
+                                                           startup-delay-us=<4000>、
+                                                           enable-active-high
+                添加   sgtl5000_mclk /                   两个 fixed-clock：
+                       mipi_csi_xtal24m                   11289600Hz 和 24000000Hz，
+                                                           #clock-cells = <0>
+                删除   sound-wm8962（218~232）            整块删掉；替换成下面 sound
+                添加   gpio-keys / leds                  按键：pinctrl_key，
+                                                           gpio3 26 低有效、KEY_HOME；
+                                                           LEDs：at9555 10 和 gpio3 21，
+                                                           heartbeat 触发
+                添加   sound                              simple-audio-card：
+                                                           name "SGTL5000-Card"，
+                                                           format "i2s"，
+                                                           cpu=&sai1，codec=&sgtl5000，
+                                                           clocks=<&sgtl5000_mclk>，
+                                                           routing "Headphone Jack"->"HP_OUT"
+                调整   bt_sco_codec / sound-bt-sco /     各节点内加 status = "disabled";
+                       sound-micfil / sound-xcvr          不要删除 NXP 节点，只禁用
+
+                新节点的完整属性见 MYIR 参考第 93~234 行；只拷贝这些硬件节点，
+                不要把 MYIR 文件里的多余空行/注释/缩进一起带进来。
+
+        C.1.3 `&xxx` 外设节点和 `&iomuxc` 的具体修改
+
+            1) 显示与 USB：
+                - 删除 NXP 的 &dphy（306~308）、&dsi（310~322）、
+                  &lpi2c1 下 adv7535（423~435）；基础 DTS 不带 HDMI，
+                  HDMI 放到 hdmi 变体；
+                - &lcdif（381~384）：只保留 status = "okay";，删除
+                  assigned-clock-rates（由 lvds/hdmi/rgb 变体各自设置）；
+                - &usbotg1：删除 port { usb1_drd_sw ... }，改为
+                      extcon = <&extcon_usbotg1>,<&extcon_usbotg1>;
+                - &usbotg2：dr_mode 改为 "host"，删除 hnp/srp/adp/
+                  usb-role-switch 和 picophy 属性以及 port 节点；
+                - &mipi_csi：整体移到 &isi 附近，保留一份（不能在文件
+                  底部的原位置再留一份重复 &mipi_csi），port@0/port@1
+                  分别连接 ov5640 的 isp_out 和 isi_in。
+
+            2) 网络与 CAN：
+                - &eqos 的 ethphy1：
+                    - ethphy1: ethernet-phy@1 { reg=<1>; reset-gpios=...; ... };
+                    + ethphy1: ethernet-phy@4 {
+                    +     compatible = "ethernet-phy-ieee802.3-c22";
+                    +     reg = <4>;
+                    +     eee-broken-1000t;
+                    + };
+                  删除 NXP 的 reset-gpios/reset-assert-us/reset-deassert-us/
+                  realtek,clkout-disable；
+                - &fec 的 ethphy2：节点名 @2 -> @6，reg 2 -> 6，删除
+                  pcal6524 reset 相关属性，保留 eee-broken-1000t；
+                - &flexcan2（373~379）：整块改为
+                      status = "disabled";
+                - 新增 &flexcan1：pinctrl_flexcan1 + status = "okay"；
+                - &lpm（386~389）：status = "disabled"。
+
+            3) I2C 外设：
+                &lpi2c1（395~441）：
+                  - codec/wm8962@1a 保留但加 status = "disabled"；
+                  - 删除 adv7535 节点；
+                  - 保留 inertial-meter@6a；
+                  - 添加 rtc@32（epson,rx8025t，reg 0x32）；
+                  - 添加 eeprom 24c32@50（atmel,24c32，reg 0x50，
+                    pagesize 32）；
+                  - 添加 typec@3d（nxp,ptn5150，reg 0x3d，
+                    pinctrl-0=<&pinctrl_tyint>，interrupts=<29 ...>）；
+                  - 添加 sgtl5000@a（fsl,sgtl5000，reg 0xa，
+                    clocks=<&sgtl5000_mclk>，VDDA/VDDIO/VDDD supply）；
+                  - 添加 ov5640_mipi@3c（ovti,ov5640，reg 0x3c，
+                    clocks=<&mipi_csi_xtal24m>，
+                    powerdown-gpios=<&gpio4 28 ...>，
+                    reset-gpios=<&gpio3 27 ...>，port -> mipi_csi_in）。
+
+                &lpi2c2（443~553）：
+                  - 删除 pcal6524@22；
+                  - pmic@25 删除 interrupt-parent/interrupts，并按 MYIR 改
+                    电压范围：
+                      buck1 min/max 610000/950000 -> 650000/2237500
+                      buck2 max 670000 -> 2187500
+                      buck4 min 1620000 -> 600000
+                      buck5 min 1620000 -> 600000
+                      buck6 min/max 1060000/1140000 -> 600000/3400000
+                      ldo1 min/max 1620000/1980000 -> 1600000/3300000
+                      ldo4 max 840000 -> 3300000
+                  - 删除 adp5585@34；
+                  - 添加 at9555@20（nxp,pca9555，reg 0x20，
+                    #gpio-cells=<2>，gpio_base=<130>，
+                    interrupt-controller，status="okay"）。
+
+                &lpi2c3（555~692）：
+                  - 删除 adp5585_isp@34、ap1302@3c、ptn5110@50、
+                    ptn5110_2@51、pcf2131@53 等 NXP EVK 外设；
+                  - 保留 &lpi2c3 节点本身，设置 status = "disabled"。
+
+            4) UART / 音频 / SD / 摄像头：
+                - &lpuart1 保持 console okay；
+                - &lpuart5：status = "disabled"；
+                - 新增 &lpuart6：pinctrl_uart6，status = "okay"；
+                - 新增 &lpuart3：pinctrl_uart3，rs485-rx-during-tx，
+                  linux,rs485-enabled-at-boot-time，status = "okay"；
+                - &sai3：整块改为 status = "disabled"；
+                - &micfil、&xcvr：status = "disabled"；
+                - &usdhc2：cd-gpios = <&gpio3 0 GPIO_ACTIVE_LOW>，
+                  注释 vmmc-supply = <&reg_usdhc2_vmmc>；
+                - &usdhc3：整块改为 status = "disabled"（删除 NXP 的
+                  pinctrl/wifi_wake_host 等，MYIR 不用 SD3 WiFi）；
+                - &epxp、&isi、&dphy_rx 保持 NXP；&mipi_csi 只保留一份。
+
+            5) &iomuxc（854~1228）：
+                删除 NXP 不再使用的外设 pinctrl 组：
+                  pinctrl_flexcan2、pinctrl_flexcan2_sleep、
+                  pinctrl_lpi2c3、pinctrl_pcal6524、
+                  pinctrl_usdhc3、pinctrl_usdhc3_100mhz、
+                  pinctrl_usdhc3_200mhz、pinctrl_usdhc3_sleep、
+                  pinctrl_usdhc3_wlan、pinctrl_sai3、pinctrl_sai3_sleep
+
+                改名：
+                  pinctrl_reg_usdhc2_vmmc -> pinctrl_reg_pmic
+
+                新增（引脚宏和 pad 配置值按 MYIR diff 对应节点复制）：
+                  pinctrl_uart3、pinctrl_flexcan1、pinctrl_key、
+                  pinctrl_sysled、pinctrl_tyint、pinctrl_uart6、
+                  pinctrl_ov5640_gpio
+
+                其余 NXP 公共 pinctrl（uart1/uart5/eqos/fec/i2c1/i2c2/
+                usdhc1/usdhc2/pdm/sai1/spdif 等）保留；检查每个仍被引用的
+                pinctrl 名称都存在。
+                引脚行格式：
+                    MX93_PAD_<pad>__<function>  <pad-control-value>;
+                不要自己猜引脚/配置值，新增组从 MYIR diff 原样取值。
+
+        C.1.4 用 diff 逐项核对（不要直接覆盖）
 
             cd ~/project/hub/linux-imx
             git diff --no-index -- arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts \
                 ~/project/hub/myir-imx-linux/arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
 
-        只合入与硬件相关的改动，不要整段复制 MYIR 文件，也不要修改
-        NXP 原模板 arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts。
+            合入后确认：
+                - 同 C.1.1 一样，ethosu_mem 节点名 @B0000000、reg
+                  <0x0 0xB0000000 0x0 0x08000000>、CMA size <0 0x08000000>
+                  三处同步改到；
+                - reserved-memory 的 #address-cells/#size-cells 仍为 2/2；
+                - 没有重复的 &mipi_csi、重复 label 或遗留 NXP 专有外设；
+                - 不修改 NXP 原模板，不带入 MYIR 的空白/注释噪音；
+                - 后续编译 kernel 时由 dtc/BitBake 检查无 duplicate label/
+                  unit-address 报错。
 
     C.2 显示变体 DTS（lvds / hdmi / rgb）
 
