@@ -173,7 +173,7 @@
        完成阶段 1 验证与提交（3.6）。此时不修改源码，不创建源码 -learn 分支。
     3) 第 4～6 章：按下面的顺序完成修改，每章末尾完成本阶段验证与提交：
          a. 4.1 Kernel：只读检查 → 真要改源码时才建本地 -learn 分支（不 push）
-            → 移植/改名 → commit → 有实际提交后才 push → 写 bbappend；
+            → 复制 NXP 模板并按改动表合入差异 → commit → 有实际提交后才 push → 写 bbappend；
          b. 4.2 U-Boot：同样流程；
          c. 4.3~4.13：其余官方 recipe 增量（4.9 optee、4.10 CST、
             4.11 SWUpdate、4.12 imx-boot 签名等）；
@@ -2248,7 +2248,7 @@ u-boot 会因找不到新文件名失败——这是预期现象，说明 machin
 
     下一章：
         进入第 4 章：先按 4.1.3 做 Kernel（只读检查 → 真要改时建本地分支 →
-        移植/改名 → commit → 有实际提交后 push → 写 bbappend），再按 4.2.3
+        复制 NXP 模板并按改动表合入差异 → commit → 有实际提交后 push → 写 bbappend），再按 4.2.3
         做 U-Boot；不要在未修改源码时创建或推送空 -learn 分支。
 
 ## 四、Kernel/U-Boot 源码与官方 recipe 的增量扩展
@@ -2390,8 +2390,8 @@ MYIR 直接修改了官方 recipe 的副本：
 #### 4.1.3 操作顺序（先准备源码，再写 bbappend）
 
 
-本小节严格按“先只读检查 → 真要改源码时才建本地分支 → 移植/改名后
-commit → 有实际提交后才 push → 最后写 bbappend”的顺序执行。不要在
+本小节严格按“先只读检查 → 真要改源码时才建本地分支 → 复制 NXP 模板
+并按改动表合入差异 → commit → 有实际提交后才 push → 最后写 bbappend”的顺序执行。不要在
 还没修改源码时创建并推送空 -learn 分支。
 
 第一步：只读确认仓库和版本（不创建分支、不 push）
@@ -2449,72 +2449,321 @@ commit → 有实际提交后才 push → 最后写 bbappend”的顺序执行�
               git -C ~/project/hub/linux-imx branch -D lf-6.12.y-learn
               git -C ~/project/hub/linux-imx push origin --delete lf-6.12.y-learn
 
-第三步：移植 MYIR 板级文件并按 learn 命名修改
+第三步：先复制 NXP 模板，再按改动表合入 MYIR 差异
 
-当前状态：
-    ~/project/hub/linux-imx 已切到本地 lf-6.12.y-learn 分支；此时还没有
-    MYIR 的 board 文件，不能直接执行下面的 git mv。
-    ~/project/hub/myir-imx-linux（develop_6.12.49）是只读参考。
+不要把 MYIR 的整份 DTS/defconfig 直接复制后改名。hub/linux-imx 的
+lf-6.12.y 中已经有对应的 NXP 模板；先把模板复制到 learn 目标文件，
+再按下面的改动表和最小 diff 修改。
 
-A) 先准备文件（完成后再执行 B 改名）：
+A) 模板对应关系（NXP 模板 → learn 目标文件）
 
-    以 hub/linux-imx 的 lf-6.12.y-learn 分支为目标工作区，对照
-    hub/myir-imx-linux 中的 MYIR 板级支持，把 learn 需要的内容移植过来：
-        - 官方 NXP 已有对应模板的文件：先从官方模板复制，再合入 MYIR 差异，
-          不要整文件直接覆盖；
-        - MYIR 独有的板级文件（myir/ 下 DTS、myd-lmx9x-11x11_defconfig、
-          板级驱动/配置改动等）没有官方模板，按参考逐项移植并记录来源。
+    learn 目标文件                                      NXP 模板（~/project/hub/linux-imx）
+    --------------------------------------------------  ----------------------------------------------
+    arch/arm64/boot/dts/freescale/                      arch/arm64/boot/dts/freescale/
+      imx93-11x11-evk-learn.dts                           imx93-11x11-evk.dts
+    arch/arm64/boot/dts/freescale/                      arch/arm64/boot/dts/freescale/
+      imx93-11x11-evk-learn-lvds.dts                      imx93-11x11-evk-boe-wxga-lvds-panel.dts
+    arch/arm64/boot/dts/freescale/                      arch/arm64/boot/dts/freescale/
+      imx93-11x11-evk-learn-hdmi.dts                      imx93-11x11-evk-rm67199.dts（变体结构模板）
+                                                          或 imx93-11x11-evk.dts（DSI/HDMI 节点参考）
+    arch/arm64/boot/dts/freescale/                      arch/arm64/boot/dts/freescale/
+      imx93-11x11-evk-learn-rgb.dts                       imx93-9x9-qsb-ontat-wvga-panel.dts
+                                                          （parallel_disp_fmt/panel 结构参考）
+    arch/arm64/configs/                                 arch/arm64/configs/
+      imx93-11x11-evk-learn_defconfig                     imx_v8_defconfig
+    （不新建/不复制）                                   arch/arm64/boot/dts/freescale/imx93.dtsi
+                                                          arch/arm64/boot/dts/freescale/imx93-pinfunc.h
 
-    至少涉及下列文件（这是 MYIR 参考中的原名）：
-        arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
-        arch/arm64/boot/dts/myir/myd-lmx9x-11x11-hdmi.dts
-        arch/arm64/boot/dts/myir/myd-lmx9x-11x11-lvds.dts
-        arch/arm64/boot/dts/myir/myd-lmx9x-11x11-rgb.dts
-        arch/arm64/boot/dts/myir/Makefile
-        arch/arm64/configs/myd-lmx9x-11x11_defconfig
-        （以及 MYIR 对这些文件和其它 board/驱动文件的实际改动）
+    说明：
+        - 这些 NXP 模板都存在于当前 lf-6.12.y；
+        - 只读参考：~/project/hub/myir-imx-linux 的
+          arch/arm64/boot/dts/myir/ 和
+          arch/arm64/configs/myd-lmx9x-11x11_defconfig；
+        - MYIR 的 myir/imx93-pinfunc.h 与 NXP freescale/imx93-pinfunc.h
+          内容相同，不需要复制；
+        - NXP 没有 LT9611 HDMI、MYIR 7 寸 LVDS/RGB 面板的完全同款模板；
+          最接近的 NXP 模板是上表里的 EVK/LVDS/parallel display 文件，
+          复制后只合入 MYIR 的硬件差异，不能整份复制 MYIR DTS；
+        - MYIR 的 myir/imx93.dtsi 与 NXP freescale/imx93.dtsi 只差
+          2 个温度阈值（见 C.4），不要整份复制。
 
-    这些文件已经在 hub/linux-imx 中准备好（可以先按 MYIR 原名移植，也可以
-    直接按下面目标名创建）之后，才执行 B。
+B) 复制 NXP 模板到 learn 目标文件（先做这一步）
 
-B) 目标文件名与改名/引用调整（在 ~/project/hub/linux-imx 根目录执行）：
+    cd ~/project/hub/linux-imx
+    cp arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts \
+       arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn.dts
+    cp arch/arm64/boot/dts/freescale/imx93-11x11-evk-boe-wxga-lvds-panel.dts \
+       arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-lvds.dts
+    cp arch/arm64/boot/dts/freescale/imx93-11x11-evk-rm67199.dts \
+       arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-hdmi.dts
+    cp arch/arm64/boot/dts/freescale/imx93-9x9-qsb-ontat-wvga-panel.dts \
+       arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-rgb.dts
+    cp arch/arm64/configs/imx_v8_defconfig \
+       arch/arm64/configs/imx93-11x11-evk-learn_defconfig
 
-    因为 3.3 使用 freescale/ 前缀，目标文件名：
-        arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn.dts
-        arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-hdmi.dts
-        arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-lvds.dts
-        arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-rgb.dts
-        arch/arm64/configs/imx93-11x11-evk-learn_defconfig
+    注意：
+        - 复制后在 learn 目标文件上修改，不改 NXP 原模板文件；
+        - 不要把 myir/*.dts 整份 cp 到 freescale/ 后只改文件名；
+        - MYIR 参考仓库保持只读，不在其中执行 git mv/删除操作。
 
-    如果移植时仍是 MYIR 原名，改名命令：
+C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
-        git mv arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts \
-               arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn.dts
-        git mv arch/arm64/boot/dts/myir/myd-lmx9x-11x11-hdmi.dts \
-               arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-hdmi.dts
-        git mv arch/arm64/boot/dts/myir/myd-lmx9x-11x11-lvds.dts \
-               arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-lvds.dts
-        git mv arch/arm64/boot/dts/myir/myd-lmx9x-11x11-rgb.dts \
-               arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-rgb.dts
-        git mv arch/arm64/configs/myd-lmx9x-11x11_defconfig \
-               arch/arm64/configs/imx93-11x11-evk-learn_defconfig
+    C.1 基础 DTS：imx93-11x11-evk-learn.dts
 
-    并且改 4 处引用：
-        1) 4 个 dts 里相互 include 的基线文件名：
-           - hdmi/lvds/rgb 里的 #include "myd-lmx9x-11x11.dts"
-             改为 #include "imx93-11x11-evk-learn.dts"
-           - 4 个 dts 里的 #include "imx93.dtsi" 保持不变：
-             freescale/ 目录里已有同名的 imx93.dtsi。
-        2) arch/arm64/boot/dts/freescale/Makefile 增加 4 行：
-             dtb-$(CONFIG_ARCH_MXC) += imx93-11x11-evk-learn.dtb \
-                                       imx93-11x11-evk-learn-hdmi.dtb \
-                                       imx93-11x11-evk-learn-lvds.dtb \
-                                       imx93-11x11-evk-learn-rgb.dtb
-        3) arch/arm64/boot/dts/myir/Makefile 删掉原来的 4 个 myd-lmx9x
-           dtb 条目；myir 目录同时删除（里面的 dts 都已移走），并从
-           arch/arm64/boot/dts/Makefile 删掉 `subdir-y += myir`。
-        4) 其它源码/配置里对 myd-lmx9x-11x11_defconfig 或
-           myd-lmx9x-11x11*.dtb 的引用一并替换。
+        模板：arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts
+        参考：~/project/hub/myir-imx-linux 中的
+              arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
+              （MYIR 配方 SRCREV 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a）
+
+        改动表（位置按 NXP imx93-11x11-evk.dts；只合入 MYIR 确实需要的
+        硬件差异，不要把 MYIR 文件里的空白/注释噪音一起带入）：
+
+        位置/节点                         操作     内容/原因
+        --------------------------------  -------  ----------------------------------------------
+        第 16 行 model                   替换     NXP EVK 名称 -> MYIR/learn 板名
+        reserved-memory/cma               修改     CMA size 0x10000000 -> 0x08000000；
+        (约 26~45 行)                              ethosu_mem 改为 0xB0000000/0x08000000
+        reg_can2_stby / reg_vdd_12v /     删除     这些是 NXP EVK 的外设/电源节点，MYIR 不用
+        reg_usdhc3_vmmc / usdhc3_pwrseq /
+        reg_m2_pwr / backlight_lvds /
+        reg_dvdd_1v2 / reg_avdd_2v8 /
+        reg_hmisc_vddio (约 93~217 行)
+        reg_usdhc2_vmmc (约 118 行)       注释     改用 pinctrl_reg_pmic/PMIC 方案
+        新增 reg_panel_powr2 /            添加     MYIR 面板/摄像头供电（at9555）
+        reg_5640_powr2
+        reg_audio_pwr/reg_vref_1v8/       调整     去掉 adp5585 依赖，按 MYIR 电源常开/
+        reg_vdd_3v3/reg_vddio_1v8                 vin 关系调整
+        新增 sgtl5000_mclk /              添加     供 SGTL5000/OV5640 的时钟
+        mipi_csi_xtal24m
+        sound-wm8962 / codec wm8962       删除     改为 simple-audio-card + SGTL5000
+        sound-bt-sco / sound-micfil /     禁用     按 MYIR 参考设置 status = "disabled"
+        sound-xcvr / bt_sco_codec
+        新增 gpio-keys / leds             添加     USER1 按键、led-user/led-sys
+        &dphy / &dsi / adv7535            删除     基础 DTS 不带 HDMI 桥；HDMI 放 hdmi 变体
+        &eqos / &fec phy                  修改     phy reg 1/2 -> 4/6，改用 MYIR PHY 配置
+        &flexcan2                         禁用     status = "disabled"
+        新增 &flexcan1                    添加     MYIR CAN1 及 pinctrl
+        &lpm                              禁用     按 MYIR 参考 status = "disabled"
+        &lpi2c1 外设                      调整     删除 wm8962/adv7535；保留 inertial-meter；
+                                                  添加 rtc@32、24c32@50 EEPROM、
+                                                  typec@3d(ptn5150)、sgtl5000@a、ov5640@3c
+        &lpi2c2 外设                      调整     删除 pcal6524；PMIC 电压范围按 MYIR 调整；
+                                                  添加 at9555@20 (pca9555)
+        &lpi2c3                           删除     adp5585_isp/ap1302（MYIR 不用）
+        新增 &lpuart6 / &lpuart3          添加     调试串口/扩展串口；保留 lpuart1/lpuart5
+        &mipi_csi / &isi                  调整     端口按 OV5640/MYIR 摄像头链路连接
+        &iomuxc                           调整     删除已删外设的 pinctrl；增加 MYIR
+                                                  key/sysled/uart3/uart6/ov5640/lvds/rgb 等组
+
+        用 NXP 模板和 MYIR 参考的 diff 作为核对清单（不要直接覆盖）：
+
+            cd ~/project/hub/linux-imx
+            git diff --no-index -- arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts \
+                ~/project/hub/myir-imx-linux/arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
+
+        只合入与硬件相关的改动，不要整段复制 MYIR 文件，也不要修改
+        NXP 原模板 arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts。
+
+    C.2 显示变体 DTS（lvds / hdmi / rgb）
+
+        共同做法：
+            - 三个变体文件都以 imx93-11x11-evk-learn.dts 为基础（修改
+              include），不要重新包含 NXP 的 imx93-11x11-evk.dts；
+            - 复制的是上表对应的 NXP 显示模板/变体模板，随后只按 MYIR
+              硬件差异修改，不整份复制 MYIR 的 hdmi/lvds/rgb 文件。
+
+        lvds（模板：imx93-11x11-evk-boe-wxga-lvds-panel.dts）：
+            1) 把 #include "imx93-11x11-evk.dts"
+               改为 #include "imx93-11x11-evk-learn.dts"；
+            2) 按 MYIR lvds 差异调整：
+                 lvds_panel compatible -> "myir,7-inch-lvds"
+                 backlight 改为 lvds_backlight（pwm tpm4、亮度表按 MYIR）
+                 新增 &tpm4、&lcdif assigned-clock-rates、&ldb、&ldb_phy
+                 触摸从 NXP 的 lpi2c1/exc80h60 改为 lpi2c2/edt-ft5406@38
+                 及 lvds1_tpcs_pins；
+            3) 删除 NXP 模板里的 adv7535/backlight_lvds/exc80h60 等 EVK 专有节点。
+
+        hdmi（模板：imx93-11x11-evk-rm67199.dts 的变体结构）：
+            1) 把 #include "imx93-11x11-evk.dts"
+               改为 #include "imx93-11x11-evk-learn.dts"；
+            2) 删除 NXP 模板的 adv7535/rm67199/goodix 触摸节点；
+            3) 按 MYIR 差异添加 &lcdif/&dphy/&dsi、lpi2c2 下
+               lt9611@39（compatible = "myir,lt9611"）和 pinctrl_lt9611；
+               NXP 没有 LT9611 专用模板，不能直接套 NXP adv7535 节点。
+
+        rgb（模板：imx93-9x9-qsb-ontat-wvga-panel.dts 的 parallel_disp_fmt 结构）：
+            1) 把 #include "imx93-9x9-qsb.dts"
+               改为 #include "imx93-11x11-evk-learn.dts"；
+            2) 删除 NXP 模板中的 ontat panel/backlight/reg_rpi_3v3 等
+               9x9 EVK 专有节点；
+            3) 按 MYIR 差异添加 panel("myirtft_panel_7inch")、&lcdif、
+               &mediamix、&parallel_disp_fmt、lpi2c2 触摸 edt-ft5406@38、
+               rgb_tpcs_pins 和 pinctrl_lcdif，并按 MYIR 禁用 lpuart3/lpuart6
+               的引脚冲突。
+
+    C.3 Kernel defconfig：imx93-11x11-evk-learn_defconfig
+
+        模板：arch/arm64/configs/imx_v8_defconfig
+        参考：MYIR arch/arm64/configs/myd-lmx9x-11x11_defconfig
+
+        cp 后相对 imx_v8_defconfig 的改动表：
+
+            行/位置       操作      内容
+            ------------  --------  -----------------------------------------------------
+            第 2 行后     添加 1 行 CONFIG_RTL8733BU=m
+            第 374 行     修改      CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y
+            第 679 行后   添加 1 行 CONFIG_CUSTOMER_LOGO_LINUX_CLUT224=y
+            第 850 行后   添加 1 行 CONFIG_USB_NET_QMI_WWAN=y
+            第 848~871    删除/替换 删除 NXP 的 RTC_DRV_* 组合，改为
+            (RTC 段)                CONFIG_RTC_DRV_RX8025T=y（保留
+                                    IMX_SC/IMX_RPMSG）
+            第 893 行后   添加 1 行 CONFIG_DRM_LT9611=y
+            第 1070 行    替换      CONFIG_TRUSTED_KEYS=m -> =y；
+            ~1080 行                打开 CONFIG_TRUSTED_KEYS_TEE=y
+            文件末尾      添加 17 行 GPIO_SYSFS/EXPERT/GPIO_AT9555/PPP*/
+                                    PPPOE*/SLHC/BLK_DEV_DM/TEE_CRYPTO
+
+        最小 unified diff：
+
+            --- arch/arm64/configs/imx_v8_defconfig
+            +++ arch/arm64/configs/imx93-11x11-evk-learn_defconfig
+            @@ -1,5 +1,6 @@
+             CONFIG_SYSVIPC=y
+             CONFIG_POSIX_MQUEUE=y
+            +CONFIG_RTL8733BU=m
+             CONFIG_AUDIT=y
+             CONFIG_NO_HZ_IDLE=y
+             CONFIG_HIGH_RES_TIMERS=y
+            @@ -373,7 +374,7 @@
+             CONFIG_TOUCHSCREEN_EXC3000=y
+             CONFIG_TOUCHSCREEN_GOODIX=m
+             CONFIG_TOUCHSCREEN_ILITEK=y
+            -CONFIG_TOUCHSCREEN_EDT_FT5X06=m
+            +CONFIG_TOUCHSCREEN_EDT_FT5X06=y
+             CONFIG_TOUCHSCREEN_FTS=m
+             CONFIG_TOUCHSCREEN_SYNAPTICS_DSX_I2C=m
+             CONFIG_INPUT_MISC=y
+            @@ -678,6 +679,7 @@
+             CONFIG_BACKLIGHT_GPIO=y
+             CONFIG_BACKLIGHT_LED=y
+             CONFIG_LOGO=y
+            +CONFIG_CUSTOMER_LOGO_LINUX_CLUT224=y
+             # CONFIG_LOGO_LINUX_MONO is not set
+             # CONFIG_LOGO_LINUX_VGA16 is not set
+             CONFIG_SOUND=y
+            @@ -848,26 +850,12 @@
+             CONFIG_LEDS_TRIGGER_DEFAULT_ON=y
+             CONFIG_LEDS_TRIGGER_PANIC=y
+             CONFIG_EDAC=y
+            +CONFIG_USB_NET_QMI_WWAN=y
+             CONFIG_EDAC_GHES=y
+             CONFIG_EDAC_LAYERSCAPE=m
+             CONFIG_EDAC_SYNOPSYS=y
+             CONFIG_RTC_CLASS=y
+            -CONFIG_RTC_DRV_DS1307=m
+            -CONFIG_RTC_DRV_HYM8563=m
+            -CONFIG_RTC_DRV_MAX77686=y
+            -CONFIG_RTC_DRV_PCF85363=m
+            -CONFIG_RTC_DRV_M41T80=m
+            -CONFIG_RTC_DRV_RX8581=m
+            -CONFIG_RTC_DRV_RV3028=m
+            -CONFIG_RTC_DRV_RV8803=m
+            -CONFIG_RTC_DRV_S5M=y
+            -CONFIG_RTC_DRV_DS3232=y
+            -CONFIG_RTC_DRV_PCF2127=m
+            -CONFIG_RTC_DRV_EFI=y
+            -CONFIG_RTC_DRV_CROS_EC=y
+            -CONFIG_RTC_DRV_PL031=y
+            -CONFIG_RTC_DRV_SNVS=y
+            -CONFIG_RTC_DRV_BBNSM=y
+            +CONFIG_RTC_DRV_RX8025T=y
+             CONFIG_RTC_DRV_IMX_SC=y
+             CONFIG_RTC_DRV_IMX_RPMSG=y
+             CONFIG_DMADEVICES=y
+            @@ -893,6 +881,7 @@
+             CONFIG_UIO_IVSHMEM=y
+             CONFIG_VFIO=y
+             CONFIG_VFIO_PCI=y
+            +CONFIG_DRM_LT9611=y
+             CONFIG_VIRTIO_PCI=y
+             CONFIG_VIRTIO_BALLOON=y
+             CONFIG_VIRTIO_INPUT=y
+            @@ -1070,9 +1059,9 @@
+             CONFIG_9P_FS=y
+             CONFIG_NLS_CODEPAGE_437=y
+             CONFIG_NLS_ISO8859_1=y
+            -CONFIG_TRUSTED_KEYS=m
+            +CONFIG_TRUSTED_KEYS=y
+             # CONFIG_TRUSTED_KEYS_TPM is not set
+            -# CONFIG_TRUSTED_KEYS_TEE is not set
+            +CONFIG_TRUSTED_KEYS_TEE=y
+             CONFIG_SECURITY=y
+             CONFIG_CRYPTO_USER=y
+             CONFIG_CRYPTO_TEST=m
+            @@ -1153,3 +1142,20 @@
+             CONFIG_CORESIGHT_CPU_DEBUG=m
+             CONFIG_CORESIGHT_CTI=m
+             CONFIG_MEMTEST=y
+            +CONFIG_GPIO_SYSFS=y
+            +CONFIG_EXPERT=y
+            +CONFIG_GPIO_AT9555=y
+            +CONFIG_PPP=m
+            +CONFIG_PPP_BSDCOMP=m
+            +CONFIG_PPP_DEFLATE=m
+            +CONFIG_PPP_FILTER=y
+            +CONFIG_PPP_MPPE=m
+            +CONFIG_PPP_MULTILINK=y
+            +CONFIG_PPPOE=m
+            +CONFIG_PPPOE_HASH_BITS_4=y
+            +CONFIG_PPPOE_HASH_BITS=4
+            +CONFIG_PPP_ASYNC=m
+            +CONFIG_PPP_SYNC_TTY=m
+            +CONFIG_SLHC=m
+            +CONFIG_BLK_DEV_DM=m
+            +CONFIG_TEE_CRYPTO=y
+
+    C.4 公共 imx93.dtsi 的 2 行差异
+
+        MYIR 的 arch/arm64/boot/dts/myir/imx93.dtsi 与 NXP 的
+        arch/arm64/boot/dts/freescale/imx93.dtsi 只差 CPU 热保护的两个
+        温度阈值；不要复制整份 dtsi。若需要与 MYIR 行为一致，在 NXP
+        freescale/imx93.dtsi 上做下面 2 行修改（会影响该 fork 中所有
+        使用它的 i.MX93 DTB，确认需要再改）：
+
+            --- arch/arm64/boot/dts/freescale/imx93.dtsi
+            +++ arch/arm64/boot/dts/freescale/imx93.dtsi
+            @@ -188,13 +188,13 @@
+                         cpu_alert: cpu-alert {
+            -                    temperature = <80000>;
+            +                    temperature = <90000>;
+                                 hysteresis = <2000>;
+                                 type = "passive";
+                             };
+                             cpu_crit: cpu-crit {
+            -                    temperature = <90000>;
+            +                    temperature = <115000>;
+                                 hysteresis = <2000>;
+                                 type = "critical";
+                             };
+
+        如果首次同步不改变整棵树的 i.MX93 热阈值，就保持 NXP
+        freescale/imx93.dtsi 不变，并在提交说明中记录这条差异。
+
+D) Makefile 引用修改
+
+    在 arch/arm64/boot/dts/freescale/Makefile 的已有
+    imx93-11x11-evk.dtb 块（约第 482 行）附近增加 4 行：
+
+        dtb-$(CONFIG_ARCH_MXC) += imx93-11x11-evk-learn.dtb \
+                                  imx93-11x11-evk-learn-hdmi.dtb \
+                                  imx93-11x11-evk-learn-lvds.dtb \
+                                  imx93-11x11-evk-learn-rgb.dtb
+
+    说明：
+        - 不要删除或修改 NXP 原 imx93-11x11-evk 系列条目；
+        - 不需要改 arch/arm64/boot/dts/Makefile；
+        - MYIR 参考树里的 arch/arm64/boot/dts/myir/ 和
+          myir/Makefile 是只读参考，不在 NXP fork 中创建/删除它们。
 
 第四步：检查 diff、commit；有实际提交后再 push
 
@@ -2628,7 +2877,7 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
 检查文件名是否为 linux-imx_6.12.bbappend、是否放在 meta-learn/recipes-kernel/linux/、
 meta-learn 是否在 BBLAYERS 中。
 
-    本节流程：只读检查仓库 → 真要改源码时才建本地 lf-6.12.y-learn（不 push）→ 移植/改名 → commit → 有实际提交后才 push → 写 bbappend → 验证。
+    本节流程：只读检查仓库 → 真要改源码时才建本地 lf-6.12.y-learn（不 push）→ 复制 NXP 模板并按改动表合入 MYIR 差异 → commit → 有实际提交后才 push → 写 bbappend → 验证。
 
 
 ### 4.2 u-boot-imx_%.bbappend、u-boot-imx-tools_%.bbappend 与 U-Boot 源码
@@ -2678,8 +2927,8 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
 #### 4.2.3 操作顺序（先准备源码，再写 bbappends）
 
 
-本小节严格按“先只读检查 → 真要改源码时才建本地分支 → 移植/改名后
-commit → 有实际提交后才 push → 最后写 bbappends”的顺序执行。不要
+本小节严格按“先只读检查 → 真要改源码时才建本地分支 → 复制 NXP 模板
+并按改动表合入差异 → commit → 有实际提交后才 push → 最后写 bbappends”的顺序执行。不要
 在还没修改源码时创建并推送空 -learn 分支。
 
 第一步：只读确认仓库和版本（不创建分支、不 push）
@@ -2737,32 +2986,196 @@ commit → 有实际提交后才 push → 最后写 bbappends”的顺序执行�
               git -C ~/project/hub/uboot-imx branch -D lf_v2025.04-learn
               git -C ~/project/hub/uboot-imx push origin --delete lf_v2025.04-learn
 
-第三步：移植 MYIR U-Boot 板级文件并按 learn 命名修改
+第三步：先复制 NXP 模板，再按改动表合入 MYIR U-Boot 差异
 
-当前状态：
-    ~/project/hub/uboot-imx 已切到本地 lf_v2025.04-learn 分支；此时还没有
-    MYIR U-Boot 的 board 文件，不能直接执行改名。
-    ~/project/hub/myir-imx-uboot（develop_v2025.04）是只读参考。
+不要把 MYIR 的整份 defconfig/DTS/u-boot.dtsi 直接复制改名。
+hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
 
-A) 先准备文件（完成后再执行 B 改名/内容修改）：
+    learn 目标文件                                      NXP 模板（~/project/hub/uboot-imx）
+    --------------------------------------------------  ----------------------------------------------
+    configs/imx93_11x11_evk_learn_2g_defconfig          configs/imx93_11x11_evk_defconfig
+    configs/imx93_11x11_evk_learn_1g_defconfig          由 2g learn defconfig 复制后只改
+                                                        LPDDR4X_2G -> LPDDR4X_1G
+    dts/upstream/src/arm64/freescale/                   dts/upstream/src/arm64/freescale/
+      imx93-11x11-evk-learn.dts                           imx93-11x11-evk.dts
+    arch/arm/dts/                                       arch/arm/dts/
+      imx93-11x11-evk-learn-u-boot.dtsi                   imx93-11x11-evk-u-boot.dtsi
+    board/myir/myd_lmx9x/、                             board/freescale/imx93_evk/、
+    include/configs/myd_lmx9x.h                         include/configs/imx93_evk.h（结构模板；
+                                                        MYIR 的 DDR timing/env/target 差异按参考合入）
 
-    对照 hub/myir-imx-uboot 中的 MYIR U-Boot 支持，把 learn 需要的板级
-    文件/改动移植到 hub/uboot-imx 的 lf_v2025.04-learn 分支：
-        - 官方 NXP 已有对应模板的文件：先从官方模板复制，再合入 MYIR 差异，
-          不要整文件直接覆盖；
-        - MYIR 独有的板级文件没有官方模板，按参考逐项移植并记录来源。
-    至少涉及下列文件（这是 MYIR 参考中的原名）：
-        configs/myd-lmx9x-11x11_1g_defconfig
-        configs/myd-lmx9x-11x11_2g_defconfig
-        dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
-        arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi
-        board/myir/myd_lmx9x/...（板级 C 代码）
-        include/configs/myd_lmx9x.h
-        （以及 MYIR 对 arch/arm/mach-imx 等文件的必要改动）
+    说明：
+        - NXP 模板不含 MYIR 的板级硬件、DDR 时序和目标配置；不要把
+          MYIR 的 defconfig/DTS 整份 cp 后只改文件名；
+        - MYIR 参考仓库 ~/project/hub/myir-imx-uboot（SRCREV
+          fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee）只读；
+        - 本轮保持 MYIR 内部 board/Kconfig/头文件符号不变，只把 meta
+          引用的 defconfig 和 DTS 文件名改为 learn 命名。
 
-    这些文件已在 hub/uboot-imx 中准备好之后，再执行 B。
+A) 复制 NXP 模板到 learn 目标文件（先做这一步）
 
-B) 目标文件名与内容修改（在 ~/project/hub/uboot-imx 根目录执行）：
+    cd ~/project/hub/uboot-imx
+    cp configs/imx93_11x11_evk_defconfig \
+       configs/imx93_11x11_evk_learn_2g_defconfig
+    cp dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts \
+       dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
+    cp arch/arm/dts/imx93-11x11-evk-u-boot.dtsi \
+       arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+
+    注意：
+        - 复制后在 learn 目标文件上修改，不改 NXP 原模板文件；
+        - 不要把 myir/*.dts、myd-lmx9x configs 整份 cp 后只改文件名；
+        - 1g defconfig 在完成下面 B.1 的 2g 配置后再复制修改。
+
+B) 按改动表合入 MYIR U-Boot 差异
+
+    B.1 defconfig（模板：configs/imx93_11x11_evk_defconfig）
+
+        2g 目标文件相对 NXP 模板的改动表：
+
+            位置/段        操作     内容
+            -------------  -------  ---------------------------------------------------
+            env 段         添加     CONFIG_SYS_REDUNDAND_ENVIRONMENT=y、
+                                    CONFIG_ENV_OFFSET_REDUND=0x704000
+            DTS 段         替换     CONFIG_DEFAULT_DEVICE_TREE ->
+                                    "freescale/imx93-11x11-evk-learn"
+            target/LPDDR   替换     CONFIG_TARGET_IMX93_11X11_EVK ->
+                                    CONFIG_TARGET_MYD_LMX9X_11X11；
+                                    添加 CONFIG_MYD_LMX9X_LPDDR4X_2G=y
+            FDT_FILE       替换     CONFIG_DEFAULT_FDT_FILE ->
+                                    "imx93-11x11-evk-learn-hdmi.dtb"
+            PHY 段         替换     CONFIG_PHY_ANEG_TIMEOUT/REALTEK/GIGE ->
+                                    CONFIG_PHY_MOTORCOMM=y（按 MYIR PHY）
+            文件末尾       添加     CONFIG_BOOTCOUNT_LIMIT、
+                                    CONFIG_BOOTCOUNT_BOOTLIMIT=3、
+                                    CONFIG_BOOTCOUNT_ENV、
+                                    CONFIG_WATCHDOG_AUTOSTART、
+                                    CONFIG_IMX_WATCHDOG、CONFIG_WDT 等
+
+        最小 unified diff（从 NXP imx93_11x11_evk_defconfig 到 learn 2g；
+        DTS/FDT 路径已改为 learn 名称）：
+
+            --- configs/imx93_11x11_evk_defconfig
+            +++ configs/imx93_11x11_evk_learn_2g_defconfig
+            @@ -9,10 +9,12 @@
+             CONFIG_SF_DEFAULT_SPEED=40000000
+             CONFIG_ENV_SIZE=0x4000
+             CONFIG_ENV_OFFSET=0x700000
+            +CONFIG_SYS_REDUNDAND_ENVIRONMENT=y
+            +CONFIG_ENV_OFFSET_REDUND=0x704000
+             CONFIG_DM_GPIO=y
+            -CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk"
+            -CONFIG_USB_TCPC=y
+            -CONFIG_TARGET_IMX93_11X11_EVK=y
+            +CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
+            +CONFIG_TARGET_MYD_LMX9X_11X11=y
+            +CONFIG_MYD_LMX9X_LPDDR4X_2G=y
+             CONFIG_OF_LIBFDT_OVERLAY=y
+             CONFIG_SYS_MONITOR_LEN=524288
+             CONFIG_SPL_SERIAL=y
+            @@ -33,7 +35,7 @@
+             CONFIG_FIT_SIGNATURE=y
+             CONFIG_OF_SYSTEM_SETUP=y
+             CONFIG_BOOTCOMMAND="run sr_ir_v2_cmd;bootflow scan -lb; run bsp_bootcmd"
+            -CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk.dtb"
+            +CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn-hdmi.dtb"
+             CONFIG_SYS_CBSIZE=2048
+             CONFIG_SYS_PBSIZE=2074
+             CONFIG_ARCH_MISC_INIT=y
+            @@ -119,13 +121,11 @@
+             CONFIG_MMC_HS400_ES_SUPPORT=y
+             CONFIG_MMC_HS400_SUPPORT=y
+             CONFIG_FSL_USDHC=y
+            -CONFIG_PHY_ANEG_TIMEOUT=20000
+            +CONFIG_PHY_MOTORCOMM=y
+             CONFIG_MTD=y
+             CONFIG_DM_SPI_FLASH=y
+             CONFIG_SPI_FLASH_STMICRO=y
+            -CONFIG_PHY_REALTEK=y
+             CONFIG_DM_ETH_PHY=y
+            -CONFIG_PHY_GIGE=y
+             CONFIG_DWC_ETH_QOS=y
+             CONFIG_DWC_ETH_QOS_IMX=y
+             CONFIG_FEC_MXC=y
+            @@ -200,3 +200,10 @@
+             CONFIG_EFI_CAPSULE_CRT_FILE="CRT.crt"
+
+             CONFIG_BOOTDEV_ETH=n
+            +#CONFIG_EFI_CAPSULE_AUTHENTICATE=n
+            +CONFIG_BOOTCOUNT_LIMIT=y
+            +CONFIG_BOOTCOUNT_BOOTLIMIT=3
+            +CONFIG_BOOTCOUNT_ENV=y
+            +CONFIG_WATCHDOG_AUTOSTART=y
+            +CONFIG_IMX_WATCHDOG=y
+            +CONFIG_WDT=y
+
+        1g defconfig：以已改好的 learn 2g defconfig 为来源，只改一行：
+
+            cd ~/project/hub/uboot-imx
+            cp configs/imx93_11x11_evk_learn_2g_defconfig \
+               configs/imx93_11x11_evk_learn_1g_defconfig
+            # 然后在 1g 文件中修改：
+            #   CONFIG_MYD_LMX9X_LPDDR4X_2G=y -> CONFIG_MYD_LMX9X_LPDDR4X_1G=y
+
+    B.2 U-Boot DTS（模板：dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts）
+
+        改动表（位置按 NXP 模板）：
+
+            位置/节点                         操作     内容
+            --------------------------------  -------  ----------------------------------------
+            model                            替换     NXP EVK -> MYIR/learn 板名
+            reserved-memory/cma              修改     size 0x10000000 -> 0x08000000
+            reg_vdd_12v / reg_vref_1v8 /      删除     NXP EVK 外设/电源节点，MYIR U-Boot 不用
+            reg_audio_pwr / reg_can2_standby /
+            backlight_lvds / bt_sco /
+            sound-micfil / sound-wm8962 /
+            sound-xcvr 等
+            &eqos / &fec phy                修改     phy reg 1/2 -> 4/6
+            &flexcan2 / &lpm 等             调整     按 MYIR 参考设置 disabled/okay
+            &lpi2c1/2/3 外设                删除/调整 删除 wm8962/pcal6524/adp5585/ap1302/
+                                                      ptn5110/pcf2131 等 NXP EVK 节点；
+                                                      保留 U-Boot 需要的 pmic@25 等
+            &usbotg1/2 等                   调整     按 MYIR 参考去掉 NXP 外设依赖
+            &iomuxc                         调整     删除已删外设的 pinctrl；保留 MYIR
+                                                      U-Boot 串口/存储/网络需要的 pinctrl
+
+        核对 diff（只作差异清单，不直接覆盖目标文件）：
+
+            cd ~/project/hub/uboot-imx
+            git diff --no-index -- dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts \
+                ~/project/hub/myir-imx-uboot/dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
+
+    B.3 U-Boot u-boot.dtsi（模板：arch/arm/dts/imx93-11x11-evk-u-boot.dtsi）
+
+        改动表：
+
+            位置                  操作   内容
+            --------------------  -----  ----------------------------------------------
+            aliases/rtc0          删除   MYIR 不使用 pcf2131
+            rm67199_panel         删除   NXP EVK 面板节点
+            &lpi2c1 adv7535       删除   NXP HDMI 桥节点
+            &usbotg1/2 extcon     删除   MYIR 不使用 ptn5110 extcon
+            &dsi ports            删除   NXP DSI panel/adv7535 端口
+
+        核对 diff：
+
+            git diff --no-index -- arch/arm/dts/imx93-11x11-evk-u-boot.dtsi \
+                ~/project/hub/myir-imx-uboot/arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi
+
+    B.4 board 代码 / include/configs
+
+        NXP 结构模板：
+            board/freescale/imx93_evk/
+            include/configs/imx93_evk.h
+        MYIR 板级差异：
+            board/myir/myd_lmx9x/{Kconfig,Makefile,myd_lmx9x.c,myd_lmx9x.env，
+            spl.c,lpddr4x_timing*.c}
+            include/configs/myd_lmx9x.h
+        MYIR 的 DDR timing、env、target 符号等属于板级适配，不是从 NXP
+        模板复制后只改名；按 MYIR 参考逐项移植/合入，并保留 4.2.3 的说明
+        （本轮内部符号不改名）。
+
+C) 目标文件名和引用确认
 
     目标文件名：
         configs/imx93_11x11_evk_learn_1g_defconfig
@@ -2770,12 +3183,11 @@ B) 目标文件名与内容修改（在 ~/project/hub/uboot-imx 根目录执行�
         dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
         arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
 
-    改名后，defconfig 内容改两行：
+    defconfig 中确认两行：
         CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
         CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn-hdmi.dtb"
-    dts 文件里：
-        #include "imx93.dtsi" 保持不变（freescale/ 目录里有）；
-        如果 u-boot.dtsi 或被 include 的名字含 myd，一起改成新名。
+    DTS 中 #include "imx93.dtsi" 保持不变；u-boot.dtsi 中若引用 myd
+    名称，改成 learn 名称。
 
     本轮不改动的 U-Boot 内部实现（保持可构建、减少源码改动）：
         board/myir/myd_lmx9x/ 目录名、Kconfig 符号
@@ -2922,7 +3334,7 @@ ahab.cfg 创建命令（末尾必须有换行）：
     lf_v2025.04-learn 分支最新提交；SRCREV 自动解析，不需要手工填固定值。
     稳定后必须切回上面的远端 URL + 固定 SRCREV。
 
-    本节流程：只读检查仓库 → 真要改源码时才建本地 lf_v2025.04-learn（不 push）→ 移植/改名 → commit → 有实际提交后才 push → 写两个 bbappend 和 ahab.cfg → 验证。
+    本节流程：只读检查仓库 → 真要改源码时才建本地 lf_v2025.04-learn（不 push）→ 复制 NXP 模板并按改动表合入 MYIR 差异 → commit → 有实际提交后才 push → 写两个 bbappend 和 ahab.cfg → 验证。
 
 
 ### 4.3 libubootenv_%.bbappend 与默认 env 文件路径
@@ -7573,7 +7985,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] 新 machine include/conf 按官方文件 require 复用，覆盖变量完整
     [ ] Kernel/U-Boot 源码 fork 已按 4.1.3 / 4.2.3 创建、改名、commit 并 push；
         SRCREV 为实际推送提交号
-    [ ] Kernel DTS/defconfig 和 U-Boot defconfig/DTS 源码侧已按 4.1.3/4.2.3 改名
+    [ ] Kernel DTS/defconfig 和 U-Boot defconfig/DTS 已按 4.1.3/4.2.3 从 NXP 模板复制并合入差异/改名
     [ ] linux-imx 6.12 append 覆盖你的 kernel fork URL/分支/SRCREV/defconfig
     [ ] u-boot-imx 和 u-boot-imx-tools 两个 append 都覆盖你的 U-Boot fork 源；
         secure-boot 条件加入 ahab.cfg
