@@ -2622,58 +2622,206 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                 0x08000000（CMA 是 0x08000000）。
 
             3) 顶层电源、时钟、音频、按键 LED：
-                按下面逐块处理（行号是 NXP 模板行号）：
 
-                操作   NXP 节点/行号                      具体改法
-                -----  ----------------------------------  ------------------------------------------------
-                删除   reg_can2_stby（93~100）            整块删掉
-                删除   reg_vdd_12v（102~109）             整块删掉
-                注释   reg_usdhc2_vmmc（118~128）         整块注释掉；&usdhc2 里的
-                                                           vmmc-supply 也注释掉；
-                                                           pinctrl 改名见 C.1.3
-                删除   backlight_lvds（130~139）          整块删掉（背光移到 lvds 变体）
-                删除   reg_m2_pwr（141~148）              整块删掉
-                删除   reg_usdhc3_vmmc（150~165）         整块删掉
-                删除   usdhc3_pwrseq（167~170）           整块删掉
-                调整   reg_audio_pwr（172~180）           删除 gpio = <&adp5585 1 ...>；
-                                                           保留 enable-active-high/
-                                                           regulator-always-on
-                删除   reg_dvdd_1v2（182~189）            整块删掉
-                调整   reg_vddio_1v8（191~198）           删除 gpio = <&adp5585_isp 6 ...>；
-                                                           增加 startup-delay-us = <4000>；
-                                                           增加 vin-supply = <&reg_vdd_3v3>
-                删除   reg_avdd_2v8（200~207）            整块删掉
-                删除   reg_hmisc_vddio（209~216）         整块删掉
-                添加   reg_panel_powr2 /                 在顶层 regulator 节点区域添加：
-                       reg_5640_powr2                     regulator-fixed、3.3V、
-                                                           gpios=<&at9555 0 ...> 或
-                                                           <&at9555 5 ...>、
-                                                           regulator-boot-on/always-on
-                添加   reg_vdd_3v3                       3.3V regulator-fixed、
-                                                           startup-delay-us=<4000>、
-                                                           enable-active-high
-                添加   sgtl5000_mclk /                   两个 fixed-clock：
-                       mipi_csi_xtal24m                   11289600Hz 和 24000000Hz，
-                                                           #clock-cells = <0>
-                删除   sound-wm8962（218~232）            整块删掉；替换成下面 sound
-                添加   gpio-keys / leds                  按键：pinctrl_key，
-                                                           gpio3 26 低有效、KEY_HOME；
-                                                           LEDs：at9555 10 和 gpio3 21，
-                                                           heartbeat 触发
-                添加   sound                              simple-audio-card：
-                                                           name "SGTL5000-Card"，
-                                                           format "i2s"，
-                                                           cpu=&sai1，codec=&sgtl5000，
-                                                           clocks=<&sgtl5000_mclk>，
-                                                           routing "Headphone Jack"->"HP_OUT"
-                调整   bt_sco_codec / sound-bt-sco /     各节点内加 status = "disabled";
-                       sound-micfil / sound-xcvr          不要删除 NXP 节点，只禁用
+                这里分成“删除 / 修改 / 新增”三类，行号是 NXP 模板行号。
+                不要再按含糊的“调整”去猜，按节点名和下面的前后代码改。
 
-                注意：reg_vref_1v8（NXP 111~116）不需要修改，但被 &adc1 的
-                vref-supply 和 sgtl5000 的 VDDD-supply 引用，调整周围 regulator
-                节点时不要误删。
+                A. 整块删除的 NXP EVK 节点
 
-                新节点的完整属性见 MYIR 参考第 93~234 行；只拷贝这些硬件节点，
+                    行号      节点名               删除原因
+                    --------  -------------------  ------------------------------------------------
+                    93~100    reg_can2_stby        NXP EVK 的 CAN2 standby 控制，MYIR 不用；
+                                                      &flexcan2 后面会改为 disabled
+                    102~109   reg_vdd_12v          NXP EVK 的 12V 电源，MYIR 不用
+                    130~139   backlight_lvds       LVDS 背光移到 lvds 变体里重新定义
+                    141~148   reg_m2_pwr           NXP M.2 供电，MYIR 不用
+                    150~165   reg_usdhc3_vmmc      NXP SD3/WiFi 供电，MYIR 不用 SD3 WiFi
+                    167~170   usdhc3_pwrseq        同上
+                    182~189   reg_dvdd_1v2         NXP AP1302 ISP 摄像头供电，MYIR 用 OV5640
+                    200~207   reg_avdd_2v8         同上
+                    209~216   reg_hmisc_vddio      同上
+                    218~232   sound-wm8962         NXP WM8962 声卡，MYIR 改用 SGTL5000
+
+                B. 要修改的已有节点（直接改原节点）
+
+                    B.1 reg_usdhc2_vmmc（118~128）：整块注释掉或删除
+
+                        MYIR 不用这个由 GPIO 控制的 VSD_3V3 稳压；
+                        同时把下面 &usdhc2 里的这一行注释掉：
+
+                        - vmmc-supply = <&reg_usdhc2_vmmc>;
+
+                        对应的 pinctrl 组在 &iomuxc 中改名为
+                        pinctrl_reg_pmic（见 C.1.3）。被注释块里的
+                        pinctrl-0 不用再改，整块留在注释里即可。
+
+                    B.2 reg_audio_pwr（172~180）：只删除 gpio 一行
+
+                        NXP 原节点：
+                            reg_audio_pwr: regulator-audio-pwr {
+                                compatible = "regulator-fixed";
+                                regulator-name = "audio-pwr";
+                                regulator-min-microvolt = <3300000>;
+                                regulator-max-microvolt = <3300000>;
+                                gpio = <&adp5585 1 GPIO_ACTIVE_HIGH>;
+                                enable-active-high;
+                                regulator-always-on;
+                            };
+
+                        改成：
+                            reg_audio_pwr: regulator-audio-pwr {
+                                compatible = "regulator-fixed";
+                                regulator-name = "audio-pwr";
+                                regulator-min-microvolt = <3300000>;
+                                regulator-max-microvolt = <3300000>;
+                                enable-active-high;
+                                regulator-always-on;
+                            };
+
+                        最小 diff：
+                            - gpio = <&adp5585 1 GPIO_ACTIVE_HIGH>;
+
+                        原因：MYIR 板上没有 adp5585 IO 扩展芯片，不能再用它
+                        控制音频电源；这里改成固定 3.3V、常开
+                        （enable-active-high + regulator-always-on）。
+
+                    B.3 reg_vddio_1v8（191~198）：删除 gpio，增加延迟和上级电源
+
+                        NXP 原节点：
+                            reg_vddio_1v8: regulator-vddo {
+                                compatible = "regulator-fixed";
+                                regulator-name = "VDDIO_1V8";
+                                gpio = <&adp5585_isp 6 GPIO_ACTIVE_HIGH>;
+                                regulator-min-microvolt = <1800000>;
+                                regulator-max-microvolt = <1800000>;
+                                enable-active-high;
+                            };
+
+                        改成：
+                            reg_vddio_1v8: regulator-vddo {
+                                compatible = "regulator-fixed";
+                                regulator-name = "VDDIO_1V8";
+                                regulator-min-microvolt = <1800000>;
+                                regulator-max-microvolt = <1800000>;
+                                startup-delay-us = <4000>;
+                                enable-active-high;
+                                vin-supply = <&reg_vdd_3v3>;
+                            };
+
+                        最小 diff：
+                            - gpio = <&adp5585_isp 6 GPIO_ACTIVE_HIGH>;
+                            + startup-delay-us = <4000>;
+                              enable-active-high;
+                            + vin-supply = <&reg_vdd_3v3>;
+
+                        原因：去掉 adp5585_isp 控制，改由新增的 reg_vdd_3v3
+                        供电，并在上电后延迟 4ms 再使能（MYIR 电源时序）。
+
+                    B.4 下面 4 个 NXP 节点保留，只加一行 status = "disabled";
+
+                        节点名           位置
+                        ---------------  ----------------------------------------------
+                        bt_sco_codec     NXP 原节点（约 234 行）内加 status = "disabled";
+                        sound-bt-sco      NXP 原节点（约 240 行）内加 status = "disabled";
+                        sound-micfil      NXP 原节点（约 258 行）内加 status = "disabled";
+                        sound-xcvr        NXP 原节点（约 276 行）内加 status = "disabled";
+
+                        不要删除这些节点，只禁用；MYIR 不用这些音频通路。
+
+                C. 要新增的顶层节点（与上面的 regulator 并列放在 / { ... } 内）
+
+                    C.1 稳压器：reg_panel_powr2、reg_5640_powr2、reg_vdd_3v3
+
+                        reg_panel_powr2（完整内容按 MYIR 第 93~102 行）：
+                        - compatible = "regulator-fixed";
+                        - regulator-name = "panel-power1";
+                        - regulator-min/max-microvolt = 3300000；
+                        - gpios = <&at9555 0 GPIO_ACTIVE_LOW>;
+                        - enable-active-high; regulator-boot-on; regulator-always-on;
+
+                        reg_5640_powr2（完整内容按 MYIR 第 105~114 行）：
+                        - compatible = "regulator-fixed";
+                        - regulator-name = "5640-power1";
+                        - regulator-min/max-microvolt = 3300000；
+                        - gpios = <&at9555 5 GPIO_ACTIVE_HIGH>;
+                        - enable-active-high; regulator-boot-on; regulator-always-on;
+
+                        reg_vdd_3v3（完整内容按 MYIR 第 153~160 行）：
+                        - compatible = "regulator-fixed";
+                        - regulator-name = "VDD_3V3";
+                        - regulator-min/max-microvolt = 3300000；
+                        - startup-delay-us = <4000>;
+                        - enable-active-high;
+
+                        注意：reg_vref_1v8（NXP 111~116）本身不改，保持 NXP
+                        原节点；它被 &adc1 的 vref-supply 和 sgtl5000 的
+                        VDDD-supply 引用，处理周围 regulator 时不要误删。
+
+                    C.2 固定时钟：sgtl5000_mclk、mipi_csi_xtal24m
+
+                        按 MYIR 第 172~183 行添加：
+                        sgtl5000_mclk:
+                            compatible = "fixed-clock";
+                            #clock-cells = <0>;
+                            clock-frequency = <11289600>;
+                        mipi_csi_xtal24m:
+                            compatible = "fixed-clock";
+                            #clock-cells = <0>;
+                            clock-frequency = <24000000>;
+                            clock-output-names = "xtal_24MHz";
+
+                    C.3 按键和 LED：gpio-keys、leds
+
+                        按 MYIR 第 185~215 行添加：
+                        gpio-keys:
+                            compatible = "gpio-keys";
+                            autorepeat;
+                            pinctrl-names = "default";
+                            pinctrl-0 = <&pinctrl_key>;
+                            user: user {
+                                label = "GPIO Key USER1";
+                                linux,code = <KEY_HOME>;
+                                gpios = <&gpio3 26 GPIO_ACTIVE_LOW>;
+                            };
+                        leds:
+                            compatible = "gpio-leds";
+                            status = "okay";
+                            led-user:
+                                label = "93x:led1";
+                                gpios = <&at9555 10 GPIO_ACTIVE_LOW>;
+                                max-brightness = <255>;
+                                linux,default-trigger = "heartbeat";
+                            led-sys:
+                                label = "93x:led2";
+                                pinctrl-names = "default";
+                                pinctrl-0 = <&pinctrl_sysled>;
+                                gpios = <&gpio3 21 GPIO_ACTIVE_LOW>;
+                                linux,default-trigger = "heartbeat";
+
+                    C.4 声卡：sound
+
+                        按 MYIR 第 217~234 行添加（替换被删除的 sound-wm8962）：
+                            sound {
+                                compatible = "simple-audio-card";
+                                simple-audio-card,name = "SGTL5000-Card";
+                                simple-audio-card,format = "i2s";
+                                simple-audio-card,bitclock-master = <&codec_dai>;
+                                simple-audio-card,frame-master = <&codec_dai>;
+                                simple-audio-card,widgets = "Headphone", "Headphone Jack";
+                                simple-audio-card,routing = "Headphone Jack", "HP_OUT";
+                                cpu_dai: simple-audio-card,cpu {
+                                    sound-dai = <&sai1>;
+                                };
+                                codec_dai: simple-audio-card,codec {
+                                    sound-dai = <&sgtl5000>;
+                                    clocks = <&sgtl5000_mclk>;
+                                };
+                            };
+
+                        sgtl5000 节点本身在 C.1.3 的 &lpi2c1 中添加；
+                        sound 里引用的 codec_dai/cpu_dai label 要保持一致。
+
+                完整属性以 MYIR 参考第 93~234 行为准；只复制这些硬件节点，
                 不要把 MYIR 文件里的多余空行/注释/缩进一起带进来。
 
         C.1.3 `&xxx` 外设节点和 `&iomuxc` 的具体修改
