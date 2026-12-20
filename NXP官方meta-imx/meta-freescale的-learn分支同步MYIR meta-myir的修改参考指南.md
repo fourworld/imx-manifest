@@ -29,7 +29,7 @@
     1) 每个操作代码块先执行 cd ~/project/learn，之后使用相对 learn 的短路径
        （如 sources/meta-imx/...）；旧工作区只读参考路径写为 ../imx/...。
     2) 模板派生文件（如 2.1 layer.conf、2.4 setup 脚本、3.3 board conf、
-       6.2 私有脚本）：
+       4.5 mount.sh、4.7 simple-learn.script、4.8 swupdate 配置、6.2 私有脚本）：
        目标路径（目录不存在时先 mkdir -p）+ cp 模板 + 改动表（明确到行号/
        变量/新增/删除）+ 最小 unified diff；不提供 patch 命令。
     3) 没有模板母本的全新文件（bbappend、独立 recipe、小配置）：
@@ -275,10 +275,15 @@ recipe/bbappend/layer 会看不懂。
     其他私有 *-learn.bb            无官方对应；参照 MYIR 对应 recipe + 官方 class
 
 补充说明：
-    - 2.1 的 layer.conf、2.4 的 imx-setup-release-learn.sh 和 3.3 的
-      imx93-11x11-lpddr4x-evk-learn.conf 是直接复制 meta-skeleton / 官方
-      文件后再做修改，正文分别给出改动表和最小 unified diff；
-    - 其余新增文件没有可直接整份复制的母本，保留完整的 heredoc 创建命令；
+    - 2.1 的 layer.conf、2.4 的 imx-setup-release-learn.sh、3.3 的
+      imx93-11x11-lpddr4x-evk-learn.conf、4.5 的 mount.sh、4.7 的
+      simple-learn.script、4.8 的 swupdate defconfig/learn-swupdate.cfg
+      都是直接复制官方/meta-skeleton/poky/meta-swupdate-imx 模板后再做修改，
+      正文分别给出改动表和最小 unified diff；
+    - 没有官方模板、但 MYIR 有参考文件的内容（如 4.3/4.6 patch、4.8 公钥、
+      4.9 csf 模板、5.3 烧录脚本、6.2 私有脚本等）会明确标注“无官方模板”，
+      并从 MYIR 参考复制后给出改动表/diff，不盲目整目录复制；
+    - 纯新增的小配方/配置文件没有母本，保留完整的 heredoc 创建命令；
     - 6.2 中从 MYIR 复制的脚本/配置同时给出目标路径、cp 命令、改动表和
       最小 unified diff；内容不变的文件只要求复制并改名。
 
@@ -2051,6 +2056,18 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
     U-Boot defconfig（2 个）    imx93_11x11_evk_learn_{1g,2g}_defconfig
     UBOOT_DTB_NAME              imx93-11x11-evk-learn.dtb
 
+3.4 的执行顺序：
+    1) 3.4.1 确认源码仓库、NXP/MYIR 配方 SRCREV 和 learn 分支；
+    2) 在 hub/linux-imx、hub/uboot-imx 的 learn 分支上准备源码文件；
+    3) 3.4.2/3.4.3 的改名/修改命令只在对应源码文件已经准备好后执行；
+    4) 4.1/4.2 再用 meta-learn 的 bbappend 覆盖源码 URL/分支/SRCREV。
+
+注意：3.4.1 列出的
+    learn/sources/meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+    learn/sources/meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+是官方只读配方，只用于对照 SRCBRANCH/SRCREV；不要在 -learn 分支上修改
+这两个官方文件，实际覆盖写在 4.1/4.2 的 meta-learn bbappend 中。
+
 #### 3.4.1 确认已 clone 的 kernel/U-Boot 仓库并创建 learn 分支
 
 
@@ -2185,29 +2202,44 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
    构建拉到的还是原始 NXP 源码，不包含 learn 分支的 DTS/defconfig 与
    板级支持，会找不到文件或行为不一致。
 
-#### 3.4.2 Kernel 源码侧改名（必须与 machine 变量一致）
+#### 3.4.2 Kernel 源码：先准备文件，再按 learn 命名修改
 
+当前状态：
+    ~/project/hub/linux-imx 是 NXP 基线 fork（lf-6.12.y-learn 分支），
+    当前还没有 MYIR 的 board 文件，不能直接执行下面的 git mv。
+    ~/project/hub/myir-imx-linux（develop_6.12.49）是只读参考。
 
-    当前 MYIR 参考源码（~/project/hub/myir-imx-linux，branch develop_6.12.49）中的实际位置：
+第一步：先准备文件（完成后再执行第二步改名）：
+
+    以 hub/linux-imx 的 lf-6.12.y-learn 分支为目标工作区，对照
+    hub/myir-imx-linux 中的 MYIR 板级支持，把 learn 需要的内容移植过来：
+        - 官方 NXP 已有对应模板的文件：先从官方模板复制，再合入 MYIR 差异，
+          不要整文件直接覆盖；
+        - MYIR 独有的板级文件（myir/ 下 DTS、myd-lmx9x-11x11_defconfig、
+          板级驱动/配置改动等）没有官方模板，按参考逐项移植并记录来源。
+
+    至少涉及下列文件（这是 MYIR 参考中的原名）：
         arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
         arch/arm64/boot/dts/myir/myd-lmx9x-11x11-hdmi.dts
         arch/arm64/boot/dts/myir/myd-lmx9x-11x11-lvds.dts
         arch/arm64/boot/dts/myir/myd-lmx9x-11x11-rgb.dts
         arch/arm64/boot/dts/myir/Makefile
         arch/arm64/configs/myd-lmx9x-11x11_defconfig
+        （以及 MYIR 对这些文件和其它 board/驱动文件的实际改动）
 
-    因为 3.3 使用 freescale/ 前缀，必须在 kernel 源码仓库里改成：
+    这些文件已经在 hub/linux-imx 中准备好（可以先按 MYIR 原名移植，也可以
+    直接按下面目标名创建）之后，才执行第二步。
+
+第二步：目标文件名与改名/引用调整（在 ~/project/hub/linux-imx 根目录执行）：
+
+    因为 3.3 使用 freescale/ 前缀，目标文件名：
         arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn.dts
         arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-hdmi.dts
         arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-lvds.dts
         arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-rgb.dts
         arch/arm64/configs/imx93-11x11-evk-learn_defconfig
 
-    注意：你的 NXP fork ~/project/hub/linux-imx 是 NXP 基线，当前没有
-    myir/ 目录。先把 MYIR 参考源码中对应的板级文件和改动移植到
-    hub/linux-imx 的 lf-6.12.y-learn 分支，再在 ~/project/hub/linux-imx
-    根目录执行下面的改名操作：
-
+    如果移植时仍是 MYIR 原名，改名命令：
 
         git mv arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts \
                arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn.dts
@@ -2237,33 +2269,45 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
         4) 其它源码/配置里对 myd-lmx9x-11x11_defconfig 或
            myd-lmx9x-11x11*.dtb 的引用一并替换。
 
-#### 3.4.3 U-Boot 源码侧改名
+#### 3.4.3 U-Boot 源码：先准备文件，再按 learn 命名修改
 
+当前状态：
+    ~/project/hub/uboot-imx 是 NXP 基线 fork（lf_v2025.04-learn 分支），
+    当前还没有 MYIR U-Boot 的 board 文件，不能直接执行改名。
+    ~/project/hub/myir-imx-uboot（develop_v2025.04）是只读参考。
 
-    当前 MYIR 参考源码（~/project/hub/myir-imx-uboot，branch develop_v2025.04）中的实际位置：
+第一步：先准备文件（完成后再执行第二步改名/内容修改）：
+
+    对照 hub/myir-imx-uboot 中的 MYIR U-Boot 支持，把 learn 需要的板级
+    文件/改动移植到 hub/uboot-imx 的 lf_v2025.04-learn 分支：
+        - 官方 NXP 已有对应模板的文件：先从官方模板复制，再合入 MYIR 差异，
+          不要整文件直接覆盖；
+        - MYIR 独有的板级文件没有官方模板，按参考逐项移植并记录来源。
+    至少涉及下列文件（这是 MYIR 参考中的原名）：
         configs/myd-lmx9x-11x11_1g_defconfig
         configs/myd-lmx9x-11x11_2g_defconfig
         dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
         arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi
         board/myir/myd_lmx9x/...（板级 C 代码）
         include/configs/myd_lmx9x.h
+        （以及 MYIR 对 arch/arm/mach-imx 等文件的必要改动）
 
-    注意：你的 NXP fork ~/project/hub/uboot-imx 是 NXP 基线，先把 MYIR
-    参考源码中对应的板级文件和改动移植到 hub/uboot-imx 的
-    lf_v2025.04-learn 分支，再做下面的改名。
+    这些文件已在 hub/uboot-imx 中准备好之后，再执行第二步。
 
-    必须改的文件名与内容：
+第二步：目标文件名与内容修改（在 ~/project/hub/uboot-imx 根目录执行）：
+
+    目标文件名：
         configs/imx93_11x11_evk_learn_1g_defconfig
         configs/imx93_11x11_evk_learn_2g_defconfig
         dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
         arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
 
-        defconfig 内容改两行：
-            CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
-            CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn-hdmi.dtb"
-        dts 文件里：
-            #include "imx93.dtsi" 保持不变（freescale/ 目录里有）；
-            如果 u-boot.dtsi 或被 include 的名字含 myd，一起改成新名。
+    改名后，defconfig 内容改两行：
+        CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
+        CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn-hdmi.dtb"
+    dts 文件里：
+        #include "imx93.dtsi" 保持不变（freescale/ 目录里有）；
+        如果 u-boot.dtsi 或被 include 的名字含 myd，一起改成新名。
 
     本轮不改动的 U-Boot 内部实现（保持可构建、减少源码改动）：
         board/myir/myd_lmx9x/ 目录名、Kconfig 符号
@@ -2769,8 +2813,9 @@ bbappend 创建命令（复制执行）：
     SRC_URI += "file://0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch"
     LEARN_EOF
 
-patch 做法（直接复制 MYIR 的 patch 文件并改名为 learn 文件名；文件内容不变，
-避免手工抄 tab 出错）：
+patch 做法（官方层没有对应的 patch 模板文件；这个 patch 是 MYIR 针对
+libubootenv 源码生成的补丁，因此只能沿用 MYIR 参考 patch 并改名为 learn
+文件名，内容不变。下面的完整内容列出用于核对，不必手工抄写）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/libubootenv/files
@@ -2953,16 +2998,99 @@ bbappend 创建命令（复制执行）：
     FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
     LEARN_EOF
 
-mount.sh 做法（直接复制 MYIR 最终文件并改名为 learn 文件名；文件内容不变，
-不再手工改 poky 版本）：
+mount.sh 做法（以 poky 官方模板为基准，复制后只增加两处改动；不要把
+MYIR 整个文件直接覆盖过来）：
+
+目标路径：
+    ~/project/learn/sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
+
+模板来源（只读，不修改）：
+    ~/project/learn/sources/poky/meta/recipes-core/udev/udev-extraconf/mount.sh
+
+目录不存在时先创建，然后复制模板并保留可执行权限：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf
-    cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-core/udev/udev-extraconf/mount.sh \
+    cp -p sources/poky/meta/recipes-core/udev/udev-extraconf/mount.sh \
        sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
     chmod 0755 sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
 
-该文件 = poky 的 mount.sh + 上面 4.5.2 的函数和 ACTION=add 过滤两段。
+相对 poky 模板的改动表（行号按当前 222 行模板）：
+
+    位置                  操作        内容
+    --------------------- ----------- --------------------------------------------
+    第 38 行之后          添加 41 行  新增 should_ignore_mmcblk0_partition() 函数
+                                      （放在 is_filesystem_supported() 之前，内容见 diff）
+    第 195 行之后         添加 3 行   ACTION=add 分支入口增加：
+                                          if should_ignore_mmcblk0_partition "$DEVNAME"; then
+                                              exit 0
+                                          fi
+
+最小 unified diff（TAB 缩进在文档中用空格展示；编辑时沿用原文件 TAB 风格）：
+
+    --- sources/poky/meta/recipes-core/udev/udev-extraconf/mount.sh
+    +++ sources/meta-imx/meta-learn/recipes-core/udev/udev-extraconf/mount.sh
+    @@ -36,6 +36,47 @@
+        fi
+     done
+
+    +should_ignore_mmcblk0_partition() {
+    +    local dev="$1"
+    +
+    +    case "$dev" in
+    +        /dev/mmcblk0p*)
+    +            ;;
+    +        *)
+    +            return 1
+    +            ;;
+    +    esac
+    +
+    +
+    +    if command -v fw_printenv >/dev/null 2>&1; then
+    +        bootslot=$(fw_printenv bootslot 2>/dev/null | cut -d '=' -f2)
+    +    else
+    +        logger "mount.sh: fw_printenv not found, cannot check bootslot"
+    +        return 1
+    +    fi
+    +
+    +
+    +    part_num=$(echo "$dev" | sed 's/.*p//')
+    +
+    +    case "$bootslot" in
+    +        dualA)
+    +            if [ "$part_num" = "3" ] || [ "$part_num" = "4" ]; then
+    +                logger "mount.sh: ignoring $dev because bootslot=dualA and partition $part_num should not be mounted"
+    +                return 0
+    +            fi
+    +            ;;
+    +        dualB)
+    +            if [ "$part_num" = "1" ] || [ "$part_num" = "2" ]; then
+    +                logger "mount.sh: ignoring $dev because bootslot=dualB and partition $part_num should not be mounted"
+    +                return 0
+    +            fi
+    +            ;;
+    +        *)
+    +
+    +            ;;
+    +    esac
+    +    return 1
+    +}
+     is_filesystem_supported() {
+         while read -r fs; do
+            if [ "${fs#nodev}" = "$1" ];
+    @@ -193,6 +234,9 @@
+     [ -e /sys/block/$name/device/media ] && media_type=`cat /sys/block/$name/device/media`
+
+     if [ "$ACTION" = "add" ] && [ -n "$DEVNAME" ] && [ -n "$ID_FS_TYPE" -o "$media_type" = "cdrom" ]; then
+    +    if should_ignore_mmcblk0_partition "$DEVNAME"; then
+    +        exit 0
+    +    fi
+         # Note the root filesystem can show up as /dev/root in /proc/mounts,
+         # so check the device number too
+         if expr $MAJOR "*" 256 + $MINOR != `stat -c %d /`; then
+
+该文件 = poky 模板 + 上述两处改动；MYIR 最终文件可用于核对，但不要整文件
+直接复制。
 
 机制说明：
     - poky recipe 的 SRC_URI 已有 file://mount.sh，不需要在 append 里再次
@@ -3039,7 +3167,11 @@ bbappend 创建命令（复制执行）：
     SRC_URI += "file://0001-learn-set-psplash-background-black.patch"
     LEARN_EOF
 
-logo 文件做法（复制 MYIR logo 并改名；图片内容不变）：
+说明：logo 是二进制图片素材，psplash 源码改动 patch 也没有官方 patch
+模板文件（它只是对官方 psplash 源码的一行差异）；因此这两个文件直接沿用
+MYIR 参考文件，并只按 learn 规则改名，不是从官方模板复制。
+
+logo 文件做法（无官方模板，复制 MYIR logo 并改名；图片内容不变）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/psplash/files
@@ -3047,7 +3179,7 @@ logo 文件做法（复制 MYIR logo 并改名；图片内容不变）：
        sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
     chmod 0644 sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
 
-patch 做法（直接复制 MYIR 文件并改名；patch 内容不变）：
+patch 做法（无官方模板，复制 MYIR 文件并改名；patch 内容不变）：
 
     cd ~/project/learn
     cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch \
@@ -3140,14 +3272,57 @@ bbappend 创建命令（复制执行）：
     }
     LEARN_EOF
 
-simple-learn.script 做法（直接复制 MYIR 的最终文件并改名；文件内容不变，
-已包含 metric 逻辑）：
+simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加 metric
+分支；不要整文件直接复制 MYIR）：
+
+目标路径：
+    ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
+
+模板来源（只读，不修改）：
+    ~/project/learn/sources/poky/meta/recipes-core/busybox/files/simple.script
+
+目录不存在时先创建，然后复制模板并保留可执行权限：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/busybox/files
-    cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-core/busybox/busybox/simple.script \
+    cp -p sources/poky/meta/recipes-core/busybox/files/simple.script \
        sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
     chmod 0755 sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
+
+相对 poky 模板的改动表（行号按当前 99 行模板）：
+
+    位置            操作        内容
+    --------------- ----------- ------------------------------------------------
+    第 59 行之后    添加 11 行  在 metric=10 之后增加按接口设置 metric 的 case：
+                                    case "$interface" in
+                                        eth*)  metric=10 ;;
+                                        wlan0) metric=20 ;;
+                                        ppp0)  metric=30 ;;
+                                    esac
+                                （具体缩进见下方 diff，沿用脚本 TAB 风格）
+
+最小 unified diff（TAB 缩进在文档中用空格展示）：
+
+    --- sources/poky/meta/recipes-core/busybox/files/simple.script
+    +++ sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
+    @@ -57,6 +57,17 @@
+                        fi
+
+                        metric=10
+    +                   case "$interface" in
+    +                       eth*)
+    +                           metric=10
+    +                           ;;
+    +                       wlan0)
+    +                           metric=20
+    +                           ;;
+    +                       ppp0)
+    +                           metric=30
+    +                           ;;
+    +                   esac
+                        for i in $router ; do
+                                     if [ $have_bin_ip -eq 1 ]; then
+                                             /SBIN_DIR/ip route add default via $i metric $metric dev $interface
 
 说明：
     1) 为什么用新文件名 simple-learn.script 而不是同名覆盖：
@@ -3273,32 +3448,89 @@ bbappend 创建命令（复制执行）：
     }
     LEARN_EOF
 
-各文件做法（每条命令都先 cd ~/project/learn，再使用相对路径）：
-    1) defconfig（从 MYIR 复制，内容不变）：
+各文件做法（每条命令都先 cd ~/project/learn，再使用相对路径）。
+
+    1) defconfig（以官方 meta-swupdate-imx 模板为基准，复制后追加 5 行）：
+
+       目标路径：
+           sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig
+       官方模板（只读）：
+           sources/meta-swupdate-imx/recipes-support/swupdate/swupdate/defconfig
+
        cd ~/project/learn
        mkdir -p sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate
-       cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/defconfig \
+       cp -p sources/meta-swupdate-imx/recipes-support/swupdate/swupdate/defconfig \
           sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig
+
+       相对官方模板的改动表
+       （行号按当前 96 行的 meta-swupdate-imx defconfig；模板末尾无换行）：
+
+           位置            操作       内容
+           --------------- ---------- ------------------------------------------------
+           第 96 行之后    添加 5 行  在 CONFIG_UCFWHANDLER 之后追加：
+                                       #CONFIG_SIGALG_GPG is not set
+                                       #CONFIG_SSL_IMPL_GPGME is not set
+                                       CONFIG_SIGALG_RAWRSA=y
+                                       CONFIG_DOWNLOAD_SSL=y
+                                       #CONFIG_SIGALG_RSAPSS is not set
+
+       最小 unified diff：
+
+           --- sources/meta-swupdate-imx/recipes-support/swupdate/swupdate/defconfig
+           +++ sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig
+           @@ -94,3 +94,8 @@
+            CONFIG_BOOTLOADERHANDLER=y
+            # CONFIG_SSBLSWITCH is not set
+            # CONFIG_UCFWHANDLER is not set
+           +#CONFIG_SIGALG_GPG is not set
+           +#CONFIG_SSL_IMPL_GPGME is not set
+           +CONFIG_SIGALG_RAWRSA=y
+           +CONFIG_DOWNLOAD_SSL=y
+           +#CONFIG_SIGALG_RSAPSS is not set
+
        关键配置确认：CONFIG_HASH_VERIFY=y、CONFIG_SIGNED_IMAGES=y、
        CONFIG_ENCRYPTED_IMAGES=y、CONFIG_SIGALG_RAWRSA=y、
        CONFIG_DOWNLOAD_SSL=y、CONFIG_UBOOT_FWENV="/etc/fw_env.config"、
        CONFIG_UBOOT_DEFAULTENV="/etc/u-boot-imx-initial-env"、
        CONFIG_HW_COMPATIBILITY_FILE="/etc/hwrevision"、
        CONFIG_SW_VERSIONS_FILE="/etc/sw-versions"。
-    2) learn-swupdate.cfg：执行下面命令创建（内容与 MYIR 的 swupdate.cfg 相同）：
 
-    cd ~/project/learn
-    cat > sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg <<'LEARN_EOF'
-    globals :
-    {
-            public-key-file = "/etc/swu_public.pem";
-            loglevel = 4;
-            syslog = true;
-            no-reinstalling = "1.0";
-    };
-    LEARN_EOF
+    2) learn-swupdate.cfg（以官方 meta-swupdate-imx 的 swupdate.cfg 为模板，
+       复制后添加 3 行）：
 
-    3) learn-swu_public.pem（从 MYIR 复制并改名，内容不变）：
+       目标路径：
+           sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg
+       官方模板（只读）：
+           sources/meta-swupdate-imx/recipes-support/swupdate/swupdate/swupdate.cfg
+
+       cd ~/project/learn
+       mkdir -p sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate
+       cp -p sources/meta-swupdate-imx/recipes-support/swupdate/swupdate/swupdate.cfg \
+          sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg
+
+       相对官方模板的改动表（行号按 4 行官方 swupdate.cfg）：
+
+           位置            操作       内容
+           --------------- ---------- ------------------------------------------------
+           第 4 行之前     添加 3 行   在 "};" 之前添加：
+                                       loglevel = 4;
+                                       syslog = true;
+                                       no-reinstalling = "1.0";
+
+       最小 unified diff：
+
+           --- sources/meta-swupdate-imx/recipes-support/swupdate/swupdate/swupdate.cfg
+           +++ sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swupdate.cfg
+           @@ -2,3 +2,6 @@
+            {
+                    public-key-file = "/etc/swu_public.pem";
+           +        loglevel = 4;
+           +        syslog = true;
+           +        no-reinstalling = "1.0";
+            };
+
+    3) learn-swu_public.pem（无官方模板：这是测试签名公钥材料，只能从 MYIR
+       参考复制并改名为 learn 文件名；文件内容不变）：
        cd ~/project/learn
        cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/swu_public.pem \
           sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
@@ -3402,7 +3634,8 @@ MYIR 原逻辑的问题：
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_hdmi_img.txt
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_lvds_img.txt
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_rgb_img.txt
-（这 6 个 csf_*.txt 从
+（这 6 个 csf_*.txt 是 MYIR 的签名模板材料，官方层没有对应模板文件；
+ 只能从
  ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/
  复制，内容不变；cst-signing-tools-learn 也会部署同样的文件到
  ${DEPLOY_DIR_IMAGE}/cst-signing-learn/。复制命令：）
@@ -4350,8 +4583,8 @@ fac-burn-learn.service 创建命令：
     WantedBy=multi-user.target
     LEARN_EOF
 
-脚本文件操作（复制 MYIR 的两个烧录脚本和 GPL-2，并按新文件名安装到
-files/home/root/ 与 files/licenses/）：
+脚本文件操作（烧录脚本是 MYIR 私有脚本，无官方模板；从 MYIR 参考复制
+两个烧录脚本和 GPL-2，按新文件名安装到 files/home/root/ 与 files/licenses/）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/home/root \
