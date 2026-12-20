@@ -2054,41 +2054,61 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
 #### 3.4.1 确认已 clone 的 kernel/U-Boot 仓库并创建 learn 分支
 
 
-当前 ~/project/hub 下已经 clone 好 4 个源码仓库（只检出了目标分支）：
+当前 ~/project/hub 下已经 clone 好 4 个源码仓库（只检出了目标分支）。
+下面同时列出 NXP / MYIR meta 配方中使用的 SRCREV 与当前 clone HEAD：
 
 1) NXP 基线 fork（origin 是你的 fourworld fork，之后在这里修改并 push）：
+
    ~/project/hub/linux-imx
        origin: https://github.com/fourworld/linux-imx.git
        branch: lf-6.12.y
-       HEAD:   df24f9428e38740256a410b983003a478e72a7c0
-               （与 meta-imx 官方 linux-imx_6.12.bb 的 SRCREV 一致）
+       NXP meta 配方:
+           learn/sources/meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+           SRCBRANCH = "lf-6.12.y"
+           SRCREV    = "df24f9428e38740256a410b983003a478e72a7c0"
+       clone HEAD: df24f9428e38740256a410b983003a478e72a7c0
+                   （与 NXP 配方 SRCREV 一致）
+
    ~/project/hub/uboot-imx
        origin: https://github.com/fourworld/uboot-imx.git
        branch: lf_v2025.04
-       HEAD:   99518e6b6f20cb6a2bf19115e355db9f58100af8
-               （当前分支 tip；官方 u-boot-imx-common_2025.04.inc 的
-                SRCREV 仍固定为 4ddbad60eff308a5b356fb9ab8734ac382ddd692，
-                比分支 tip 旧）
+       NXP meta 配方:
+           learn/sources/meta-imx/meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+           SRCBRANCH = "lf_v2025.04"
+           SRCREV    = "4ddbad60eff308a5b356fb9ab8734ac382ddd692"
+       clone HEAD: 99518e6b6f20cb6a2bf19115e355db9f58100af8
+                   （分支 tip 比 NXP 配方 SRCREV 新）
 
 2) MYIR 参考源码（origin 指向 MYiR-Dev，只读参考，不要在这里提交/推送）：
+
    ~/project/hub/myir-imx-linux
        origin: https://github.com/MYiR-Dev/myir-imx-linux.git
        branch: develop_6.12.49
-       HEAD:   451e59354279b68c8bd05e3d1be7a9fa22a8eea4
+       MYIR meta 配方:
+           ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-kernel/linux/linux-imx_6.12.bb
+           SRCBRANCH = "develop_6.12.49"
+           SRCREV    = "6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a"
+       clone HEAD: 451e59354279b68c8bd05e3d1be7a9fa22a8eea4
+                   （分支 tip 比 MYIR 配方 SRCREV 新）
+
    ~/project/hub/myir-imx-uboot
        origin: https://github.com/MYiR-Dev/myir-imx-uboot.git
        branch: develop_v2025.04
-       HEAD:   8c5e8d289077cf3b981a87c858f2f4a346d1ca6b
+       MYIR meta 配方:
+           ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/u-boot/u-boot-imx-common_2025.04.inc
+           SRCBRANCH = "develop_v2025.04"
+           SRCREV    = "fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee"
+       clone HEAD: 8c5e8d289077cf3b981a87c858f2f4a346d1ca6b
+                   （分支 tip 比 MYIR 配方 SRCREV 新）
 
-   MYIR recipe 里固定的 SRCREV 分别是：
-       kernel: 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a
-       u-boot: fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee
-   两个 SRCREV 都早于 clone 分支当前 tip；对比 MYIR recipe 原始版本时可用：
+   需要对比 meta 配方钉住的精确版本时，用 git show 查看对应提交：
+
+       git -C ~/project/hub/linux-imx show df24f9428e38740256a410b983003a478e72a7c0
+       git -C ~/project/hub/uboot-imx show 4ddbad60eff308a5b356fb9ab8734ac382ddd692
        git -C ~/project/hub/myir-imx-linux show 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a
        git -C ~/project/hub/myir-imx-uboot show fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee
 
 说明：
-    - 不再 clone 到 ~/project/src，也不需要重新 clone；
     - ~/project/hub/linux-imx、hub/uboot-imx 是 3.4 的源码 fork 工作区，
       需要修改并 push 到 origin；这与 hub/meta-imx、hub/meta-freescale
       前期层备份（2.0 之后不再修改）不同；
