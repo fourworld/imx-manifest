@@ -2151,7 +2151,33 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
    记下 40 位提交号，4.2 的 u-boot-imx 和 u-boot-imx-tools 两个 bbappend
    的 SRCREV 都填这个值。
 
-3) 为什么必须更新 4.1/4.2 的 bbappend：
+3) 开发阶段可直接使用本地 hub 分支 + SRCREV="${AUTOREV}"：
+
+   在源码还在反复修改、尚未稳定时，4.1/4.2 的 bbappend 可以先使用本地
+   protocol=file 地址，并用 AUTOREV 自动跟踪 -learn 分支最新提交：
+
+       LINUX_IMX_SRC = "git://${HOME}/project/hub/linux-imx;protocol=file;branch=${SRCBRANCH}"
+       UBOOT_SRC     = "git://${HOME}/project/hub/uboot-imx;protocol=file"
+
+   两个 SRCREV 都写：
+       SRCREV = "${AUTOREV}"
+
+   或直接使用下面 4.1.3 / 4.2.3 的“开发阶段创建命令”。
+
+   注意事项：
+       - BitBake 通过 git ls-remote 解析本地分支最新 commit，只读取已经
+         commit 的内容；hub/linux-imx 或 hub/uboot-imx 工作区里的未提交修改、
+         未跟踪的新 DTS/defconfig 不会进入构建，必须先 git add + git commit；
+       - 分支必须是 lf-6.12.y-learn / lf_v2025.04-learn，且工作区切在对应分支；
+       - 如果提交后仍构建到旧源码，先清理对应 recipe 再重建：
+             cd ~/project/learn/build-learn
+             bitbake -c clean linux-imx
+             bitbake -c clean u-boot-imx u-boot-imx-tools
+       - AUTOREV + 本地路径只用于开发阶段，不要作为最终版本提交/发布；稳定后
+         推到 fourworld fork，并把 bbappend 切回 4.1.3/4.2.3 的稳定后版本
+         （远端 URL + 固定 SRCREV）。
+
+4) 为什么必须更新 4.1/4.2 的 bbappend：
 
    官方 recipe 仍指向 nxp-imx 仓库和旧 SRCREV；如果不把 4.1/4.2 改成
    fourworld/linux-imx.git / lf-6.12.y-learn 和
@@ -2434,19 +2460,45 @@ MYIR 直接修改了官方 recipe 的副本：
 新增文件：
     learn/sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
 
-创建命令（复制执行；SRCREV 必须替换为你在 3.4.1 记下的提交号）：
+分开发阶段和稳定后两个版本；两个版本写入同一个 bbappend 文件，稳定后版本
+会覆盖开发阶段版本。
+
+A) 开发阶段创建命令（直接使用本地 hub/linux-imx 的 lf-6.12.y-learn 分支，
+   自动跟踪分支最新提交，修改源码后先在 hub/linux-imx 中 git commit）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-kernel/linux
     cat > sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend <<'LEARN_EOF'
-    # 使用你自己 fork 的 kernel 源码和由 KERNEL_DEVICETREE_BASENAME 派生的 defconfig
+    # 开发阶段：使用本地 hub/linux-imx 的 lf-6.12.y-learn 分支
+    LINUX_IMX_SRC = "git://${HOME}/project/hub/linux-imx;protocol=file;branch=${SRCBRANCH}"
+    SRCBRANCH = "lf-6.12.y-learn"
+    SRCREV = "${AUTOREV}"
+    IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
+
+    # 仅开发阶段使用 AUTOREV；稳定后必须改成远端 URL + 固定 SRCREV
+    LEARN_EOF
+
+   开发阶段注意：
+       - hub/linux-imx 里的修改必须 commit 到 lf-6.12.y-learn 分支才会被
+         BitBake 拉取，未提交修改/未跟踪文件不会进入构建；
+       - 如果提交后仍使用旧源码，执行：
+             cd ~/project/learn/build-learn
+             bitbake -c clean linux-imx
+       - 不要把带本地路径和 AUTOREV 的版本作为最终提交/发布。
+
+B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定 SRCREV）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-kernel/linux
+    cat > sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend <<'LEARN_EOF'
+    # 稳定后：使用你自己 fork 的 kernel 源码和由 KERNEL_DEVICETREE_BASENAME 派生的 defconfig
     LINUX_IMX_SRC = "git://github.com/fourworld/linux-imx.git;protocol=https;branch=${SRCBRANCH}"
     SRCBRANCH = "lf-6.12.y-learn"
     # 下面引号里必须填 3.4.1 中 cd ~/project/hub/linux-imx && git rev-parse HEAD 的输出
     SRCREV = "<粘贴 kernel fork 的 40 位提交号>"
     IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
 
-    # 不要启用 AUTOREV，可复现构建必须固定 SRCREV
+    # 稳定后不要启用 AUTOREV，可复现构建必须固定 SRCREV
     LEARN_EOF
 
 逐行说明：
@@ -2457,8 +2509,13 @@ MYIR 直接修改了官方 recipe 的副本：
        如果你的 GitHub 账号/仓库名不是 fourworld/linux-imx，改这一行，
        并保证与 3.4.1 的 clone 地址一致。
     2) SRCBRANCH/SRCREV：覆盖官方 lf-6.12.y/df24f... 为 3.4.1 新建的
-       lf-6.12.y-learn 分支和实际提交号；必须把 <粘贴...> 替换成
-       git rev-parse HEAD 的 40 位结果，不能原样保留尖括号占位符。
+       lf-6.12.y-learn 分支和实际提交号。
+       - 开发阶段：LINUX_IMX_SRC 指向本地 hub/linux-imx（protocol=file），
+         SRCREV="${AUTOREV}" 自动跟随本地分支 HEAD；每次源码修改都必须在
+         hub/linux-imx 中 commit 后才会被构建使用；
+       - 稳定后：LINUX_IMX_SRC 改为 fourworld/linux-imx 远端地址，并把
+         <粘贴...> 替换成 push 后 git rev-parse HEAD 的 40 位结果，不能原样
+         保留尖括号占位符；
        官方 `KBRANCH = "${SRCBRANCH}"` 也会跟着变成 lf-6.12.y-learn。
     3) IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
        这是必须在 bbappend 里再写一次的原因：官方 recipe 第 48 行是强赋值
@@ -2486,6 +2543,11 @@ MYIR 直接修改了官方 recipe 的副本：
     SRCREV="<等于 git -C ~/project/hub/linux-imx rev-parse HEAD 的输出>"
     SRCBRANCH="lf-6.12.y-learn"
     IMX_KERNEL_CONFIG_AARCH64="imx93-11x11-evk-learn_defconfig"
+
+开发阶段使用本地 AUTOREV 时，上面的 LINUX_IMX_SRC/SRC_URI 期望改为：
+    LINUX_IMX_SRC="git://${HOME}/project/hub/linux-imx;protocol=file;branch=lf-6.12.y-learn"
+结果应指向本地 hub/linux-imx 的 lf-6.12.y-learn 分支最新提交（可结合构建日志
+或 bitbake -e 确认）；稳定后必须切回上面的远端 URL + 固定 SRCREV。
 
 注意：如果 SRC_URI 仍是 nxp-imx/linux-imx.git，说明 bbappend 没被找到；
 检查文件名是否为 linux-imx_6.12.bbappend、是否放在 meta-learn/recipes-kernel/linux/、
@@ -2544,11 +2606,44 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
     meta-learn/recipes-bsp/u-boot/files/ahab.cfg
 
 下面两个 append 中的 URL、分支、SRCREV 必须与 3.4.1 准备的 U-Boot fork
-一致；SRCREV 填 ~/project/hub/uboot-imx 的 git rev-parse HEAD 输出。
-如果你的 fork 账号/仓库名不是 fourworld/uboot-imx，同时替换两处的
-UBOOT_SRC。
+一致；分开发阶段和稳定后两个版本。稳定后 SRCREV 填 ~/project/hub/uboot-imx
+的 git rev-parse HEAD 输出；如果你的 fork 账号/仓库名不是 fourworld/uboot-imx，
+同时替换两处的 UBOOT_SRC。
 
-u-boot-imx_%.bbappend 创建命令：
+A) 开发阶段创建命令（直接使用本地 hub/uboot-imx 的 lf_v2025.04-learn 分支，
+   自动跟踪分支最新提交，修改源码后先在 hub/uboot-imx 中 git commit）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/u-boot
+    cat > sources/meta-imx/meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend <<'LEARN_EOF'
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    # 开发阶段：使用本地 hub/uboot-imx 的 lf_v2025.04-learn 分支
+    UBOOT_SRC = "git://${HOME}/project/hub/uboot-imx;protocol=file"
+    SRCBRANCH = "lf_v2025.04-learn"
+    SRCREV = "${AUTOREV}"
+
+    SRC_URI:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' file://ahab.cfg', '', d)}"
+    LEARN_EOF
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/u-boot
+    cat > sources/meta-imx/meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend <<'LEARN_EOF'
+    UBOOT_SRC = "git://${HOME}/project/hub/uboot-imx;protocol=file"
+    SRCBRANCH = "lf_v2025.04-learn"
+    SRCREV = "${AUTOREV}"
+    LEARN_EOF
+
+   开发阶段注意：
+       - hub/uboot-imx 里的修改必须 commit 到 lf_v2025.04-learn 分支才会被
+         BitBake 拉取，未提交修改/未跟踪文件不会进入构建；
+       - 如果提交后仍使用旧源码，执行：
+             cd ~/project/learn/build-learn
+             bitbake -c clean u-boot-imx u-boot-imx-tools
+       - 两个 append 必须同时使用本地路径 + AUTOREV；不要把开发阶段版本作为
+         最终提交/发布。
+
+B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定 SRCREV）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/u-boot
@@ -2562,8 +2657,6 @@ u-boot-imx_%.bbappend 创建命令：
 
     SRC_URI:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' file://ahab.cfg', '', d)}"
     LEARN_EOF
-
-u-boot-imx-tools_%.bbappend 创建命令：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/u-boot
@@ -2586,8 +2679,8 @@ ahab.cfg 创建命令（末尾必须有换行）：
        MYIR 改的是 common inc，一处修改同时影响 u-boot-imx 和
        u-boot-imx-tools；我们不能改 common inc，只能分别写同名 append。
        如果只写 u-boot-imx_%.bbappend，u-boot-imx-tools/native 仍会用
-       nxp-imx 官方仓库，与 MYIR u-boot 源码版本不一致，且其构建树里也
-       没有 MYIR 的板级代码。因此两个 append 都必须写。
+       nxp-imx 官方仓库，与 kernel/U-Boot fork 的源码版本不一致，且其构建树
+       里也没有移植后的板级代码。因此两个 append 都必须写。
     2) ahab.cfg 只在 DISTRO_FEATURES 含 secure-boot 时加入 SRC_URI。
        U-Boot 的配置合并由 poky u-boot-configure 的 find_cfgs() 扫描
        SRC_URI 里的 *.cfg 并 merge_config 完成，不需要额外变量。
@@ -2615,6 +2708,13 @@ ahab.cfg 创建命令（末尾必须有换行）：
         DISTRO_FEATURES:append = " secure-boot"
     则 SRC_URI 末尾应出现 file://ahab.cfg，u-boot-imx-tools 仍不含 cfg。
     测试完删除那行并重新 bitbake -e 确认恢复默认关闭。
+
+开发阶段使用本地 AUTOREV 时，两个 append 的期望改为：
+    UBOOT_SRC="git://${HOME}/project/hub/uboot-imx;protocol=file"
+    SRCBRANCH="lf_v2025.04-learn"
+    SRC_URI 包含 branch=lf_v2025.04-learn，源码来自 hub/uboot-imx 的
+    lf_v2025.04-learn 分支最新提交；SRCREV 自动解析，不需要手工填固定值。
+    稳定后必须切回上面的远端 URL + 固定 SRCREV。
 
 ### 4.3 libubootenv_%.bbappend 与默认 env 文件 patch
 
@@ -5580,6 +5680,11 @@ git diff 期望只出现两个 A 文件，无 M/D。
     libubootenv SRC_URI 含 learn patch，源码 DEFAULT_ENV_FILE 已改为
         "/etc/u-boot-imx-initial-env"；
     packagegroup RDEPENDS 不含 connman*。
+
+如果阶段 2 仍在开发阶段（4.1/4.2 使用本地 protocol=file + AUTOREV），上述
+kernel/u-boot 的 SRC_URI 应为 hub/linux-imx、hub/uboot-imx 的本地路径，
+SRCBRANCH 为对应 -learn 分支，SRCREV 指向该本地分支当前 HEAD 的 40 位提交号；
+最终提交/发布前必须切回 4.1/4.2 的稳定后版本（远端 URL + 固定 SRCREV）。
 
 提交（可拆成 3 个提交）：
     cd ~/project/learn/sources/meta-imx
