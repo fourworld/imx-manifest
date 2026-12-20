@@ -2672,30 +2672,42 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                         不要删除这些节点，只禁用；MYIR 不用这些音频通路。
 
-                C. 要新增的顶层节点（与上面的 regulator 并列放在 / { ... } 内）
+                C. 要新增的顶层节点（放在顶层 `/ { ... }` 内，与其它 regulator 同级）
+
+                    下面是完整节点，直接按代码添加，不要只用属性名拼凑。
 
                     C.1 稳压器：reg_panel_powr2、reg_5640_powr2、reg_vdd_3v3
 
-                        reg_panel_powr2（完整内容按 MYIR 第 93~102 行）：
-                        - compatible = "regulator-fixed";
-                        - regulator-name = "panel-power1";
-                        - regulator-min/max-microvolt = 3300000；
-                        - gpios = <&at9555 0 GPIO_ACTIVE_LOW>;
-                        - enable-active-high; regulator-boot-on; regulator-always-on;
+                        reg_panel_powr2: regulator-panel {
+                            compatible = "regulator-fixed";
+                            regulator-name = "panel-power1";
+                            regulator-min-microvolt = <3300000>;
+                            regulator-max-microvolt = <3300000>;
+                            gpios = <&at9555 0 GPIO_ACTIVE_LOW>;
+                            enable-active-high;
+                            regulator-boot-on;
+                            regulator-always-on;
+                        };
 
-                        reg_5640_powr2（完整内容按 MYIR 第 105~114 行）：
-                        - compatible = "regulator-fixed";
-                        - regulator-name = "5640-power1";
-                        - regulator-min/max-microvolt = 3300000；
-                        - gpios = <&at9555 5 GPIO_ACTIVE_HIGH>;
-                        - enable-active-high; regulator-boot-on; regulator-always-on;
+                        reg_5640_powr2: regulator-5640 {
+                            compatible = "regulator-fixed";
+                            regulator-name = "5640-power1";
+                            regulator-min-microvolt = <3300000>;
+                            regulator-max-microvolt = <3300000>;
+                            gpios = <&at9555 5 GPIO_ACTIVE_HIGH>;
+                            enable-active-high;
+                            regulator-boot-on;
+                            regulator-always-on;
+                        };
 
-                        reg_vdd_3v3（完整内容按 MYIR 第 153~160 行）：
-                        - compatible = "regulator-fixed";
-                        - regulator-name = "VDD_3V3";
-                        - regulator-min/max-microvolt = 3300000；
-                        - startup-delay-us = <4000>;
-                        - enable-active-high;
+                        reg_vdd_3v3: regulator-vdd {
+                            compatible = "regulator-fixed";
+                            regulator-name = "VDD_3V3";
+                            regulator-min-microvolt = <3300000>;
+                            regulator-max-microvolt = <3300000>;
+                            startup-delay-us = <4000>;
+                            enable-active-high;
+                        };
 
                         注意：reg_vref_1v8（NXP 111~116）本身不改，保持 NXP
                         原节点；它被 &adc1 的 vref-supply 和 sgtl5000 的
@@ -2703,70 +2715,82 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                     C.2 固定时钟：sgtl5000_mclk、mipi_csi_xtal24m
 
-                        按 MYIR 第 172~183 行添加：
-                        sgtl5000_mclk:
+                        sgtl5000_mclk: sgtl5000-mclk {
                             compatible = "fixed-clock";
                             #clock-cells = <0>;
                             clock-frequency = <11289600>;
-                        mipi_csi_xtal24m:
+                        };
+
+                        mipi_csi_xtal24m: mipi_csi_xtal24m {
                             compatible = "fixed-clock";
                             #clock-cells = <0>;
                             clock-frequency = <24000000>;
                             clock-output-names = "xtal_24MHz";
+                        };
 
                     C.3 按键和 LED：gpio-keys、leds
 
-                        按 MYIR 第 185~215 行添加：
-                        gpio-keys:
+                        gpio-keys {
                             compatible = "gpio-keys";
                             autorepeat;
                             pinctrl-names = "default";
                             pinctrl-0 = <&pinctrl_key>;
+
                             user: user {
                                 label = "GPIO Key USER1";
                                 linux,code = <KEY_HOME>;
                                 gpios = <&gpio3 26 GPIO_ACTIVE_LOW>;
                             };
-                        leds:
+                        };
+
+                        leds {
                             compatible = "gpio-leds";
                             status = "okay";
-                            led-user:
+
+                            led-user {
                                 label = "93x:led1";
                                 gpios = <&at9555 10 GPIO_ACTIVE_LOW>;
                                 max-brightness = <255>;
                                 linux,default-trigger = "heartbeat";
-                            led-sys:
+                            };
+
+                            led-sys {
                                 label = "93x:led2";
                                 pinctrl-names = "default";
                                 pinctrl-0 = <&pinctrl_sysled>;
                                 gpios = <&gpio3 21 GPIO_ACTIVE_LOW>;
                                 linux,default-trigger = "heartbeat";
+                            };
+                        };
 
                     C.4 声卡：sound
 
-                        按 MYIR 第 217~234 行添加（替换被删除的 sound-wm8962）：
-                            sound {
-                                compatible = "simple-audio-card";
-                                simple-audio-card,name = "SGTL5000-Card";
-                                simple-audio-card,format = "i2s";
-                                simple-audio-card,bitclock-master = <&codec_dai>;
-                                simple-audio-card,frame-master = <&codec_dai>;
-                                simple-audio-card,widgets = "Headphone", "Headphone Jack";
-                                simple-audio-card,routing = "Headphone Jack", "HP_OUT";
-                                cpu_dai: simple-audio-card,cpu {
-                                    sound-dai = <&sai1>;
-                                };
-                                codec_dai: simple-audio-card,codec {
-                                    sound-dai = <&sgtl5000>;
-                                    clocks = <&sgtl5000_mclk>;
-                                };
+                        sound {
+                            compatible = "simple-audio-card";
+                            simple-audio-card,name = "SGTL5000-Card";
+                            simple-audio-card,format = "i2s";
+                            simple-audio-card,bitclock-master = <&codec_dai>;
+                            simple-audio-card,frame-master = <&codec_dai>;
+                            simple-audio-card,widgets = "Headphone", "Headphone Jack";
+                            simple-audio-card,routing = "Headphone Jack", "HP_OUT";
+
+                            cpu_dai: simple-audio-card,cpu {
+                                sound-dai = <&sai1>;
                             };
 
-                        sgtl5000 节点本身在 C.1.3 的 &lpi2c1 中添加；
-                        sound 里引用的 codec_dai/cpu_dai label 要保持一致。
+                            codec_dai: simple-audio-card,codec {
+                                sound-dai = <&sgtl5000>;
+                                clocks = <&sgtl5000_mclk>;
+                            };
+                        };
 
-                完整属性以 MYIR 参考第 93~234 行为准；只复制这些硬件节点，
-                不要把 MYIR 文件里的多余空行/注释/缩进一起带进来。
+                        说明：
+                            - sound 替换被删除的 NXP sound-wm8962 节点；
+                            - sgtl5000 节点本身在 C.1.3 的 &lpi2c1 中添加；
+                            - sound 引用的 cpu_dai/codec_dai label 必须与节点内
+                              的 label 完全一致；
+                            - 所有新节点放在顶层 `/ { ... }` 内，与
+                              reg_vref_1v8、reg_audio_pwr 等节点同级。
 
         C.1.3 `&xxx` 外设节点和 `&iomuxc` 的具体修改
 
