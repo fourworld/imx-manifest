@@ -2051,65 +2051,98 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
     U-Boot defconfig（2 个）    imx93_11x11_evk_learn_{1g,2g}_defconfig
     UBOOT_DTB_NAME              imx93-11x11-evk-learn.dtb
 
-#### 3.4.1 先准备 kernel/U-Boot 源码 fork（不在 learn manifest 中）
+#### 3.4.1 确认已 clone 的 kernel/U-Boot 仓库并创建 learn 分支
 
-learn manifest / repo 只同步 layer、poky 等目录；linux-imx 和 u-boot-imx 的
-源码是 Yocto recipe 在构建时用 git 拉取的，不在 learn/sources 里。因此
-3.4.2/3.4.3 的源码改名必须在你自己的源码 fork 中完成并 push，然后把它
-的 URL、分支、提交号写进 4.1/4.2 的 bbappend。
 
-1) 准备 kernel 源码 fork：
+当前 ~/project/hub 下已经 clone 好 4 个源码仓库（只检出了目标分支）：
 
-   - 在 GitHub fork MYiR-Dev/myir-imx-linux 到你的账号；本文示例命名为
-     fourworld/myir-imx-linux。如果你的账号或仓库名不同，把本节和 4.1 中的
-     fourworld/myir-imx-linux 一起替换成你的实际值。
-   - clone 到独立目录（不要放在 learn/sources 下，repo sync 不管理它）：
+1) NXP 基线 fork（origin 是你的 fourworld fork，之后在这里修改并 push）：
+   ~/project/hub/linux-imx
+       origin: https://github.com/fourworld/linux-imx.git
+       branch: lf-6.12.y
+       HEAD:   df24f9428e38740256a410b983003a478e72a7c0
+               （与 meta-imx 官方 linux-imx_6.12.bb 的 SRCREV 一致）
+   ~/project/hub/uboot-imx
+       origin: https://github.com/fourworld/uboot-imx.git
+       branch: lf_v2025.04
+       HEAD:   99518e6b6f20cb6a2bf19115e355db9f58100af8
+               （当前分支 tip；官方 u-boot-imx-common_2025.04.inc 的
+                SRCREV 仍固定为 4ddbad60eff308a5b356fb9ab8734ac382ddd692，
+                比分支 tip 旧）
 
-    cd ~/project/learn
-         mkdir -p ~/project/src
-         git clone git@github.com:fourworld/myir-imx-linux.git ~/project/src/linux-imx
-         cd ~/project/src/linux-imx
-         git switch -c develop_6.12.49-learn origin/develop_6.12.49
+2) MYIR 参考源码（origin 指向 MYiR-Dev，只读参考，不要在这里提交/推送）：
+   ~/project/hub/myir-imx-linux
+       origin: https://github.com/MYiR-Dev/myir-imx-linux.git
+       branch: develop_6.12.49
+       HEAD:   451e59354279b68c8bd05e3d1be7a9fa22a8eea4
+   ~/project/hub/myir-imx-uboot
+       origin: https://github.com/MYiR-Dev/myir-imx-uboot.git
+       branch: develop_v2025.04
+       HEAD:   8c5e8d289077cf3b981a87c858f2f4a346d1ca6b
 
-   - 按 3.4.2 完成 DTS/defconfig 改名和 Makefile 修改，然后提交并 push：
+   MYIR recipe 里固定的 SRCREV 分别是：
+       kernel: 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a
+       u-boot: fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee
+   两个 SRCREV 都早于 clone 分支当前 tip；对比 MYIR recipe 原始版本时可用：
+       git -C ~/project/hub/myir-imx-linux show 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a
+       git -C ~/project/hub/myir-imx-uboot show fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee
 
-         git add -A
-         git commit -m "learn: rename DTS and defconfig to imx93-11x11-evk-learn"
-         git push -u origin develop_6.12.49-learn
-         git rev-parse HEAD
+说明：
+    - 不再 clone 到 ~/project/src，也不需要重新 clone；
+    - ~/project/hub/linux-imx、hub/uboot-imx 是 3.4 的源码 fork 工作区，
+      需要修改并 push 到 origin；这与 hub/meta-imx、hub/meta-freescale
+      前期层备份（2.0 之后不再修改）不同；
+    - ~/project/hub/myir-imx-linux、hub/myir-imx-uboot 的 origin 是
+      MYiR-Dev，只作为只读参考，不要修改或尝试 push；
+    - 当前两个 NXP 基线 fork 还没有 MYIR 的 myd-lmx9x 文件；需要先把
+      MYIR 参考源码中的对应板级文件和改动移植到下面的 learn 分支，再按
+      3.4.2/3.4.3 改名、提交。
 
-     记下 git rev-parse HEAD 输出的 40 位提交号，4.1 的 SRCREV 要填它。
+1) 在 NXP kernel fork 上创建 learn 分支：
 
-2) 准备 U-Boot 源码 fork：
+    cd ~/project/hub/linux-imx
+    git branch --show-current      # 期望 lf-6.12.y
+    git status --short             # 期望无输出
+    git switch -c lf-6.12.y-learn
 
-   - fork MYiR-Dev/myir-imx-uboot 到你自己的账号；示例命名为
-     fourworld/myir-imx-uboot。
+   完成 3.4.2 的移植/改名后提交并 push：
 
-         git clone git@github.com:fourworld/myir-imx-uboot.git ~/project/src/uboot-imx
-         cd ~/project/src/uboot-imx
-         git switch -c develop_v2025.04-learn origin/develop_v2025.04
+    git add -A
+    git commit -m "learn: add imx93-11x11-evk-learn kernel support"
+    git push -u origin lf-6.12.y-learn
+    git rev-parse HEAD
 
-   - 按 3.4.3 完成 defconfig/DTS/u-boot.dtsi 改名和 defconfig 修改，然后：
+   记下 git rev-parse HEAD 输出的 40 位提交号，4.1 的 SRCREV 填它。
 
-         git add -A
-         git commit -m "learn: rename U-Boot defconfig and DTS to imx93_11x11_evk_learn"
-         git push -u origin develop_v2025.04-learn
-         git rev-parse HEAD
+2) 在 NXP U-Boot fork 上创建 learn 分支：
 
-     记下 40 位提交号，4.2 的 u-boot-imx 和 u-boot-imx-tools 两个 bbappend
-     的 SRCREV 都填这个值。
+    cd ~/project/hub/uboot-imx
+    git branch --show-current      # 期望 lf_v2025.04
+    git status --short
+    git switch -c lf_v2025.04-learn
+
+   完成 3.4.3 的移植/改名后提交并 push：
+
+    git add -A
+    git commit -m "learn: add imx93_11x11_evk_learn u-boot support"
+    git push -u origin lf_v2025.04-learn
+    git rev-parse HEAD
+
+   记下 40 位提交号，4.2 的 u-boot-imx 和 u-boot-imx-tools 两个 bbappend
+   的 SRCREV 都填这个值。
 
 3) 为什么必须更新 4.1/4.2 的 bbappend：
 
-   如果 kernel/u-boot 配方仍指向 MYiR-Dev 原仓库和旧提交，它拉到的源码里
-   没有改名后的 DTS/defconfig，构建会找不到文件而失败。因此 4.1/4.2 的
-   LINUX_IMX_SRC/UBOOT_SRC、SRCBRANCH 必须改成你的 fork 和上面的 -learn
-   分支，SRCREV 必须填刚推送的提交号。
+   官方 recipe 仍指向 nxp-imx 仓库和旧 SRCREV；如果不把 4.1/4.2 改成
+   fourworld/linux-imx.git / lf-6.12.y-learn 和
+   fourworld/uboot-imx.git / lf_v2025.04-learn 及上面的实际提交号，
+   构建拉到的还是原始 NXP 源码，不包含 learn 分支的 DTS/defconfig 与
+   板级支持，会找不到文件或行为不一致。
 
 #### 3.4.2 Kernel 源码侧改名（必须与 machine 变量一致）
 
 
-    当前 MYIR kernel 源码中的实际位置：
+    当前 MYIR 参考源码（~/project/hub/myir-imx-linux，branch develop_6.12.49）中的实际位置：
         arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
         arch/arm64/boot/dts/myir/myd-lmx9x-11x11-hdmi.dts
         arch/arm64/boot/dts/myir/myd-lmx9x-11x11-lvds.dts
@@ -2124,7 +2157,11 @@ learn manifest / repo 只同步 layer、poky 等目录；linux-imx 和 u-boot-im
         arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-rgb.dts
         arch/arm64/configs/imx93-11x11-evk-learn_defconfig
 
-    具体操作（在 kernel 源码仓库根目录执行，路径按实际 fork 调整）：
+    注意：你的 NXP fork ~/project/hub/linux-imx 是 NXP 基线，当前没有
+    myir/ 目录。先把 MYIR 参考源码中对应的板级文件和改动移植到
+    hub/linux-imx 的 lf-6.12.y-learn 分支，再在 ~/project/hub/linux-imx
+    根目录执行下面的改名操作：
+
 
         git mv arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts \
                arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn.dts
@@ -2157,13 +2194,17 @@ learn manifest / repo 只同步 layer、poky 等目录；linux-imx 和 u-boot-im
 #### 3.4.3 U-Boot 源码侧改名
 
 
-    当前 MYIR U-Boot 源码中的实际位置：
+    当前 MYIR 参考源码（~/project/hub/myir-imx-uboot，branch develop_v2025.04）中的实际位置：
         configs/myd-lmx9x-11x11_1g_defconfig
         configs/myd-lmx9x-11x11_2g_defconfig
         dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
         arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi
         board/myir/myd_lmx9x/...（板级 C 代码）
         include/configs/myd_lmx9x.h
+
+    注意：你的 NXP fork ~/project/hub/uboot-imx 是 NXP 基线，先把 MYIR
+    参考源码中对应的板级文件和改动移植到 hub/uboot-imx 的
+    lf_v2025.04-learn 分支，再做下面的改名。
 
     必须改的文件名与内容：
         configs/imx93_11x11_evk_learn_1g_defconfig
@@ -2379,9 +2420,9 @@ MYIR 直接修改了官方 recipe 的副本：
     mkdir -p sources/meta-imx/meta-learn/recipes-kernel/linux
     cat > sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend <<'LEARN_EOF'
     # 使用你自己 fork 的 kernel 源码和由 KERNEL_DEVICETREE_BASENAME 派生的 defconfig
-    LINUX_IMX_SRC = "git://github.com/fourworld/myir-imx-linux.git;protocol=https;branch=${SRCBRANCH}"
-    SRCBRANCH = "develop_6.12.49-learn"
-    # 下面引号里必须填 3.4.1 中 cd ~/project/src/linux-imx && git rev-parse HEAD 的输出
+    LINUX_IMX_SRC = "git://github.com/fourworld/linux-imx.git;protocol=https;branch=${SRCBRANCH}"
+    SRCBRANCH = "lf-6.12.y-learn"
+    # 下面引号里必须填 3.4.1 中 cd ~/project/hub/linux-imx && git rev-parse HEAD 的输出
     SRCREV = "<粘贴 kernel fork 的 40 位提交号>"
     IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
 
@@ -2393,12 +2434,12 @@ MYIR 直接修改了官方 recipe 的副本：
        bbappend 在官方 recipe 之后解析，强赋值覆盖官方 `?=` 默认值。
        官方 `SRC_URI = "${LINUX_IMX_SRC}"` 延迟展开，所以最终 SRC_URI 会
        变成你 fork 的地址；不需要在 append 里重复写 SRC_URI。
-       如果你的 GitHub 账号/仓库名不是 fourworld/myir-imx-linux，改这一行，
+       如果你的 GitHub 账号/仓库名不是 fourworld/linux-imx，改这一行，
        并保证与 3.4.1 的 clone 地址一致。
     2) SRCBRANCH/SRCREV：覆盖官方 lf-6.12.y/df24f... 为 3.4.1 新建的
-       develop_6.12.49-learn 分支和实际提交号；必须把 <粘贴...> 替换成
+       lf-6.12.y-learn 分支和实际提交号；必须把 <粘贴...> 替换成
        git rev-parse HEAD 的 40 位结果，不能原样保留尖括号占位符。
-       官方 `KBRANCH = "${SRCBRANCH}"` 也会跟着变成 develop_6.12.49-learn。
+       官方 `KBRANCH = "${SRCBRANCH}"` 也会跟着变成 lf-6.12.y-learn。
     3) IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
        这是必须在 bbappend 里再写一次的原因：官方 recipe 第 48 行是强赋值
        `= "imx_v8_defconfig"`，machine conf 里的同名赋值会被它覆盖；
@@ -2417,13 +2458,13 @@ MYIR 直接修改了官方 recipe 的副本：
     bitbake -e virtual/kernel | grep -E '^(LINUX_IMX_SRC|SRC_URI|SRCREV|SRCBRANCH|KBRANCH)='
     bitbake -e virtual/kernel | grep -E '^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG'
 
-    git -C ~/project/src/linux-imx rev-parse HEAD   # 与上面 SRCREV 应为同一个 40 位提交号
+    git -C ~/project/hub/linux-imx rev-parse HEAD   # 与上面 SRCREV 应为同一个 40 位提交号
 
 期望（关键行）：
-    LINUX_IMX_SRC="git://github.com/fourworld/myir-imx-linux.git;protocol=https;branch=develop_6.12.49-learn"
-    SRC_URI="git://github.com/fourworld/myir-imx-linux.git;protocol=https;branch=develop_6.12.49-learn"
-    SRCREV="<等于 git -C ~/project/src/linux-imx rev-parse HEAD 的输出>"
-    SRCBRANCH="develop_6.12.49-learn"
+    LINUX_IMX_SRC="git://github.com/fourworld/linux-imx.git;protocol=https;branch=lf-6.12.y-learn"
+    SRC_URI="git://github.com/fourworld/linux-imx.git;protocol=https;branch=lf-6.12.y-learn"
+    SRCREV="<等于 git -C ~/project/hub/linux-imx rev-parse HEAD 的输出>"
+    SRCBRANCH="lf-6.12.y-learn"
     IMX_KERNEL_CONFIG_AARCH64="imx93-11x11-evk-learn_defconfig"
 
 注意：如果 SRC_URI 仍是 nxp-imx/linux-imx.git，说明 bbappend 没被找到；
@@ -2483,8 +2524,8 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
     meta-learn/recipes-bsp/u-boot/files/ahab.cfg
 
 下面两个 append 中的 URL、分支、SRCREV 必须与 3.4.1 准备的 U-Boot fork
-一致；SRCREV 填 ~/project/src/uboot-imx 的 git rev-parse HEAD 输出。
-如果你的 fork 账号/仓库名不是 fourworld/myir-imx-uboot，同时替换两处的
+一致；SRCREV 填 ~/project/hub/uboot-imx 的 git rev-parse HEAD 输出。
+如果你的 fork 账号/仓库名不是 fourworld/uboot-imx，同时替换两处的
 UBOOT_SRC。
 
 u-boot-imx_%.bbappend 创建命令：
@@ -2494,9 +2535,9 @@ u-boot-imx_%.bbappend 创建命令：
     cat > sources/meta-imx/meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
-    UBOOT_SRC = "git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
-    SRCBRANCH = "develop_v2025.04-learn"
-    # 填 3.4.1 中 cd ~/project/src/uboot-imx && git rev-parse HEAD 的输出
+    UBOOT_SRC = "git://github.com/fourworld/uboot-imx.git;protocol=https"
+    SRCBRANCH = "lf_v2025.04-learn"
+    # 填 3.4.1 中 cd ~/project/hub/uboot-imx && git rev-parse HEAD 的输出
     SRCREV = "<粘贴 U-Boot fork 的 40 位提交号>"
 
     SRC_URI:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' file://ahab.cfg', '', d)}"
@@ -2507,8 +2548,8 @@ u-boot-imx-tools_%.bbappend 创建命令：
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/u-boot
     cat > sources/meta-imx/meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend <<'LEARN_EOF'
-    UBOOT_SRC = "git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
-    SRCBRANCH = "develop_v2025.04-learn"
+    UBOOT_SRC = "git://github.com/fourworld/uboot-imx.git;protocol=https"
+    SRCBRANCH = "lf_v2025.04-learn"
     SRCREV = "<粘贴 U-Boot fork 的 40 位提交号>"
     LEARN_EOF
 
@@ -2543,13 +2584,13 @@ ahab.cfg 创建命令（末尾必须有换行）：
     bitbake -e u-boot-imx-tools | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
     bitbake-layers show-appends | grep -E 'u-boot-imx(_%|\-tools_)'
 
-    git -C ~/project/src/uboot-imx rev-parse HEAD   # 与两个 append 的 SRCREV 应为同一提交号
+    git -C ~/project/hub/uboot-imx rev-parse HEAD   # 与两个 append 的 SRCREV 应为同一提交号
 
 期望：
-    UBOOT_SRC="git://github.com/fourworld/myir-imx-uboot.git;protocol=https"
-    SRCBRANCH="develop_v2025.04-learn"
-    SRCREV="<等于 git -C ~/project/src/uboot-imx rev-parse HEAD 的输出>"
-    u-boot-imx 和 u-boot-imx-tools 的 SRC_URI 默认包含 ...branch=develop_v2025.04-learn，
+    UBOOT_SRC="git://github.com/fourworld/uboot-imx.git;protocol=https"
+    SRCBRANCH="lf_v2025.04-learn"
+    SRCREV="<等于 git -C ~/project/hub/uboot-imx rev-parse HEAD 的输出>"
+    u-boot-imx 和 u-boot-imx-tools 的 SRC_URI 默认包含 ...branch=lf_v2025.04-learn，
     且都不含 ahab.cfg；如果 local.conf 临时加了
         DISTRO_FEATURES:append = " secure-boot"
     则 SRC_URI 末尾应出现 file://ahab.cfg，u-boot-imx-tools 仍不含 cfg。
@@ -5510,11 +5551,11 @@ git diff 期望只出现两个 A 文件，无 M/D。
 
 期望：
     kernel SRC_URI/SRCREV/SRCBRANCH 为你的 kernel fork（3.4.1）和
-        develop_6.12.49-learn，SRCREV 等于该源码仓库 HEAD；
+        lf-6.12.y-learn，SRCREV 等于该源码仓库 HEAD；
     IMX_KERNEL_CONFIG_AARCH64 与 KBUILD_DEFCONFIG 均为
         imx93-11x11-evk-learn_defconfig；
     u-boot-imx 和 u-boot-imx-tools 的 UBOOT_SRC/SRCBRANCH/SRCREV 都是
-        你的 U-Boot fork（3.4.1）和 develop_v2025.04-learn，SRCREV 等于
+        你的 U-Boot fork（3.4.1）和 lf_v2025.04-learn，SRCREV 等于
         该源码仓库 HEAD；默认无 ahab.cfg；
     libubootenv SRC_URI 含 learn patch，源码 DEFAULT_ENV_FILE 已改为
         "/etc/u-boot-imx-initial-env"；
