@@ -2794,113 +2794,336 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
         C.1.3 `&xxx` 外设节点和 `&iomuxc` 的具体修改
 
-            1) 显示与 USB：
-                - 删除 NXP 的 &dphy（306~308）、&dsi（310~322）、
-                  &lpi2c1 下 adv7535（423~435）；基础 DTS 不带 HDMI，
-                  HDMI 放到 hdmi 变体；
-                - &lcdif（381~384）：只保留 status = "okay";，删除
-                  assigned-clock-rates（由 lvds/hdmi/rgb 变体各自设置）；
-                - &usbotg1：删除 port { usb1_drd_sw ... }，改为
-                      extcon = <&extcon_usbotg1>,<&extcon_usbotg1>;
-                - &usbotg2：dr_mode 改为 "host"，删除 hnp/srp/adp/
-                  usb-role-switch 和 picophy 属性以及 port 节点；
-                - &mipi_csi：整体移到 &isi 附近，保留一份（不能在文件
-                  底部的原位置再留一份重复 &mipi_csi），port@0/port@1
-                  分别连接 ov5640 的 isp_out 和 isi_in。
+            每一项只做一件事；行号是 NXP 模板行号。
 
-            2) 网络与 CAN：
-                - &eqos 的 ethphy1：
-                    - ethphy1: ethernet-phy@1 { reg=<1>; reset-gpios=...; ... };
-                    + ethphy1: ethernet-phy@4 {
-                    +     compatible = "ethernet-phy-ieee802.3-c22";
-                    +     reg = <4>;
-                    +     eee-broken-1000t;
-                    + };
-                  删除 NXP 的 reset-gpios/reset-assert-us/reset-deassert-us/
-                  realtek,clkout-disable；
-                - &fec 的 ethphy2：节点名 @2 -> @6，reg 2 -> 6，删除
-                  pcal6524 reset 相关属性，保留 eee-broken-1000t；
-                - &flexcan2（373~379）：整块改为
-                      status = "disabled";
-                - 新增 &flexcan1：pinctrl_flexcan1 + status = "okay"；
-                - &lpm（386~389）：status = "disabled"。
+            1) 删除基础 DTS 上的 NXP HDMI 显示节点
 
-            3) I2C 外设：
-                &lpi2c1（395~441）：
-                  - codec/wm8962@1a 保留但加 status = "disabled"；
-                  - 删除 adv7535 节点；
-                  - 保留 inertial-meter@6a；
-                  - 添加 rtc@32（epson,rx8025t，reg 0x32）；
-                  - 添加 eeprom 24c32@50（atmel,24c32，reg 0x50，
-                    pagesize 32）；
-                  - 添加 typec@3d（nxp,ptn5150，reg 0x3d，
-                    pinctrl-0=<&pinctrl_tyint>，interrupts=<29 ...>）；
-                  - 添加 sgtl5000@a（fsl,sgtl5000，reg 0xa，
-                    clocks=<&sgtl5000_mclk>，VDDA/VDDIO/VDDD supply）；
-                  - 添加 ov5640_mipi@3c（ovti,ov5640，reg 0x3c，
-                    clocks=<&mipi_csi_xtal24m>，
-                    powerdown-gpios=<&gpio4 28 ...>，
-                    reset-gpios=<&gpio3 27 ...>，port -> mipi_csi_in）。
+                1.1 删除整个 &dphy 节点（NXP 306~308）：
+                        &dphy {
+                            status = "okay";
+                        };
 
-                &lpi2c2（443~553）：
-                  - 删除 pcal6524@22；
-                  - pmic@25 删除 interrupt-parent/interrupts，并按 MYIR 改
-                    电压范围：
-                      buck1 min/max 610000/950000 -> 650000/2237500
-                      buck2 max 670000 -> 2187500
-                      buck4 min 1620000 -> 600000
-                      buck5 min 1620000 -> 600000
-                      buck6 min/max 1060000/1140000 -> 600000/3400000
-                      ldo1 min/max 1620000/1980000 -> 1600000/3300000
-                      ldo4 max 840000 -> 3300000
-                  - 删除 adp5585@34；
-                  - 添加 at9555@20（nxp,pca9555，reg 0x20，
-                    #gpio-cells=<2>，gpio_base=<130>，
-                    interrupt-controller，status="okay"）。
+                1.2 删除整个 &dsi 节点（NXP 310~322）：
+                        包括 ports/port@1/dsi_to_adv7535 整个块。
 
-                &lpi2c3（555~692）：
-                  - 删除 adp5585_isp@34、ap1302@3c、ptn5110@50、
-                    ptn5110_2@51、pcf2131@53 等 NXP EVK 外设；
-                  - 保留 &lpi2c3 节点本身，设置 status = "disabled"。
+                1.3 删除 &lpi2c1 里的 adv7535 子节点（NXP 423~435）：
+                        即 adv7535: hdmi@3d { ... }; 整块。
+                        （HDMI 放 hdmi 变体，基础 DTS 不带 HDMI 桥。）
 
-            4) UART / 音频 / SD / 摄像头：
-                - &lpuart1 保持 console okay；
-                - &lpuart5：status = "disabled"；
-                - 新增 &lpuart6：pinctrl_uart6，status = "okay"；
-                - 新增 &lpuart3：pinctrl_uart3，rs485-rx-during-tx，
-                  linux,rs485-enabled-at-boot-time，status = "okay"；
-                - &sai3：整块改为 status = "disabled"；
-                - &micfil、&xcvr：status = "disabled"；
-                - &usdhc2：单独注释这一行：
-                      - vmmc-supply = <&reg_usdhc2_vmmc>;
-                  （因为 B.1 把 reg_usdhc2_vmmc 节点注释掉了；
-                    cd-gpios 的 00 与 0 等价，保持 NXP 原值即可，不需要改）
-                - &usdhc3：整块改为 status = "disabled"（删除 NXP 的
-                  pinctrl/wifi_wake_host 等，MYIR 不用 SD3 WiFi）；
-                - &epxp、&isi、&dphy_rx 保持 NXP；&mipi_csi 只保留一份。
+            2) &lcdif（381~384）：只删一行
 
-            5) &iomuxc（854~1228）：
-                删除 NXP 不再使用的外设 pinctrl 组：
-                  pinctrl_flexcan2、pinctrl_flexcan2_sleep、
-                  pinctrl_lpi2c3、pinctrl_pcal6524、
-                  pinctrl_usdhc3、pinctrl_usdhc3_100mhz、
-                  pinctrl_usdhc3_200mhz、pinctrl_usdhc3_sleep、
-                  pinctrl_usdhc3_wlan、pinctrl_sai3、pinctrl_sai3_sleep
+                    - assigned-clock-rates = <445333333>, <148444444>, <400000000>, <133333333>;
 
-                改名：
-                  pinctrl_reg_usdhc2_vmmc -> pinctrl_reg_pmic
+                status = "okay"; 保留；各显示变体会重新设置时钟。
 
-                新增（引脚宏和 pad 配置值按 MYIR diff 对应节点复制）：
-                  pinctrl_uart3、pinctrl_flexcan1、pinctrl_key、
-                  pinctrl_sysled、pinctrl_tyint、pinctrl_uart6、
-                  pinctrl_ov5640_gpio
+            3) &usbotg1：删 port 块，加 extcon
 
-                其余 NXP 公共 pinctrl（uart1/uart5/eqos/fec/i2c1/i2c2/
-                usdhc1/usdhc2/pdm/sai1/spdif 等）保留；检查每个仍被引用的
-                pinctrl 名称都存在。
-                引脚行格式：
-                    MX93_PAD_<pad>__<function>  <pad-control-value>;
-                不要自己猜引脚/配置值，新增组从 MYIR diff 原样取值。
+                3.1 删除 NXP 的 port 块：
+                        port {
+                            usb1_drd_sw: endpoint {
+                                remote-endpoint = <&typec1_dr_sw>;
+                            };
+                        };
+
+                3.2 在 status = "okay"; 后添加这一行：
+                        extcon = <&extcon_usbotg1>,<&extcon_usbotg1>;
+
+            4) &usbotg2：整个节点替换为下面的内容
+
+                &usbotg2 {
+                    dr_mode = "host";
+                    disable-over-current;
+                    status = "okay";
+                };
+
+                （删除 NXP 的 hnp-disable/srp-disable/adp-disable/
+                  usb-role-switch/picophy 属性和 port 块。）
+
+            5) &mipi_csi：不移动、不重复添加
+
+                NXP 模板文件末尾的 &mipi_csi 保持原样即可；不要像 MYIR
+                那样再写一份。下面新增的 ov5640 节点会提供 isp_out
+                endpoint，正好对应 &mipi_csi 的 port@0。
+
+            6) 网络与 CAN
+
+                6.1 &eqos 里的 ethphy1：整块替换
+
+                    NXP 原块：
+                        ethphy1: ethernet-phy@1 {
+                            reg = <1>;
+                            reset-gpios = <&pcal6524 15 GPIO_ACTIVE_LOW>;
+                            reset-assert-us = <10000>;
+                            reset-deassert-us = <80000>;
+                            realtek,clkout-disable;
+                        };
+
+                    改成：
+                        ethphy1: ethernet-phy@4 {
+                            compatible = "ethernet-phy-ieee802.3-c22";
+                            reg = <4>;
+                            eee-broken-1000t;
+                        };
+
+                6.2 &fec 里的 ethphy2：整块替换
+
+                    NXP 原块：
+                        ethphy2: ethernet-phy@2 {
+                            reg = <2>;
+                            eee-broken-1000t;
+                            reset-gpios = <&pcal6524 16 GPIO_ACTIVE_LOW>;
+                            reset-assert-us = <10000>;
+                            reset-deassert-us = <80000>;
+                            realtek,clkout-disable;
+                        };
+
+                    改成：
+                        ethphy2: ethernet-phy@6 {
+                            reg = <6>;
+                            eee-broken-1000t;
+                        };
+
+                6.3 &flexcan2（373~379）：整个节点替换为
+
+                        &flexcan2 {
+                            status = "disabled";
+                        };
+
+                6.4 新增 &flexcan1 节点：
+
+                        &flexcan1 {
+                            pinctrl-names = "default";
+                            pinctrl-0 = <&pinctrl_flexcan1>;
+                            status = "okay";
+                        };
+
+                6.5 &lpm（386~389）：只改 status 一行
+
+                        - status = "okay";
+                        + status = "disabled";
+
+            7) I2C 外设
+
+                7.1 &lpi2c1（395~441）
+
+                    7.1.1 在 wm8962@1a 节点的末尾 `};` 前加一行：
+                            status = "disabled";
+
+                    7.1.2 新增 rtc 节点：
+                            rtc: rtc@32 {
+                                compatible = "epson,rx8025t";
+                                reg = <0x32>;
+                                status = "okay";
+                            };
+
+                    7.1.3 新增 eeprom 节点：
+                            eeprom: 24c32@50 {
+                                compatible = "atmel,24c32";
+                                reg = <0x50>;
+                                pagesize = <32>;
+                            };
+
+                    7.1.4 新增 typec 节点：
+                            extcon_usbotg1: typec@3d {
+                                compatible = "nxp,ptn5150";
+                                reg = <0x3d>;
+                                interrupt-parent = <&gpio2>;
+                                interrupts = <29 IRQ_TYPE_LEVEL_LOW>;
+                                pinctrl-names = "default";
+                                pinctrl-0 = <&pinctrl_tyint>;
+                                status = "okay";
+                            };
+
+                    7.1.5 新增 sgtl5000 节点：
+                            sgtl5000: audio-codec@a {
+                                compatible = "fsl,sgtl5000";
+                                reg = <0xa>;
+                                #sound-dai-cells = <0>;
+                                clocks = <&sgtl5000_mclk>;
+                                VDDA-supply = <&reg_vdd_3v3>;
+                                VDDIO-supply = <&reg_vdd_3v3>;
+                                VDDD-supply = <&reg_vref_1v8>;
+                            };
+
+                    7.1.6 新增 ov5640 节点：
+                            ov5640_mipi: ov5640_mipi@3c {
+                                compatible = "ovti,ov5640";
+                                reg = <0x3c>;
+                                status = "okay";
+                                pinctrl-names = "default";
+                                pinctrl-0 = <&pinctrl_ov5640_gpio>;
+                                clocks = <&mipi_csi_xtal24m>;
+                                clock-names = "xclk";
+                                csi_id = <0>;
+                                powerdown-gpios = <&gpio4 28 GPIO_ACTIVE_HIGH>;
+                                reset-gpios = <&gpio3 27 GPIO_ACTIVE_LOW>;
+
+                                port {
+                                    isp_out: endpoint {
+                                        remote-endpoint = <&mipi_csi_in>;
+                                        clock-lanes = <0>;
+                                        data-lanes = <1 2>;
+                                    };
+                                };
+                            };
+
+                7.2 &lpi2c2（443~553）
+
+                    7.2.1 删除整个 pcal6524 节点：
+                            pcal6524: gpio@22 { ... };
+
+                    7.2.2 删除 pmic@25 里的这两行：
+                            - interrupt-parent = <&pcal6524>;
+                            - interrupts = <11 IRQ_TYPE_EDGE_FALLING>;
+
+                    7.2.3 修改 pmic@25/regulators 的电压范围（逐项改）：
+                            buck1  regulator-min-microvolt  610000  -> 650000
+                            buck1  regulator-max-microvolt  950000  -> 2237500
+                            buck2  regulator-max-microvolt  670000  -> 2187500
+                            buck4  regulator-min-microvolt  1620000 -> 600000
+                            buck5  regulator-min-microvolt  1620000 -> 600000
+                            buck6  regulator-min-microvolt  1060000 -> 600000
+                            buck6  regulator-max-microvolt  1140000 -> 3400000
+                            ldo1   regulator-min-microvolt  1620000 -> 1600000
+                            ldo1   regulator-max-microvolt  1980000 -> 3300000
+                            ldo4   regulator-max-microvolt  840000  -> 3300000
+
+                    7.2.4 删除整个 adp5585 节点：
+                            adp5585: io-expander@34 { ... };
+
+                    7.2.5 新增 at9555 节点：
+                            at9555: at9555@20 {
+                                compatible = "nxp,pca9555";
+                                reg = <0x20>;
+                                #gpio-cells = <2>;
+                                gpio_base = <130>;
+                                interrupt-controller;
+                                #interrupt-cells = <2>;
+                                status = "okay";
+                            };
+
+                7.3 &lpi2c3（555~692）：整个节点替换为
+
+                        &lpi2c3 {
+                            status = "disabled";
+                        };
+
+                （这会同时删除 adp5585_isp/ap1302/ptn5110/ptn5110_2/
+                  pcf2131 等 NXP EVK 子节点；&iomuxc 中 pinctrl_lpi2c3
+                  也按第 9) 条删除。）
+
+            8) UART / 音频 / SD / 摄像头
+
+                8.1 &lpuart5：只改 status 一行
+                        - status = "okay";
+                        + status = "disabled";
+                   （保留里面 bluetooth 子节点）
+
+                8.2 新增 &lpuart6 节点：
+                        &lpuart6 { /* console */
+                            pinctrl-names = "default";
+                            pinctrl-0 = <&pinctrl_uart6>;
+                            status = "okay";
+                        };
+
+                8.3 新增 &lpuart3 节点：
+                        &lpuart3 {
+                            pinctrl-names = "default";
+                            pinctrl-0 = <&pinctrl_uart3>;
+                            rs485-rx-during-tx;
+                            linux,rs485-enabled-at-boot-time;
+                            status = "okay";
+                        };
+
+                8.4 &sai3：整个节点替换为
+                        &sai3 {
+                            status = "disabled";
+                        };
+
+                8.5 &micfil：只改 status 一行
+                        - status = "okay";
+                        + status = "disabled";
+
+                8.6 &xcvr：只改 status 一行
+                        - status = "okay";
+                        + status = "disabled";
+
+                8.7 &usdhc2：只注释这一行
+                        - vmmc-supply = <&reg_usdhc2_vmmc>;
+                  （cd-gpios 的 00 与 0 等价，保持 NXP 原值即可，不需要改）
+
+                8.8 &usdhc3：整个节点替换为
+                        &usdhc3 {
+                            status = "disabled";
+                        };
+                  （NXP 的 pinctrl/usdhc3_pwrseq/wifi_wake_host 等随整块替换
+                    一起去掉；对应 pinctrl 组在第 9) 条删除。）
+
+            9) &iomuxc（854~1228）
+
+                9.1 删除下面这些 NXP 不再使用的 pinctrl 组（整块删除）：
+                        pinctrl_flexcan2、pinctrl_flexcan2_sleep、
+                        pinctrl_lpi2c3、pinctrl_pcal6524、
+                        pinctrl_usdhc3、pinctrl_usdhc3_100mhz、
+                        pinctrl_usdhc3_200mhz、pinctrl_usdhc3_sleep、
+                        pinctrl_usdhc3_wlan、pinctrl_sai3、pinctrl_sai3_sleep
+
+                9.2 改 pinctrl 标签名（节点体不变）：
+                        - pinctrl_reg_usdhc2_vmmc: regusdhc2vmmcgrp {
+                        + pinctrl_reg_pmic: regusdhc2vmmcgrp {
+                  （这个组当前只在被注释的 reg_usdhc2_vmmc 里引用；
+                    改标签只是与 MYIR 对齐，不影响当前功能。）
+
+                9.3 新增下面 7 个 pinctrl 组（完整代码）：
+
+                        pinctrl_uart3: pinctrluart3 {
+                            fsl,pins = <
+                                MX93_PAD_GPIO_IO14__LPUART3_TX 0x57e
+                                MX93_PAD_GPIO_IO15__LPUART3_RX 0x57e
+                            >;
+                        };
+
+                        pinctrl_flexcan1: flexcan1grp {
+                            fsl,pins = <
+                                MX93_PAD_PDM_BIT_STREAM0__CAN1_RX 0x57e
+                                MX93_PAD_PDM_CLK__CAN1_TX 0x57e
+                            >;
+                        };
+
+                        pinctrl_key: pinctrlkey {
+                            fsl,pins = <
+                                MX93_PAD_CCM_CLKO1__GPIO3_IO26 0x51e
+                            >;
+                        };
+
+                        pinctrl_sysled: pinctrlsysled {
+                            fsl,pins = <
+                                MX93_PAD_SD3_CMD__GPIO3_IO21 0x51e
+                            >;
+                        };
+
+                        pinctrl_tyint: typecint {
+                            fsl,pins = <
+                                MX93_PAD_GPIO_IO29__GPIO2_IO29 0x51e
+                            >;
+                        };
+
+                        pinctrl_uart6: uart6grp {
+                            fsl,pins = <
+                                MX93_PAD_GPIO_IO04__LPUART6_TX 0x57e
+                                MX93_PAD_GPIO_IO05__LPUART6_RX 0x57e
+                            >;
+                        };
+
+                        pinctrl_ov5640_gpio: pinctrl-ov5640-gpio {
+                            fsl,pins = <
+                                MX93_PAD_CCM_CLKO2__GPIO3_IO27 0x57e
+                                MX93_PAD_CCM_CLKO3__GPIO4_IO28 0x57e
+                            >;
+                        };
+
+                9.4 其余 NXP 公共 pinctrl 组保持不动；检查上面保留的每个外设
+                    所引用的 pinctrl 标签都存在。
 
         C.1.4 用 diff 逐项核对（不要直接覆盖）
 
@@ -2920,40 +3143,334 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
     C.2 显示变体 DTS（lvds / hdmi / rgb）
 
-        共同做法：
-            - 三个变体文件都以 imx93-11x11-evk-learn.dts 为基础（修改
-              include），不要重新包含 NXP 的 imx93-11x11-evk.dts；
-            - 复制的是上表对应的 NXP 显示模板/变体模板，随后只按 MYIR
-              硬件差异修改，不整份复制 MYIR 的 hdmi/lvds/rgb 文件。
+        三个变体都先 cp 对应的 NXP 模板，然后按下面步骤逐块修改。
+        每个步骤只做一件事，删除和新增分开写。
 
-        lvds（模板：imx93-11x11-evk-boe-wxga-lvds-panel.dts）：
-            1) 把 #include "imx93-11x11-evk.dts"
-               改为 #include "imx93-11x11-evk-learn.dts"；
-            2) 按 MYIR lvds 差异调整：
-                 lvds_panel compatible -> "myir,7-inch-lvds"
-                 backlight 改为 lvds_backlight（pwm tpm4、亮度表按 MYIR）
-                 新增 &tpm4、&lcdif assigned-clock-rates、&ldb、&ldb_phy
-                 触摸从 NXP 的 lpi2c1/exc80h60 改为 lpi2c2/edt-ft5406@38
-                 及 lvds1_tpcs_pins；
-            3) 删除 NXP 模板里的 adv7535/backlight_lvds/exc80h60 等 EVK 专有节点。
+        C.2.1 LVDS：imx93-11x11-evk-learn-lvds.dts
 
-        hdmi（模板：imx93-11x11-evk-rm67199.dts 的变体结构）：
-            1) 把 #include "imx93-11x11-evk.dts"
-               改为 #include "imx93-11x11-evk-learn.dts"；
-            2) 删除 NXP 模板的 adv7535/rm67199/goodix 触摸节点；
-            3) 按 MYIR 差异添加 &lcdif/&dphy/&dsi、lpi2c2 下
-               lt9611@39（compatible = "myir,lt9611"）和 pinctrl_lt9611；
-               NXP 没有 LT9611 专用模板，不能直接套 NXP adv7535 节点。
+            模板：arch/arm64/boot/dts/freescale/imx93-11x11-evk-boe-wxga-lvds-panel.dts
 
-        rgb（模板：imx93-9x9-qsb-ontat-wvga-panel.dts 的 parallel_disp_fmt 结构）：
-            1) 把 #include "imx93-9x9-qsb.dts"
-               改为 #include "imx93-11x11-evk-learn.dts"；
-            2) 删除 NXP 模板中的 ontat panel/backlight/reg_rpi_3v3 等
-               9x9 EVK 专有节点；
-            3) 按 MYIR 差异添加 panel("myirtft_panel_7inch")、&lcdif、
-               &mediamix、&parallel_disp_fmt、lpi2c2 触摸 edt-ft5406@38、
-               rgb_tpcs_pins 和 pinctrl_lcdif，并按 MYIR 禁用 lpuart3/lpuart6
-               的引脚冲突。
+                cd ~/project/hub/linux-imx
+                cp arch/arm64/boot/dts/freescale/imx93-11x11-evk-boe-wxga-lvds-panel.dts \
+                   arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-lvds.dts
+
+            1) 修改 include：
+                    - #include "imx93-11x11-evk.dts"
+                    + #include "imx93-11x11-evk-learn.dts"
+
+            2) 删除下面这些 NXP 模板块（整块删除）：
+                    &adv7535 { ... };
+                    &backlight_lvds { ... };
+                    &dphy { ... };
+                    &dsi { ... };
+                    &lpi2c1 { exc80h60: touch@2a { ... }; };
+                    &iomuxc 里的 pinctrl_ctp_int 组
+
+            3) 用下面完整内容替换模板顶层 `/ { lvds_panel { ... }; };`：
+
+                    / {
+                        model = "NXP i.MX93 11X11 EVK board Learn LVDS";
+
+                        lvds_backlight: lvds_backlight {
+                            compatible = "pwm-backlight";
+                            pwms = <&tpm4 0 100000 0>;
+                            status = "okay";
+                            brightness-levels = <0 1 2 3 4 5 6 7 8 9
+                                                 10 11 12 13 14 15 16 17 18 19
+                                                 20 21 22 23 24 25 26 27 28 29
+                                                 30 31 32 33 34 35 36 37 38 39
+                                                 40 41 42 43 44 45 46 47 48 49
+                                                 50 51 52 53 54 55 56 57 58 59
+                                                 60 61 62 63 64 65 66 67 68 69
+                                                 70 71 72 73 74 75 76 77 78 79
+                                                 80 81 82 83 84 85 86 87 88 89
+                                                 90 91 92 93 94 95 96 97 98 99
+                                                 100>;
+                            default-brightness-level = <80>;
+                        };
+
+                        lvds_panel {
+                            compatible = "myir,7-inch-lvds";
+                            backlight = <&lvds_backlight>;
+                            status = "okay";
+                            port {
+                                panel_lvds_in: endpoint {
+                                    remote-endpoint = <&lvds_out>;
+                                };
+                            };
+                        };
+                    };
+
+            4) 删除模板里的 &lcdif 块，替换为：
+
+                    &lcdif {
+                        assigned-clock-rates = <498000000>, <71142857>, <400000000>, <133333333>;
+                        status = "okay";
+                    };
+
+            5) 新增 &tpm4 节点：
+
+                    &tpm4 {
+                        status = "okay";
+                    };
+
+            6) 保留模板里的 &ldb 和 &ldb_phy 两个块不变。
+
+            7) 新增触摸节点（放到 &lpi2c2 内）：
+
+                    &lpi2c2 {
+                        edt-ft5x06-1@38 {
+                            compatible = "edt,edt-ft5406";
+                            reg = <0x38>;
+                            pinctrl-names = "default";
+                            pinctrl-0 = <&lvds1_tpcs_pins>;
+                            interrupt-parent = <&gpio3>;
+                            interrupts = <25 IRQ_TYPE_EDGE_FALLING>;
+                            reset-gpios = <&at9555 7 GPIO_ACTIVE_LOW>;
+                            touchscreen-size-x = <1024>;
+                            touchscreen-size-y = <600>;
+                            status = "okay";
+                        };
+                    };
+
+            8) 在 &iomuxc 里新增：
+
+                    lvds1_tpcs_pins: lvds1tpcspins {
+                        fsl,pins = <
+                            MX93_PAD_SD3_DATA3__GPIO3_IO25 0x57e
+                        >;
+                    };
+
+        C.2.2 HDMI：imx93-11x11-evk-learn-hdmi.dts
+
+            模板：arch/arm64/boot/dts/freescale/imx93-11x11-evk-rm67199.dts
+
+                cd ~/project/hub/linux-imx
+                cp arch/arm64/boot/dts/freescale/imx93-11x11-evk-rm67199.dts \
+                   arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-hdmi.dts
+
+            1) 修改 include：
+                    - #include "imx93-11x11-evk.dts"
+                    + #include "imx93-11x11-evk-learn.dts"
+
+            2) 删除模板里的这些 NXP 块（整块删除）：
+                    &adv7535 { ... };
+                    /delete-node/ &dsi_to_adv7535;
+                    /delete-node/ &adv7535_to_dsi;
+                    &dsi { panel@0 { ... }; ports { ... }; };
+                    &lpi2c1 { touchscreen@14 { ... }; };
+
+            3) 新增顶层 model：
+
+                    / {
+                        model = "NXP i.MX93 11X11 EVK board Learn HDMI";
+                    };
+
+            4) 用下面内容替换模板 &lcdif 块：
+
+                    &lcdif {
+                        status = "okay";
+                        assigned-clock-rates = <445333333>, <148444444>, <400000000>, <133333333>;
+                    };
+
+            5) 新增 &dphy 节点：
+
+                    &dphy {
+                        status = "okay";
+                    };
+
+            6) 新增 &dsi 节点：
+
+                    &dsi {
+                        status = "okay";
+
+                        ports {
+                            #address-cells = <1>;
+                            #size-cells = <0>;
+
+                            hdmi: port@1 {
+                                reg = <1>;
+
+                                mipi_dsi_bridge1_out: endpoint {
+                                    remote-endpoint = <&lt9611_1_in>;
+                                };
+                            };
+                        };
+                    };
+
+            7) 新增 LT9611 HDMI 桥节点（放到 &lpi2c2 内）：
+
+                    &lpi2c2 {
+                        status = "okay";
+
+                        hdmi@39 {
+                            compatible = "myir,lt9611";
+                            pinctrl-names = "default";
+                            pinctrl-0 = <&pinctrl_lt9611>;
+                            vdd-supply = <&reg_vddio_1v8>;
+                            vcc-supply = <&reg_vdd_3v3>;
+                            reg = <0x39>;
+                            reset-gpios = <&at9555 9 GPIO_ACTIVE_HIGH>;
+                            enable-gpios = <&at9555 13 GPIO_ACTIVE_HIGH>;
+                            interrupts-extended = <&gpio3 23 IRQ_TYPE_EDGE_FALLING>;
+                            status = "okay";
+
+                            ports {
+                                #address-cells = <1>;
+                                #size-cells = <0>;
+
+                                hdmi_disp: port@0 {
+                                    reg = <0>;
+
+                                    lt9611_1_in: endpoint {
+                                        remote-endpoint = <&mipi_dsi_bridge1_out>;
+                                    };
+                                };
+                            };
+                        };
+                    };
+
+            8) 在 &iomuxc 里新增：
+
+                    pinctrl_lt9611: pinctrl9611 {
+                        fsl,pins = <
+                            MX93_PAD_SD3_DATA1__GPIO3_IO23 0x57e
+                        >;
+                    };
+
+        C.2.3 RGB：imx93-11x11-evk-learn-rgb.dts
+
+            模板：arch/arm64/boot/dts/freescale/imx93-9x9-qsb-ontat-wvga-panel.dts
+
+                cd ~/project/hub/linux-imx
+                cp arch/arm64/boot/dts/freescale/imx93-9x9-qsb-ontat-wvga-panel.dts \
+                   arch/arm64/boot/dts/freescale/imx93-11x11-evk-learn-rgb.dts
+
+            1) 修改 include：
+                    - #include "imx93-9x9-qsb.dts"
+                    + #include "imx93-11x11-evk-learn.dts"
+
+            2) 删除模板里的顶层 backlight/panel 块：
+                    / { backlight: backlight { ... }; panel: panel { ... }; };
+
+            3) 删除模板里的 &sai3 { status = "disabled"; };
+
+            4) 新增顶层 `/ { ... }` 块：
+
+                    / {
+                        model = "NXP i.MX93 11X11 EVK board Learn RGB";
+
+                        panel {
+                            compatible = "myirtft_panel_7inch";
+                            power-supply = <&reg_vdd_3v3>;
+                            enable-gpios = <&gpio1 10 GPIO_ACTIVE_HIGH>;
+
+                            port {
+                                panel_in: endpoint {
+                                    remote-endpoint = <&display_out>;
+                                };
+                            };
+                        };
+                    };
+
+            5) 用下面内容替换模板 &lcdif 块：
+
+                    &lcdif {
+                        status = "okay";
+                        assigned-clock-rates = <445333333>, <148444444>, <400000000>, <133333333>;
+                    };
+
+            6) 删除模板里的 &media_blk_ctrl 块，改为新增 &mediamix：
+
+                    &mediamix {
+                        status = "okay";
+                    };
+
+            7) 用下面内容替换模板 &parallel_disp_fmt 块：
+
+                    &parallel_disp_fmt {
+                        pinctrl-names = "default";
+                        pinctrl-0 = <&pinctrl_lcdif>;
+                        status = "okay";
+
+                        ports {
+                            port@1 {
+                                reg = <1>;
+
+                                display_out: endpoint {
+                                    remote-endpoint = <&panel_in>;
+                                };
+                            };
+                        };
+                    };
+
+            8) 新增 RGB 触摸节点（放到 &lpi2c2 内）：
+
+                    &lpi2c2 {
+                        edt-ft5x06-1@38 {
+                            compatible = "edt,edt-ft5406";
+                            reg = <0x38>;
+                            pinctrl-names = "default";
+                            pinctrl-0 = <&rgb_tpcs_pins>;
+                            interrupt-parent = <&gpio2>;
+                            interrupts = <28 IRQ_TYPE_EDGE_FALLING>;
+                            reset-gpios = <&at9555 2 GPIO_ACTIVE_LOW>;
+                            touchscreen-size-x = <1024>;
+                            touchscreen-size-y = <600>;
+                            status = "okay";
+                        };
+                    };
+
+            9) 在 &iomuxc 里新增：
+
+                    rgb_tpcs_pins: rgbtpcspins {
+                        fsl,pins = <
+                            MX93_PAD_GPIO_IO28__GPIO2_IO28 0x51e
+                        >;
+                    };
+
+                    pinctrl_lcdif: lcdifgrp {
+                        fsl,pins = <
+                            MX93_PAD_GPIO_IO00__MEDIAMIX_DISP_CLK       0x31e
+                            MX93_PAD_GPIO_IO01__MEDIAMIX_DISP_DE        0x31e
+                            MX93_PAD_GPIO_IO02__MEDIAMIX_DISP_VSYNC     0x31e
+                            MX93_PAD_GPIO_IO03__MEDIAMIX_DISP_HSYNC     0x31e
+                            MX93_PAD_GPIO_IO04__MEDIAMIX_DISP_DATA00    0x31e
+                            MX93_PAD_GPIO_IO05__MEDIAMIX_DISP_DATA01    0x31e
+                            MX93_PAD_GPIO_IO06__MEDIAMIX_DISP_DATA02    0x31e
+                            MX93_PAD_GPIO_IO07__MEDIAMIX_DISP_DATA03    0x31e
+                            MX93_PAD_GPIO_IO08__MEDIAMIX_DISP_DATA04    0x31e
+                            MX93_PAD_GPIO_IO09__MEDIAMIX_DISP_DATA05    0x31e
+                            MX93_PAD_GPIO_IO10__MEDIAMIX_DISP_DATA06    0x31e
+                            MX93_PAD_GPIO_IO11__MEDIAMIX_DISP_DATA07    0x31e
+                            MX93_PAD_GPIO_IO12__MEDIAMIX_DISP_DATA08    0x31e
+                            MX93_PAD_GPIO_IO13__MEDIAMIX_DISP_DATA09    0x31e
+                            MX93_PAD_GPIO_IO14__MEDIAMIX_DISP_DATA10    0x31e
+                            MX93_PAD_GPIO_IO15__MEDIAMIX_DISP_DATA11    0x31e
+                            MX93_PAD_GPIO_IO16__MEDIAMIX_DISP_DATA12    0x31e
+                            MX93_PAD_GPIO_IO17__MEDIAMIX_DISP_DATA13    0x31e
+                            MX93_PAD_GPIO_IO18__MEDIAMIX_DISP_DATA14    0x31e
+                            MX93_PAD_GPIO_IO19__MEDIAMIX_DISP_DATA15    0x31e
+                            MX93_PAD_GPIO_IO20__MEDIAMIX_DISP_DATA16    0x31e
+                            MX93_PAD_GPIO_IO21__MEDIAMIX_DISP_DATA17    0x31e
+                            MX93_PAD_GPIO_IO22__MEDIAMIX_DISP_DATA18    0x51e
+                            MX93_PAD_GPIO_IO23__MEDIAMIX_DISP_DATA19    0x51e
+                            MX93_PAD_GPIO_IO24__MEDIAMIX_DISP_DATA20    0x51e
+                            MX93_PAD_GPIO_IO25__MEDIAMIX_DISP_DATA21    0x51e
+                            MX93_PAD_GPIO_IO26__MEDIAMIX_DISP_DATA22    0x51e
+                            MX93_PAD_GPIO_IO27__MEDIAMIX_DISP_DATA23    0x51e
+                        >;
+                    };
+
+            10) 新增引脚冲突处理（放在文件末尾）：
+
+                    &lpuart6 {
+                        status = "disabled";
+                    };
+
+                    &lpuart3 {
+                        status = "disabled";
+                    };
 
     C.3 Kernel defconfig：imx93-11x11-evk-learn_defconfig
 
