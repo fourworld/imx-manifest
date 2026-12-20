@@ -2732,7 +2732,12 @@ ahab.cfg 创建命令（末尾必须有换行）：
     3) 不写 UBOOT_CONFIG_FRAGMENT:append：
        当前 Yocto 代码里找不到消费 UBOOT_CONFIG_FRAGMENT 的逻辑，它不参与
        最终配置；真正生效的是 SRC_URI 里的 ahab.cfg。删掉避免误导。
-    4) 保留官方和其他层对 u-boot 的 append；它们仍会叠加。
+    4) 保留官方和其他层对 u-boot 的 append；它们仍会叠加；
+    5) ahab.cfg 只有一行 CONFIG_AHAB_BOOT=y：
+       i.MX93 启动时由 Boot ROM/ELE 验证 Bootloader 容器；U-Boot 需要
+       打开 CONFIG_AHAB_BOOT 才能在启动 Linux 时校验 AHAB 格式的内核
+       容器（os_cntr_signed*.bin）。所以它要和 4.9 的 imx-boot 签名、
+       kernel container 签名一起考虑，单独打开或单独签名都不完整。
 
 #### 4.2.4 怎么验证
 
@@ -3517,6 +3522,34 @@ MYIR swupdate.cfg 内容：
     };
 swu_public.pem 是 9 行测试公钥（来自 MYIR），量产必须替换。
 
+为什么这样做（MYIR OTA 文档依据）：
+
+    ~/project/doc/myir/应用笔记/MYD-LMX9X OTA应用笔记.pdf 说明：
+        - eMMC 使用 A/B 对称根文件系统，U-Boot env 用 boot_limit 限制启动
+          重试次数，mmcbootpart / mmcbootpart_back 记录当前/备份启动分区；
+        - 文档示例的分区是 p1 内核+dtb、p2/p3 为 A/B 根文件系统，开机由
+          /etc/myir-swupdate.sh 根据当前根分区写 SWUPDATE_ARGS（文档版本写
+          /etc/myir-swupdate.cfg，选择 -e stable,main / stable,alt）；
+        - 注意：meta-myir 最终 HEAD 已改成 4 分区（p1 BOOT_A、p2 ROOT_A、
+          p3 BOOT_B、p4 ROOT_B，ROOTFS_A_PART=2、ROOTFS_B_PART=4），并由
+          同一脚本生成 /etc/swupdate/conf.d/99-myir-swupdate.conf（选择
+          dualA_to_dualB / dualB_to_dualA）。learn 以最终 HEAD 的四分区和
+          conf.d 写法为准，不能照 OTA 文档里的 p3/旧路径写死；
+        - SWUpdate 使用 /etc/swupdate.cfg、sw-description 描述升级包，并可
+          对 .swu 包做签名校验；.swu 示例用 cpio 打包，generate_swu.sh 中
+          openssl dgst -sha256 -sign 那一行是示例（文档里默认是注释状态，
+          需要自动签名时要按文档启用）。
+
+    因此 learn 版本保持与 MYIR 相同的 SWUpdate 行为：
+        - 仍安装到固定契约路径 /etc/swupdate.cfg、/etc/swu_public.pem、
+          /etc/hwrevision、/etc/sw-versions、/etc/fw_env.config，保证
+          SWUpdate 本身、board-info 运行脚本和 .swu 的校验约定一致；
+        - defconfig 只照 MYIR 在官方 meta-swupdate-imx defconfig 末尾追加的
+          5 行（CONFIG_SIGALG_RAWRSA=y、CONFIG_DOWNLOAD_SSL=y，关闭 GPG/
+          RSAPSS），让 SWUpdate 使用与 MYIR .swu 签名/HTTP(S) 下载方式匹配
+          的配置；首次同步不改算法，量产再按自己的密钥和包格式统一调整；
+        - 测试公钥 learn-swu_public.pem 只用于学习验证，量产必须替换。
+
 #### 4.8.3 meta-learn 怎么做
 
 
@@ -3736,16 +3769,122 @@ MYIR 原逻辑的问题：
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_hdmi_img.txt
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_lvds_img.txt
     meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_rgb_img.txt
-（这 6 个 csf_*.txt 是 MYIR 的签名模板材料，官方层没有对应模板文件；
- 只能从
- ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/
- 复制，内容不变；cst-signing-tools-learn 也会部署同样的文件到
- ${DEPLOY_DIR_IMAGE}/cst-signing-learn/。复制命令：）
+为什么直接使用 MYIR 的 6 个 csf_*.txt：
+
+    1) 没有官方模板可用：
+       - 官方 meta-imx/meta-freescale 中没有 AHAB 签名 CSF 模板；
+       - ~/project/doc/nxp/AN14902.pdf 是 HAB4 CSF 定义，明确写着只覆盖
+         HAB 4.x；它讲的是 0xD4/0xBE/0xCA 等 HAB4 tag/命令、key slot、
+         SRK fuse 等，而 MYIR 的 CSF 是 [Header] Target = AHAB，字段和
+         容器格式不同，不能按 AN14902 改写；
+       - ~/project/doc/nxp/AN14471.pdf 讲 CST + HSM 做代码签名，确认 CST
+         支持 HAB/AHAB、依赖 PKI/证书/私钥/CMS 签名、私钥不能暴露；
+         它举的是 i.MX RT1170 的 HAB 例子，不是 i.MX93 AHAB CSF 模板；
+       - ~/project/doc/nxp/LF6.12.49_2.2.0-docs/RM00284_ELE_HSM_API.pdf
+         是 ELE HSM 运行时 API，不是 CST 命令行或 CSF 文件格式文档；
+       - 所以本地资料中没有可以直接替代 MYIR csf_*.txt 的 i.MX93 AHAB
+         官方模板。MYIR 的 6 个文件与 MYIR 的 imx-mkimage/U-Boot 流程
+         配套，MYIR 的 imx-boot 配方就是按这些文件名和 Offsets 调 CST；
+    2) 直接沿用、内容不改，是为了保持与 imx-mkimage 生成的容器完全匹配：
+       CSF 里的 File/Offsets 是二进制层面的约定，偏移或容器头位置猜错
+       一个值就会导致签名写错位置或安全启动验签失败；
+    3) 我们的适配只放在 bbappend 层：改 dtb 后缀推导、产物名、路径、
+       cst 缺失报错等；不改 CSF 里的 Target/Version/Source/Offsets，
+       也不自己编造 AHAB 字段。
+
+复制命令（内容不变；cst-signing-tools-learn 也会部署同样的文件到
+${DEPLOY_DIR_IMAGE}/cst-signing-learn/）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files
     cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/csf_*.txt \
        sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files/
+
+6 个 CSF 文件逐项解释（为什么这样写）：
+
+    6 个文件的开头都相同：
+        [Header]
+        Target = AHAB
+        Version = 1.0
+
+        [Install SRK]
+        File = "crts/SRK_1_2_3_4_table.bin"
+        Source = "crts/SRK1_sha384_secp384r1_v3_usr_crt.pem"
+        Source index = 0
+        Source set = OEM
+        Revocations = 0x0
+
+    字段/段落                 值                                  作用与原因
+    ------------------------- ----------------------------------- ----------------------------------------------
+    [Header] Target           AHAB                                i.MX93 走 AHAB/ELE 启动；CST 4.0.1
+                                                                  用 AHAB 语法签容器，不能用
+                                                                  AN14902 的 HAB4 命令
+    [Header] Version          1.0                                 MYIR 的 CST 4.0.1 示例格式统一为
+                                                                  AHAB CSF 1.0，且 MYIR 没有启用
+                                                                  容器 v2 的新 flags；照抄即可，
+                                                                  不要自行改版本
+    [Install SRK] File        crts/SRK_1_2_3_4_table.bin          srktool 用 4 个 SRK 证书生成的
+                                                                  SRK table；芯片用其中公钥验证
+                                                                  签名，并与烧进 fuse 的
+                                                                  SRK_1_2_3_4_fuse.bin 对应
+    [Install SRK] Source      crts/SRK1_sha384_secp384r1_v3_usr_crt.pem
+                                                                  指定用哪把 SRK 公钥证书验证；
+                                                                  CST 在本地用 keys/ 中配对私钥
+                                                                  生成 CMS 签名
+    Source index               0                                   选 SRK table 中第 1 个 SRK
+                                                                  （0..3），必须与 Source 对应
+    Source set                 OEM                                 使用 OEM SRK fuse 集（客户自己
+                                                                  的 SRK），不是 NXP 出厂密钥集；
+                                                                  量产时需把 OEM SRK hash 烧进
+                                                                  fuse
+    Revocations                0x0                                 不吊销任何 SRK；4 个 bit 对应
+                                                                  SRK1..4，只有确实要吊销某把
+                                                                  SRK 时才改
+    [Authenticate Data] File   flash.bin                           SPL/U-Boot 顶层启动容器
+                               flash_os.bin（及 hdmi/lvds/rgb）    对应 DTB 的 Linux kernel+DTB 容器
+                               u-boot-atf-container.img            ATF/U-Boot 中间容器
+    Offsets                    0x400 0x490（boot）                 来自 imx-mkimage 打印的第一个
+                                                                  “CST: CONTAINER ...” 偏移和第二个
+                                                                  “Signature Block: offset” 偏移；
+                                                                  boot 容器在 imx-boot 文件中从
+                                                                  0x400 开始
+                               0x0 0x110（kernel）                 内核容器从文件 0 开始，头部+镜像
+                                                                  数组布局对应签名块在 0x110
+                               0x0 0x190（uboot-atf）              ATF/U-Boot 容器从 0 开始，容器布局
+                                                                  对应签名块在 0x190
+
+    为什么 boot 签名要分两步：
+        - imx-mkimage 先做出 flash.bin（顶层 SPL 容器），再通过
+          append_container 把 u-boot-atf-container.img 追加到后面；
+        - u-boot-atf-container.img 是独立容器，必须先用
+          csf_uboot_atf.txt 签名并替换原中间文件；
+        - 重新追加后再用 csf_boot_image.txt 签最终 flash.bin，得到
+          signed-flash.bin；
+        - 只签其中一个会导致另一个容器没有有效签名，安全启动链不完整。
+
+    为什么 Linux 内核也要签：
+        - secure-boot 打开后，machine 的 SECURE_BOOT_FILES 把
+          os_cntr_signed*.bin 加入 IMAGE_BOOT_FILES；
+        - U-Boot 打开 CONFIG_AHAB_BOOT 后，启动 Linux 前会校验这些 AHAB
+          容器；每个 DTB（基础/hdmi/lvds/rgb）对应一个容器和一个 CSF。
+
+    运行 CST 时的路径为什么这样安排：
+        - CSF 里写的是相对路径 crts/... 和 File = flash.bin；
+        - 所以 bbappend 在 BOOT_STAGING 中创建
+          keys -> cst-signing-learn/keys、crts -> cst-signing-learn/crts
+          两个符号链接，并先 cd BOOT_STAGING 再执行 cst；这样既不用把
+          私钥复制进 staging，也能让相对路径生效；
+        - cst -i <csf> -o <输出> 读取 CSF 和 File 指定的容器，用 keys/
+          中的私钥签名，把签名块写入输出文件；输入容器本身不被覆盖。
+
+    密钥/证书目录的作用与边界：
+        - crts/ 放公钥证书、SRK table、SRK fuse bin；keys/ 放私钥、
+          key_pass.txt 和生成脚本；CST 本地签名两者都需要；
+        - keys/ crts/ linux64/ 只部署到 ${DEPLOY_DIR_IMAGE}/cst-signing-learn，
+          供 imx-boot 在构建期签名使用；recipe 不 do_install，不会进 rootfs；
+        - 这些是 MYIR 提供的开发/学习密钥；Source set = OEM 只是选择
+          OEM 信任集，并不等于已经烧 fuse。真正启用安全启动前必须确认
+          SRK fuse 烧写和密钥替换，不能随意烧 OTP/fuse。
 
 bbappend 创建命令（复制执行）：
 
@@ -4139,6 +4278,69 @@ recipe 关键点：
     部署到 ${DEPLOYDIR}/cst-signing/；
     addtask deploy after do_unpack before do_build。
 
+为什么直接使用 MYIR 的 cst-signing-tools 材料：
+
+    1) 官方没有对应 recipe，也没有可直接套用的 i.MX93 AHAB CSF 模板：
+       - NXP 的 CST 是单独发布的工具包，不在 meta-imx/meta-freescale 中；
+       - 本地资料中：
+           ~/project/doc/nxp/AN14471.pdf
+               说明 CST 可用于 HAB/AHAB 签名、需要 PKI/证书/私钥/CMS，
+               但示例平台是 i.MX RT1170，不能当 i.MX93 模板；
+           ~/project/doc/nxp/AN14902.pdf
+               是 HAB4 CSF 规范，明确只覆盖 HAB 4.x，不能用于
+               MYIR 的 Target = AHAB 文件；
+           ~/project/doc/nxp/LF6.12.49_2.2.0-docs/RM00284_ELE_HSM_API.pdf
+               是 ELE HSM 运行时 API，不是 CST CLI/CSF 模板；
+       - MYIR 最终版（提交 922e0f02a3）已经放弃在线拉 cst-tools 现场生成
+         密钥，改为本地 crts-key.tar.gz + 本地 csf_*.txt；这是一套自包含、
+         离线、与 MYIR imx-boot 配方配套的材料，直接复用风险最低。
+
+    2) 材料逐项用途：
+       linux64/bin/cst
+           CST 4.0.1（Release_Notes.txt 标 June 2025），支持 HAB4/AHAB；
+           使用 -i 读 CSF 文本、-o 输出签名后的容器。同目录还有 srktool、
+           ahab_pki_tree、ahab_image_verifier、hab_csf_parser 等工具；
+           recipe 当前只调用 cst，其余保留供排查/后续换密钥使用。
+       crts/
+           公钥证书（SRK1..4 的 .pem/.der）、SRK_1_2_3_4_table.bin
+           （SRK table）、SRK_1_2_3_4_fuse.bin（SRK hash fuse 数据）。
+           csf_*.txt 里的 crts/... 相对路径就是指向这里。
+       keys/
+           私钥（与 crts/ 中证书配对）、key_pass.txt、PKI 生成脚本
+           （ahab_pki_tree.sh 等）。CST 签名时在本地读取私钥，私钥不会
+           写进签名镜像。
+       csf_*.txt
+           6 个 CSF 描述文件，字段含义和偏移解释见 4.9.3。
+       Release_Notes.txt、Software_Content_Register_CST.txt
+           证明工具包版本为 CST 4.0.1 及组件许可证来源；Release_Notes
+           提示预编译二进制按 Ubuntu 20.04 的 glibc 链接，较新构建机若
+           出现 GLIBC_2.xx not found，需要兼容 host 或自行重编译 CST。
+
+    3) 为什么 recipe 只做部署、不做编译/安装：
+       - cst 是预编译的 x86_64 工具，不需要交叉编译；构建阶段只把它和
+         证书/密钥/CSF 放到 ${DEPLOY_DIR_IMAGE}/cst-signing-learn，供
+         imx-boot 的 do_compile 调用；
+       - do_compile/do_install 设 noexec 且不打包进 rootfs，避免签名私钥
+         进入目标镜像；
+       - 与 MYIR 的差异只在构建适配：S 改为 ${UNPACKDIR}/crts-key、
+         do_deploy 从 ${UNPACKDIR} 取 txt、部署目录改 cst-signing-learn；
+         签名材料内容保持不变。
+
+    4) 为什么用 MYIR 的固定开发密钥而不是构建时重新生成：
+       - 现有 csf_*.txt 引用的 SRK table/证书/私钥是一套完整配对；
+         如果构建时随机生成密钥而不改 CSF 和烧写流程，会与镜像内的
+         SRK table、fuse 文件及板端 fuse 不一致；
+       - 首次同步目标是先把构建和签名流程打通，密钥轮换/量产 PKI 是
+         单独的安全任务（见 4.12.3 安全提醒），不要混在首次同步里。
+
+安全边界（必须理解）：
+    - keys/ 和 key_pass.txt 是私钥材料，crts-key.tar.gz 已包含它们；
+      学习仓库里必须用 .git/info/exclude 隔离，不能推到公开远端；
+    - 这套 SRK/证书是 MYIR 参考材料，只适合学习/验证；量产要生成自己的
+      PKI，替换 keys/、crts/ 以及 CSF 中对应的 Source/Source index（如
+      变化），并把新的 SRK hash 烧进 fuse。烧 fuse 前务必确认流程，错误
+      fuse 会导致板子无法再验证其他密钥。
+
 #### 4.12.2 meta-learn 怎么做
 
 
@@ -4251,9 +4453,11 @@ recipe 创建命令（复制执行）：
     ls tmp/work/*/cst-signing-tools-learn/*/sources-unpack/
     bitbake cst-signing-tools-learn
     find tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn -maxdepth 2
+    tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
 
 期望：unpack 目录下有 crts-key/ 以及 csf_*.txt；部署目录有
-cst-signing-learn/{keys,crts,linux64} 和 csf_*.txt 等文件。
+cst-signing-learn/{keys,crts,linux64} 和 csf_*.txt 等文件；
+cst --version 输出包含 Code Signing Tool Version: 4.0.1。
 
 安全提醒：
     - learn-crts-key.tar.gz 内含私钥和 key_pass.txt，只放在本地/内部
@@ -4578,6 +4782,45 @@ MYIR recipe 关键点：
 poky/meta/conf/distro/include/init-manager-systemd.inc 把 ROOT_HOME 设为
 "/root"，所以 ${ROOT_HOME}/... 实际落在 /root/，与脚本里的 /root/... 一致。
 
+MYIR 文档依据（为什么这样烧录，只读参考）：
+
+    ~/project/doc/myir/MYD-LMX9X量产指导文件.pdf
+        - TF 卡容量不少于 8GB；
+        - 将 myir-image-burn-myd-lmx9x.wic.zst 用 zstd -d 解压后，用
+          Win32DiskImager 写入 TF 卡；
+        - 插到开发板 TF 卡槽 J6，SW2[3:0] 设为 TF Card 启动（ARM 侧 0000，
+          M 核侧 1001），上电后自动烧录 eMMC；
+        - 可接 A55 Debug 串口 J14 查看烧录状态；完成后下电，SW2[3:0]
+          改为 eMMC 启动（ARM 侧 0001，M 核侧 1011）再上电；
+        - 这是批量生产方式：烧录镜像本身必须是一个能从 TF 启动的完整
+          系统，里面包含烧录脚本、imx-boot、kernel/dtb 和 rootfs 镜像，
+          而不是把 .wic 直接写到板载 eMMC。
+    ~/project/doc/myir/MYD-LMX9X_Linux软件开发指南.pdf
+        - 文档用 bitbake myir-image-burn 生成
+          myir-image-burn-myd-lmx9x.wic.zst；learn 中对应
+          core-image-burn-learn（见 5.2）；
+        - 文档给出的单独更新 imx-boot 命令：
+              eMMC：
+                  echo 0 > /sys/block/mmcblk0boot0/force_ro
+                  dd if=imx-boot of=/dev/mmcblk0boot0
+              SD/TF：
+                  dd if=imx-boot of=/dev/mmcblk1 bs=1k seek=32
+          说明 imx-boot 在 eMMC 上写 boot0 分区、在 SD/TF 上写到启动
+          偏移；factory 烧录脚本也是把 /root/mfgimage/imx-boot 写到对应
+          eMMC boot 区域/分区，思路一致。
+    ~/project/doc/nxp/LF6.12.49_2.2.0-docs/UG10163_i.MX_Linux_User's_Guide.pdf
+        - 提供 NXP 通用烧录参考：UUU >= 1.5.220、
+          uuu -b emmc_all <bootloader> <rootfs.wic>，以及 SD .wic 写卡；
+        - 它面向 NXP 参考板/串行下载流程，不能把其中的拨码开关设置直接
+          用到 MYIR 底板；MYIR 底板使用上面的 SW2[3:0] 表。
+    ~/project/doc/nxp/MCIMX93EVKUM.pdf
+        - NXP MCIMX93-EVK 的 SW1301 启动模式表（eMMC/SD/串行下载）与
+          MYIR 底板 SW2[3:0] 编号和取值不同，学习/烧录时不要混用。
+
+MYIR 的两份文档说明的是烧录操作流程，没有公开 burn_emmc_*.sh 的内部
+实现；脚本实现来自 meta-myir 的参考文件，所以 5.3.2 原样复制脚本，只
+改 MYD_NAME 做命名迁移。
+
 #### 5.3.2 meta-learn 怎么做
 
 
@@ -4750,7 +4993,15 @@ fac-burn-learn.service 创建命令：
        此时 SRC_URI 会引用 home/root/burn_emmc_${MACHINE}_dual.sh，
        recipe 会根据新 DUAL_ROOTFS 重新解析。
     5) MYIR 脚本里的拼写/检查问题（echo faild、双分区 check_rootfs 只打印
-       不比较等）不在首次同步中修改，作为单独提交处理，见 7.8。
+       不比较等）不在首次同步中修改，作为单独提交处理，见 7.8；
+    6) fac-burn-learn.service 沿用 MYIR 的 Type=oneshot 和
+       After=psplash-quit.service：烧录是一次性任务，且排在启动画面结束
+       之后，避免抢显示/日志；ExecStart 改为 /root/fac-burn-learn.sh，
+       与 recipe 安装路径一致；
+    7) recipe 把 imx-boot、kernel_dtb、rootfs-full.ext4 放进
+       /root/mfgimage/，是因为 MYIR 私有脚本里已经写死了这些路径；
+       do_install[depends] 先等 ROOTFS_IMAGE、kernel、imx-boot 部署，
+       再把这些产物装进烧录镜像的 rootfs，保证服务启动时文件已齐全。
 
 #### 5.3.3 怎么验证
 
@@ -5207,6 +5458,23 @@ recipe 创建命令（复制执行）：
         board-info/myir-swupdate.sh
         board-info/sw-versions
 官方对应：无（SWUpdate 的固定契约路径来自 meta-swupdate 及层内约定）。
+
+MYIR 文档依据（为什么这些文件存在）：
+    ~/project/doc/myir/应用笔记/MYD-LMX9X OTA应用笔记.pdf 说明：
+        - U-Boot env 使用 boot_limit/mmcbootpart/mmcbootpart_back 管理 A/B
+          启动槽；文档示例是 p1 内核+dtb、p2/p3 为 A/B 根文件系统，最终
+          HEAD 改为 p1 BOOT_A、p2 ROOT_A、p3 BOOT_B、p4 ROOT_B，
+          ROOTFS_A_PART=2、ROOTFS_B_PART=4；
+        - /etc/myir-swupdate.sh 在开机时根据当前根分区（最终 HEAD）生成
+          /etc/swupdate/conf.d/99-myir-swupdate.conf，选择
+          dualA_to_dualB 或 dualB_to_dualA（文档旧版写 /etc/myir-swupdate.cfg）；
+        - /etc/hwrevision、/etc/sw-versions 供 SWUpdate 校验硬件兼容性
+          和软件版本；/etc/swupdate.cfg、/etc/swu_public.pem 用于签名校验；
+        - 因此 learn 版本只改脚本名/配置名，保持 /etc/hwrevision、
+          /etc/sw-versions、/etc/swupdate.cfg、/etc/swu_public.pem、
+          /etc/fw_env.config 等固定契约路径不变；服务改为 Type=oneshot、
+          Before=swupdate.service，是为了保证 swupdate.service 读取配置之前
+          99-learn-swupdate.conf 已经生成。
 
 新文件：
     meta-learn/recipes-core/board-info-learn/board-info-learn.bb

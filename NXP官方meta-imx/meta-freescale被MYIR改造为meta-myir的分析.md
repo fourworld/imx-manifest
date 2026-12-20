@@ -2575,6 +2575,97 @@ ahab.cfg：
     - do_deploy 在 target 循环内重复 install os_cntr_signed* 3 次。
     完整逐段分析见 15.9。
 
+#### 11.4.1 为什么可以直接沿用 MYIR 的 CSF 和签名材料
+
+这里是一个有意的取舍：不再继续追查 NXP CST User Guide 或 i.MX93 AHAB
+专用文档，直接以 MYIR 的签名材料为准，但把原因和边界说清楚。
+
+1) 本地资料中没有可直接替代 MYIR 的 i.MX93 AHAB CSF 官方模板
+
+   - meta-imx / meta-freescale 本身没有 AHAB 签名 CSF 模板；
+   - ~/project/doc/nxp/AN14902.pdf 是《HAB4 Command Sequence File
+     (CSF) Definition》，明确只覆盖 HAB 4.x，讲的是 HAB4 的
+     0xD4/0xBE/0xCA 等 tag/命令和 key slot；MYIR 的 CSF 开头是
+     [Header] Target = AHAB，二者不是同一套格式，不能把 AN14902 的
+     HAB4 字段直接套到 i.MX93 上；
+   - ~/project/doc/nxp/AN14471.pdf 讲用 CST / SPSDK + HSM 做代码签名，
+     能说明 CST 同时支持 HAB/AHAB、依赖 PKI/证书/私钥/CMS、私钥不能
+     暴露，但示例平台是 i.MX RT1170，不是 i.MX93 AHAB 模板；
+   - ~/project/doc/nxp/LF6.12.49_2.2.0-docs/RM00284_ELE_HSM_API.pdf
+     是 ELE HSM 运行时 API/key store/签名服务，不是 CST 命令行或 CSF
+     文件格式说明；
+   - ~/project/doc/nxp/LF6.12.49_2.2.0-docs/UG10165_i.MX_Porting_Guide.pdf
+     只在引导框图中提到 HAB/CSF，没有 i.MX93 的 CST/CSF 教程。
+
+   所以 MYIR 的 6 个 csf_*.txt 是当前工作区里唯一一套与 i.MX93、
+   imx-mkimage 输出和 MYIR U-Boot 流程配套的可用材料。
+
+2) MYIR 最终版本身就是“离线自包含”的设计
+
+   提交 922e0f02a3 把首版“构建时拉 cst-tools 并现场生成密钥”改成
+   本地 crts-key.tar.gz + 本地 csf_*.txt：
+       - crts/ 放 SRK table、4 个 SRK 证书和 SRK fuse 文件；
+       - keys/ 放配对私钥、口令和 ahab_pki_tree.sh 等生成脚本；
+       - linux64/bin/ 放 CST 4.0.1、srktool、verifier 等预编译工具；
+       - csf_*.txt 描述每个容器怎么签。
+   这样构建时不需要联网、不需要 openssl-native 现场生成，签名材料
+   和 CSF 是一套固定配对，直接复用最不容易破坏一致性。
+
+3) CSF 里的字段为什么能对上 i.MX93 的实际镜像
+
+   以 MYIR 的 csf_boot_image.txt 为例：
+       [Header] Target = AHAB / Version = 1.0
+           选择 CST 的 AHAB 输出语法，区别于 AN14902 的 HAB4；
+       [Install SRK] File = crts/SRK_1_2_3_4_table.bin
+           srktool 由 4 个 SRK 证书生成的 SRK table，芯片用其中公钥
+           验证签名，并与烧进 OTP/fuse 的 SRK_1_2_3_4_fuse.bin 对应；
+       Source / Source index = 0
+           选 SRK1 证书和它在表中的索引 0；CST 在本地用 keys/ 中配对
+           私钥签名；
+       Source set = OEM / Revocations = 0x0
+           使用 OEM 信任集、不吊销 SRK；这并不等于已经烧 fuse；
+       [Authenticate Data] File = flash.bin
+           要签的输入容器，名字来自 imx-mkimage 在 BOOT_STAGING 的输出；
+       Offsets = 0x400 0x490
+           来自 imx-mkimage 源码 flatten_container_header() 打印的
+           “CST: CONTAINER ... offset” 与 “Signature Block: offset”；
+           boot 容器在 imx-boot 文件里从 0x400 开始，签名块头在 0x490。
+
+   不同 CSF 的偏移差异对应不同容器布局：
+       csf_boot_image.txt          flash.bin                  0x400  0x490
+       csf_linux_*.txt             flash_os*.bin              0x0    0x110
+       csf_uboot_atf.txt           u-boot-atf-container.img   0x0    0x190
+   这些偏移是二进制层面的约定，不能靠猜；MYIR 的数值与 imx-mkimage
+   生成逻辑一致。
+
+4) 为什么签名要分多次做
+
+   - flash.bin 顶层容器先构建，再由 append_container 追加
+     u-boot-atf-container.img；后者是独立容器，必须先用
+     csf_uboot_atf.txt 签名，再重新生成 flash.bin；
+   - 最终 flash.bin 再用 csf_boot_image.txt 签一次，得到
+     signed-flash.bin；只签其中一层，安全启动链就不完整；
+   - 开启 secure-boot 后，每个 DTB 还会生成 Linux kernel+DTB 容器
+     flash_os*.bin，用对应 csf_linux_*_img.txt 签成
+     os_cntr_signed*.bin；U-Boot 打开 CONFIG_AHAB_BOOT 后启动 Linux
+     前会校验它，所以 machine 的 SECURE_BOOT_FILES 才会把
+     os_cntr_signed*.bin 加入 IMAGE_BOOT_FILES。
+
+5) 代价和边界
+
+   - 这意味着 4.9/4.12 的 CSF 字段没有经过 NXP i.MX93 AHAB 官方文档
+     逐项复核，可信度来自“MYIR 参考材料 + imx-mkimage 输出 + 实际
+     构建/签名验证”；以后升级 imx-mkimage、改容器类型或启用 AHAB v2
+     新 flags 时，必须重新检查 CST 打印的 Offsets，不能默认 0x400/0x490
+     永远不变；
+   - crts-key.tar.gz 里是 MYIR 的开发/学习密钥，含私钥和口令，不能
+     推到公开仓库；量产必须生成自己的 PKI，更新 keys/、crts/ 和
+     Source/Source index，并把新的 SRK hash 烧进 fuse。烧 fuse 前必须
+     确认流程，错误 fuse 不可逆；
+   - learn 层只做构建适配（S/UNPACKDIR、部署目录 cst-signing-learn、
+     dtb 后缀推导、cst 缺失直接报错），不改 CSF 的语义字段，也不在
+     构建时重新生成密钥。
+
 ### 11.5 需要注意的地方
 
 
