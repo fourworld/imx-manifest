@@ -280,9 +280,12 @@ recipe/bbappend/layer 会看不懂。
       simple-learn.script、4.8 的 swupdate defconfig/learn-swupdate.cfg
       都是直接复制官方/meta-skeleton/poky/meta-swupdate-imx 模板后再做修改，
       正文分别给出改动表和最小 unified diff；
-    - 没有官方模板、但 MYIR 有参考文件的内容（如 4.3/4.6 patch、4.8 公钥、
-      4.9 csf 模板、5.3 烧录脚本、6.2 私有脚本等）会明确标注“无官方模板”，
-      并从 MYIR 参考复制后给出改动表/diff，不盲目整目录复制；
+    - 没有官方模板、但能查到公开上游文档/源码的（如 4.3 libubootenv 直接
+      使用上游 CMake 变量，4.6 psplash patch 依据上游源码生成），按上游文档
+      写明参考来源；
+    - 没有官方模板、只能参考 MYIR 参考文件的（如 4.6 logo 素材、4.8 公钥、
+      4.9 csf 模板、5.3 烧录脚本、6.2 私有脚本等）会明确标注原因，并给出
+      改动表/diff，不盲目整目录复制；
     - 纯新增的小配方/配置文件没有母本，保留完整的 heredoc 创建命令；
     - 6.2 中从 MYIR 复制的脚本/配置同时给出目标路径、cp 命令、改动表和
       最小 unified diff；内容不变的文件只要求复制并改名。
@@ -560,8 +563,6 @@ recipe/bbappend/layer 会看不懂。
         recipes-bsp/
             libubootenv/
                 libubootenv_%.bbappend
-                files/
-                    0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
             uboot-env-learn/
                 uboot-env-learn.bb
                 files/
@@ -2383,7 +2384,7 @@ meta-imx-bsp/recipes-bsp/u-boot/             改 u-boot-imx-common_2025.04.inc  
   u-boot-imx-tools_2025.04.bb +             在 u-boot-imx append 加           u-boot-imx-tools_%.bbappend
   u-boot-imx-common_2025.04.inc              secure-boot 条件 ahab.cfg         files/ahab.cfg
 meta-freescale/recipes-bsp/u-boot/            新增同名 append + 改默认 env      recipes-bsp/libubootenv/
-  libubootenv_%.bbappend                      路径的 patch（meta-myir-bsp）     libubootenv_%.bbappend + files/*.patch
+  libubootenv_%.bbappend                      路径的 patch（meta-myir-bsp）     libubootenv_%.bbappend（EXTRA_OECMAKE）
 meta-imx-sdk/recipes-fsl/packagegroup/        meta-myir-bsp 新增 append 移除    recipes-core/packagegroups/
   packagegroup-core-tools-testapps.bbappend   connman                           packagegroup-core-tools-testapps.bbappend
 meta-imx-bsp/recipes-core/udev/               新增 append + 同名 mount.sh        recipes-core/udev/
@@ -2760,7 +2761,7 @@ ahab.cfg 创建命令（末尾必须有换行）：
     lf_v2025.04-learn 分支最新提交；SRCREV 自动解析，不需要手工填固定值。
     稳定后必须切回上面的远端 URL + 固定 SRCREV。
 
-### 4.3 libubootenv_%.bbappend 与默认 env 文件 patch
+### 4.3 libubootenv_%.bbappend 与默认 env 文件路径
 
 
 #### 4.3.1 官方怎么做
@@ -2799,76 +2800,82 @@ patch 只改一行：
 #### 4.3.3 meta-learn 怎么做
 
 
+先查公开上游资料，确认默认 env 文件路径的来源和可覆盖方式：
+
+    上游仓库：
+        https://github.com/sbabic/libubootenv
+    README：
+        https://github.com/sbabic/libubootenv/blob/master/README.md
+    Doxygen 文档：
+        https://sbabic.github.io/libubootenv
+    poky 使用的配方：
+        sources/poky/meta/recipes-bsp/u-boot/libubootenv_0.3.6.bb
+            HOMEPAGE = "https://github.com/sbabic/libubootenv"
+            SRC_URI  = "git://github.com/sbabic/libubootenv;protocol=https;branch=master"
+            SRCREV   = "5507339628b5caf244e1ff9d58cb3fa534b16beb"
+
+    README 中说明：
+        fw_printenv/fw_setenv 的 -f/--defenv 用于指定默认 env 文件，
+        未指定时默认值一般显示为 /etc/u-boot-initial-env。
+
+    上游源码：
+        src/fw_printenv.c 中有：
+            #ifndef DEFAULT_ENV_FILE
+            #define DEFAULT_ENV_FILE "/etc/u-boot-initial-env"
+            #endif
+        CMakeLists.txt 中支持通过 -DDEFAULT_ENV_FILE=... 覆盖该编译宏：
+            if(DEFAULT_ENV_FILE)
+                add_definitions(-DDEFAULT_ENV_FILE="${DEFAULT_ENV_FILE}")
+            endif(DEFAULT_ENV_FILE)
+
+    因此不需要修改 libubootenv 源码，也不需要复制 MYIR 的 patch；直接通过
+    CMake 变量覆盖 DEFAULT_ENV_FILE 即可。
+
 新增：
     meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend
-    meta-learn/recipes-bsp/libubootenv/files/
-        0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
 
-bbappend 创建命令（复制执行）：
+创建命令（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/libubootenv
     cat > sources/meta-imx/meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend <<'LEARN_EOF'
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-    SRC_URI += "file://0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch"
+    # 上游 CMakeLists.txt 支持 DEFAULT_ENV_FILE，直接通过 CMake 参数覆盖默认值
+    EXTRA_OECMAKE:append = " -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env"
     LEARN_EOF
 
-patch 做法（官方层没有对应的 patch 模板文件；这个 patch 是 MYIR 针对
-libubootenv 源码生成的补丁，因此只能沿用 MYIR 参考 patch 并改名为 learn
-文件名，内容不变。下面的完整内容列出用于核对，不必手工抄写）：
+如果按旧文档曾经创建过 patch 文件，现在不再需要，可以删除：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/libubootenv/files
-    cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/libubootenv/files/0001-FEAT-change-default-env-file-to-etc-u-boot-imx-initi.patch \
-       sources/meta-imx/meta-learn/recipes-bsp/libubootenv/files/0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
-
-文件内容参考（主体与 MYIR 相同；hunk 里的缩进/tab 必须保持原文件）：
-
-    From 6d866b24f793b23cfdce438ea29739a749ac5bcf Mon Sep 17 00:00:00 2001
-    From: learn <learn@example.com>
-    Date: Mon, 16 Mar 2026 19:22:47 +0800
-    Subject: [PATCH] learn: change default env file to /etc/u-boot-imx-initial-env
-    Upstream-Status: Inappropriate [learn board configuration]
-
-    ---
-     src/fw_printenv.c | 2 +-
-     1 file changed, 1 insertion(+), 1 deletion(-)
-
-    diff --git a/src/fw_printenv.c b/src/fw_printenv.c
-    index ef95b32..9a8858b 100644
-    --- a/src/fw_printenv.c
-    +++ b/src/fw_printenv.c
-    @@ -21,7 +21,7 @@
-     #endif
-
-     #ifndef DEFAULT_ENV_FILE
-    -#define DEFAULT_ENV_FILE "/etc/u-boot-initial-env"
-    +#define DEFAULT_ENV_FILE "/etc/u-boot-imx-initial-env"
-     #endif
-
-     #define PROGRAM_SET        "fw_setenv"
-    --
-    2.25.1
+    rm -f sources/meta-imx/meta-learn/recipes-bsp/libubootenv/files/0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
 
 说明：
-    - patch 只改 libubootenv 源码一行，不修改官方/poky/meta-freescale 文件；
-    - 官方 meta-freescale 的 libubootenv_%.bbappend 仍会同时生效；
-    - 固定契约路径 /etc/fw_env.config 不变；默认 env 文件名 /etc/u-boot-imx-initial-env
-      与 u-boot-imx-env 包、SWUpdate CONFIG_UBOOT_DEFAULTENV 三者一致。
+    1) 官方 poky recipe 原来是
+           EXTRA_OECMAKE = "-DCMAKE_BUILD_TYPE=Release"
+       这里用 :append 追加，保留官方的 CMAKE_BUILD_TYPE=Release；
+    2) 最终编译参数中包含 -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env，
+       fw_printenv/fw_setenv 的默认 env 路径就与 u-boot-imx-env 包和
+       SWUpdate CONFIG_UBOOT_DEFAULTENV 一致；
+    3) 官方 meta-freescale 的 libubootenv_%.bbappend 仍会同时生效；
+    4) 固定契约路径 /etc/fw_env.config 不变；不再修改源码，不再携带
+       learn patch 文件，也不需要把 MYIR 的 patch 复制到 meta-learn。
 
 #### 4.3.4 怎么验证
 
 
     cd ~/project/learn/build-learn
-    bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
-    bitbake -c patch -f libubootenv
-    grep -n 'DEFAULT_ENV_FILE' \
-        tmp/work/*/libubootenv/*/git/src/fw_printenv.c
+    bitbake -e libubootenv | grep -E '^(SRC_URI|EXTRA_OECMAKE)='
+    bitbake libubootenv
+    strings tmp/work/*/libubootenv/*/image/usr/bin/fw_printenv \
+        | grep '/etc/u-boot-imx-initial-env'
 
 期望：
-    SRC_URI 包含 file://0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch；
-    grep 结果是 #define DEFAULT_ENV_FILE "/etc/u-boot-imx-initial-env"。
-    再执行 bitbake libubootenv 确认编译通过。
+    SRC_URI 只有官方 libubootenv git 地址（不包含 learn patch）；
+    EXTRA_OECMAKE 同时包含 -DCMAKE_BUILD_TYPE=Release 和
+        -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env；
+    编译出的 fw_printenv 中包含字符串 /etc/u-boot-imx-initial-env。
+    如果 image/usr/bin/fw_printenv 路径不存在，先确认 bitbake libubootenv
+    已成功结束，再在 tmp/work/*/libubootenv/*/ 下查找 fw_printenv 或
+    log.do_compile 中的 -DDEFAULT_ENV_FILE 参数。
 
 ### 4.4 packagegroup-core-tools-testapps.bbappend
 
@@ -3151,6 +3158,22 @@ MYIR 在自己的 meta-myir-bsp 复制了官方 append，并增加两行：
 #### 4.6.3 meta-learn 怎么做
 
 
+公开上游参考：
+
+    psplash 上游源码：
+        http://git.yoctoproject.org/cgit/cgit.cgi/psplash
+    poky 配方：
+        sources/poky/meta/recipes-core/psplash/psplash_git.bb
+        SRC_URI = "git://git.yoctoproject.org/${BPN};branch=master;protocol=https ..."
+        SRCREV  = "1f64c654129fdb6a1b75d8c16e3bcdd986468083"
+    logo 图片转换脚本（psplash 源码仓库）：
+        make-image-header.sh
+        内部调用：gdk-pixbuf-csource --macros <png>，再用 sed 生成 C 头文件
+    psplash 源码中的绘制逻辑：
+        psplash.c / psplash-fb.c / psplash-colors.h / psplash-config.h
+    poky 默认 logo 示例：
+        sources/poky/meta/recipes-core/psplash/files/psplash-poky-img.png
+
 新增 3 个文件：
     meta-learn/recipes-core/psplash/psplash_git.bbappend
     meta-learn/recipes-core/psplash/files/learn_logo.png
@@ -3167,11 +3190,36 @@ bbappend 创建命令（复制执行）：
     SRC_URI += "file://0001-learn-set-psplash-background-black.patch"
     LEARN_EOF
 
-说明：logo 是二进制图片素材，psplash 源码改动 patch 也没有官方 patch
-模板文件（它只是对官方 psplash 源码的一行差异）；因此这两个文件直接沿用
-MYIR 参考文件，并只按 learn 规则改名，不是从官方模板复制。
+psplash 背景色 patch（依据上游源码 psplash-colors.h 生成，不需要复制 MYIR
+patch；上游第 15 行是 PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1）：
 
-logo 文件做法（无官方模板，复制 MYIR logo 并改名；图片内容不变）：
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/psplash/files
+    cat > sources/meta-imx/meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch <<'LEARN_EOF'
+    From: learn <learn@example.com>
+    Date: Sun, 20 Dec 2026 00:00:00 +0800
+    Subject: [PATCH] learn: set psplash background color to black
+    Upstream-Status: Inappropriate [learn board configuration]
+
+    ---
+     psplash-colors.h | 2 +-
+     1 file changed, 1 insertion(+), 1 deletion(-)
+
+    diff --git a/psplash-colors.h b/psplash-colors.h
+    --- a/psplash-colors.h
+    +++ b/psplash-colors.h
+    @@ -15 +15 @@
+    -#define PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1
+    +#define PSPLASH_BACKGROUND_COLOR 0x0,0x0,0x0
+    --
+    2.25.1
+    LEARN_EOF
+
+psplash logo 图片：
+
+    当前 MYIR 的 myir_logo.png 属于 MYIR 品牌素材，没有官方模板，只能从
+    MYIR 参考文件复制并改名为 learn_logo.png；后续替换为自有/授权 logo 时，
+    按本节下方的“logo 图片要求与注意事项”制作。
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/psplash/files
@@ -3179,16 +3227,70 @@ logo 文件做法（无官方模板，复制 MYIR logo 并改名；图片内容�
        sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
     chmod 0644 sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
 
-patch 做法（无官方模板，复制 MYIR 文件并改名；patch 内容不变）：
+psplash logo 图片要求与注意事项（供后续替换素材时遵守）：
 
-    cd ~/project/learn
-    cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-core/psplash/files/0001-FEAT-set-psplash-backgroup-black.patch \
-       sources/meta-imx/meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch
+    1) 格式与编码：
+       - 使用 PNG；poky 配方在 do_compile 中对 .png 调用上游
+         make-image-header.sh，内部使用 gdk-pixbuf-csource --macros 生成 C 头文件；
+       - 推荐 8-bit/color RGBA、非隔行（non-interlaced）PNG；poky 自带
+         psplash-poky-img.png（1280x800）和 MYIR myir_logo.png（748x98）
+         都是 8-bit RGBA、non-interlaced；
+       - 源码中会生成 LOGO_IMG_WIDTH / HEIGHT / ROWSTRIDE /
+         BYTES_PER_PIXEL / RLE 数据并编进 psplash 可执行文件；不建议用
+         大照片/复杂渐变，避免二进制体积过大；纯色/透明背景 RLE 压缩更好。
 
-patch 主体内容（只改一行背景色，hunk 上下文保持原文件）：
+    2) 透明背景与底色：
+       - psplash_fb_draw_image() 对 4 字节 RGBA 像素会检查 alpha，
+         alpha=0 的像素不绘制，透出 PSPLASH_BACKGROUND_COLOR 背景色；
+       - 当前 patch 把背景色改为黑色 0x0,0x0,0x0；如果 logo 需要透明，
+         请保留透明背景（不要填充白色/其他底块），否则会覆盖整个矩形区域；
+       - logo 内部文字/图形颜色要与黑色背景有足够对比度。
 
-    -#define PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1
-    +#define PSPLASH_BACKGROUND_COLOR 0x0,0x0,0x0
+    3) 尺寸和位置（psplash.c / psplash-fb.c 的绘制逻辑）：
+       - 图片按 1:1 原始尺寸绘制，不自动缩放；PNG 尺寸就是
+         LOGO_IMG_WIDTH/LOGO_IMG_HEIGHT；
+       - 水平居中：
+             x = (fb->width - LOGO_IMG_WIDTH) / 2
+       - 垂直方向：
+             PACKAGECONFIG 含 fullscreen（poky 默认启用）时：
+                 y = (fb->height - LOGO_IMG_HEIGHT) / 2
+             未启用 fullscreen 时：
+                 y = (fb->height * 5 / 6 - LOGO_IMG_HEIGHT) / 2
+       - psplash_fb_plot_pixel() 对超出 framebuffer 的坐标直接返回，图像超界
+         会被裁剪但不会崩溃；仍建议 PNG 宽高不超过目标屏幕分辨率，并在
+         四周留出安全边距，避免贴边或裁切；
+       - 若启用进度条（PSPLASH_SHOW_PROGRESS_BAR=1），进度条位于屏幕下方
+         约 1/6 区域（split = 5/6 高度），logo 不要与该区域重叠；
+       - 两种画布思路：
+           * 小尺寸 logo（如 748x98）：由 psplash 自动居中，适合单纯启动 logo；
+           * 全屏透明画布（如 poky 的 1280x800，透明区域 alpha=0）：
+             画布尺寸等于 framebuffer 时 x/y=0，logo 按画布内位置显示；
+         新素材必须与目标屏幕分辨率/进度条配置一起考虑。
+
+    4) 文件名、outsuffix 与打包：
+       - 当前 bbappend 使用：
+             SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
+       - 保留 outsuffix=default，poky psplash recipe 会生成 psplash-default
+         包和 /usr/bin/psplash-default，并设置 psplash alternative 与
+         RDEPENDS；不要随意改 outsuffix，否则需要同步调整包名/alternative；
+       - 替换素材时保持文件名 learn_logo.png（或同步修改 bbappend 的
+         SPLASH_IMAGES）。
+
+    5) 替换后验证：
+       - 检查素材属性（应看到 PNG image data, ... 8-bit/color RGBA）：
+             file ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
+       - 检查 BitBake 解析到的图片路径：
+             cd ~/project/learn/build-learn
+             bitbake -e psplash | grep '^SPLASH_IMAGES='
+       - 构建并检查产物：
+             bitbake psplash
+             ls -l tmp/work/*/psplash/*/image/usr/bin/psplash-default
+       - 上板检查：在 fbdev 启动时观察 logo 是否居中、无裁剪、无进度条
+         重叠、透明区域显示黑色背景；需要更换不同分辨率屏幕时重新确认尺寸。
+
+    6) 素材版权：
+       - 替换 logo 必须是自有或已获授权的图片；MYIR logo 版权归 MYIR，
+         仅作学习参考，量产/发布前应替换为你的合法素材。
 
 说明：
     - 不修改官方 meta-imx-bsp 的 psplash_git.bbappend；它仍然生效，
@@ -5885,7 +5987,6 @@ git diff 期望只出现两个 A 文件，无 M/D。
     meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend
     meta-learn/recipes-bsp/u-boot/files/ahab.cfg
     meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend
-    meta-learn/recipes-bsp/libubootenv/files/0001-learn-change-default-env-file-to-u-boot-imx-initial-env.patch
     meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
 
 操作：
@@ -5897,10 +5998,10 @@ git diff 期望只出现两个 A 文件，无 M/D。
     bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^IMX_KERNEL_CONFIG_AARCH64=|^KBRANCH=|^KBUILD_DEFCONFIG'
     bitbake -e u-boot-imx | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH='
     bitbake -e u-boot-imx-tools | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH='
-    bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e libubootenv | grep -E '^(SRC_URI|EXTRA_OECMAKE)='
     bitbake -e packagegroup-core-tools-testapps | grep '^RDEPENDS'
-    bitbake -c patch -f libubootenv
-    grep -n 'DEFAULT_ENV_FILE' tmp/work/*/libubootenv/*/git/src/fw_printenv.c
+    bitbake libubootenv
+    strings tmp/work/*/libubootenv/*/image/usr/bin/fw_printenv | grep '/etc/u-boot-imx-initial-env'
 
 期望：
     kernel SRC_URI/SRCREV/SRCBRANCH 为你的 kernel fork（3.4.1）和
@@ -5910,8 +6011,9 @@ git diff 期望只出现两个 A 文件，无 M/D。
     u-boot-imx 和 u-boot-imx-tools 的 UBOOT_SRC/SRCBRANCH/SRCREV 都是
         你的 U-Boot fork（3.4.1）和 lf_v2025.04-learn，SRCREV 等于
         该源码仓库 HEAD；默认无 ahab.cfg；
-    libubootenv SRC_URI 含 learn patch，源码 DEFAULT_ENV_FILE 已改为
-        "/etc/u-boot-imx-initial-env"；
+    libubootenv SRC_URI 只有官方 git 地址（无 learn patch），
+        EXTRA_OECMAKE 含 -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env，
+        编译产物中默认 env 路径为 /etc/u-boot-imx-initial-env；
     packagegroup RDEPENDS 不含 connman*。
 
 如果阶段 2 仍在开发阶段（4.1/4.2 使用本地 protocol=file + AUTOREV），上述
@@ -6308,7 +6410,7 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
     bitbake -e virtual/kernel | grep -E '^MACHINE=|^LINUX_IMX_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH=|^KBRANCH=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG'
     bitbake -e u-boot-imx | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH=|^UBOOT_CONFIG=|^UBOOT_DTB_NAME=|^UBOOT_CONFIG_BASENAME='
     bitbake -e u-boot-imx-tools | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH='
-    bitbake -e libubootenv | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake -e libubootenv | grep -E '^(SRC_URI|EXTRA_OECMAKE)='
     bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
     bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
@@ -6325,8 +6427,8 @@ cst-signing-learn 部署目录存在；imx-boot 构建成功；没有 os_cntr_si
     bitbake core-image-burn-learn
 
     # 6) 关键源码/配置验证（build 完成后执行，验收必须做）
-    bitbake -c patch -f libubootenv
-    grep -n 'DEFAULT_ENV_FILE' tmp/work/*/libubootenv/*/git/src/fw_printenv.c
+    bitbake libubootenv
+    strings tmp/work/*/libubootenv/*/image/usr/bin/fw_printenv | grep '/etc/u-boot-imx-initial-env'
     bitbake -c unpack -f udev-extraconf
     grep -n 'should_ignore_mmcblk0_partition' tmp/work/*/udev-extraconf/*/sources-unpack/mount.sh
     diff -u ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
@@ -6903,8 +7005,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] linux-imx 6.12 append 覆盖你的 kernel fork URL/分支/SRCREV/defconfig
     [ ] u-boot-imx 和 u-boot-imx-tools 两个 append 都覆盖你的 U-Boot fork 源；
         secure-boot 条件加入 ahab.cfg
-    [ ] libubootenv append + patch 生效，默认 env 路径为
-        /etc/u-boot-imx-initial-env
+    [ ] libubootenv append 的 EXTRA_OECMAKE 生效，默认 env 路径为
+        /etc/u-boot-imx-initial-env（不再使用 patch 文件）
     [ ] packagegroup append 移除 connman*
     [ ] systemd-config-learn、udev mount.sh、psplash、busybox 配置已验证
     [ ] swupdate defconfig 覆盖和 /etc/swupdate.cfg、/etc/swu_public.pem 已核对
@@ -7055,7 +7157,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
                                                     meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend
     meta-freescale/recipes-bsp/u-boot/libubootenv_%.bbappend
                                                     meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend
-                                                    + files/0001-learn-change-default-env-...patch
+                                                    （EXTRA_OECMAKE 覆盖 DEFAULT_ENV_FILE）
     meta-imx-sdk/recipes-fsl/packagegroup/packagegroup-core-tools-testapps.bbappend
                                                     meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
     meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
