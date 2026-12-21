@@ -4163,9 +4163,10 @@ B) 按改动表合入 MYIR U-Boot 差异
             DTS 段         替换     CONFIG_DEFAULT_DEVICE_TREE ->
                                     "freescale/imx93-11x11-evk-learn"
             target/LPDDR   替换     CONFIG_TARGET_IMX93_11X11_EVK ->
-                                    CONFIG_TARGET_MYD_LMX9X_11X11；
+                                    CONFIG_TARGET_LMX9X_LEARN_11X11；
                                     添加 CONFIG_LMX9X_LEARN_LPDDR4X_2G=y
-                                    （learn 新符号名，需同步修改 board Kconfig/Makefile）
+                                    （learn 新符号名，需同步修改
+                                    arch/arm/mach-imx/imx9/Kconfig、board Kconfig/Makefile）
             FDT_FILE       替换     CONFIG_DEFAULT_FDT_FILE ->
                                     "imx93-11x11-evk-learn-hdmi.dtb"
             PHY 段         替换     CONFIG_PHY_ANEG_TIMEOUT/REALTEK/GIGE ->
@@ -4192,7 +4193,7 @@ B) 按改动表合入 MYIR U-Boot 差异
             -CONFIG_USB_TCPC=y
             -CONFIG_TARGET_IMX93_11X11_EVK=y
             +CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
-            +CONFIG_TARGET_MYD_LMX9X_11X11=y
+            +CONFIG_TARGET_LMX9X_LEARN_11X11=y
             +CONFIG_LMX9X_LEARN_LPDDR4X_2G=y
              CONFIG_OF_LIBFDT_OVERLAY=y
              CONFIG_SYS_MONITOR_LEN=524288
@@ -4297,16 +4298,34 @@ B) 按改动表合入 MYIR U-Boot 差异
             include/configs/myd_lmx9x.h
         MYIR 的 DDR timing、env、target 符号等属于板级适配，不是从 NXP
         模板复制后只改名；按 MYIR 参考逐项移植/合入，并保留 4.2.3 的说明。
-        其中 DDR 容量配置符号按 learn 命名改为：
+        其中 target 与 DDR 容量配置符号按 learn 命名改为：
+            arch/arm/mach-imx/imx9/Kconfig：
+                在 board choice 中新增：
+                    config TARGET_LMX9X_LEARN_11X11
+                        bool "lmx9x_learn_11x11"
+                        select OF_BOARD_FIXUP
+                        select IMX93
+                        imply OF_UPSTREAM
+                        imply BOOTSTD_FULL
+                        imply BOOTSTD_BOOTCOMMAND
+                        select CMD_REMOTEPROC
+                        select REMOTEPROC_IMX
+                        select REGMAP
+                        select SYSCON
             board/myir/myd_lmx9x/Kconfig：
+                if TARGET_LMX9X_LEARN_11X11
+                （SYS_BOARD="myd_lmx9x" / SYS_VENDOR="myir" /
+                 SYS_CONFIG_NAME="myd_lmx9x" 保持不变，仍指向 MYIR 板级目录/头文件）
                 config LMX9X_LEARN_LPDDR4X_1G
                 config LMX9X_LEARN_LPDDR4X_2G
                 choice 的 default 同步使用新符号
             board/myir/myd_lmx9x/Makefile：
                 obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
                 obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
-        即不直接沿用 MYIR 的 MYD_LMX9X_LPDDR4X_1G/2G 符号名；
-        TARGET_MYD_LMX9X_11X11 沿用 MYIR 目标名（对应 board/myir/myd_lmx9x）。
+        即不直接沿用 MYIR 的 TARGET_MYD_LMX9X_11X11 和
+        MYD_LMX9X_LPDDR4X_1G/2G 符号名；两个 learn defconfig 使用
+        CONFIG_TARGET_LMX9X_LEARN_11X11=y 和
+        CONFIG_LMX9X_LEARN_LPDDR4X_2G/1G=y。
 
 C) 目标文件名和引用确认
 
@@ -4323,14 +4342,20 @@ C) 目标文件名和引用确认
     名称，改成 learn 名称。
 
     本轮不改动的 U-Boot 内部实现（保持可构建、减少源码改动）：
-        board/myir/myd_lmx9x/ 目录名、Kconfig 目标符号
-        TARGET_MYD_LMX9X_11X11、include/configs/myd_lmx9x.h 的文件名。
-        DDR 容量符号例外：不使用 MYIR 的 MYD_LMX9X_LPDDR4X_1G/2G，
-        改为 learn 命名 LMX9X_LEARN_LPDDR4X_1G/2G，并同步修改
-        board/myir/myd_lmx9x/Kconfig 与 board/myir/myd_lmx9x/Makefile。
+        board/myir/myd_lmx9x/ 目录名、include/configs/myd_lmx9x.h 的文件名，
+        以及 SYS_BOARD="myd_lmx9x" / SYS_VENDOR="myir" /
+        SYS_CONFIG_NAME="myd_lmx9x" 的值。
+        例外（learn 命名）：
+            target 符号不使用 MYIR 的 TARGET_MYD_LMX9X_11X11，改为
+            TARGET_LMX9X_LEARN_11X11，需同步修改
+            arch/arm/mach-imx/imx9/Kconfig、board/myir/myd_lmx9x/Kconfig
+            和两个 learn defconfig；
+            DDR 容量符号不使用 MYIR 的 MYD_LMX9X_LPDDR4X_1G/2G，改为
+            LMX9X_LEARN_LPDDR4X_1G/2G，并同步修改
+            board/myir/myd_lmx9x/Kconfig 与 board/myir/myd_lmx9x/Makefile。
         原因：meta 层的 UBOOT_CONFIG / UBOOT_DTB_NAME 只引用 defconfig 和
-        dtb 文件名，不引用这些内部符号。它们不影响 meta 变量映射；
-        等后续专门整理源码命名时再统一改。
+        dtb 文件名，不引用这些内部符号。上述 learn 命名只是源码内部统一，
+        不影响 meta 变量映射。
 
 第四步：检查 diff、commit；有实际提交后再 push
 
