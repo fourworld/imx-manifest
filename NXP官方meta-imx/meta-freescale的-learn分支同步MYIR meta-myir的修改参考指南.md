@@ -3901,8 +3901,9 @@ meta-learn 是否在 BBLAYERS 中。
 
         验证：
             - dtc 编译 4 个 learn DTS 通过；
-            - 构建 kernel 后，确认 DTB 中有对应 compatible，上板用变体 DTB
-              启动（切换 U-Boot 的 CONFIG_DEFAULT_FDT_FILE 或 fdtfile）；
+            - 构建 kernel 后，确认 DTB 中有对应 compatible，上板后将
+              CONFIG_DEFAULT_FDT_FILE（或 U-Boot 环境 fdtfile）从最小系统阶段的
+              imx93-11x11-evk-learn.dtb 切换到对应显示变体 DTB 启动；
             - dmesg 确认 LT9611/panel/edt-ft5x06 探测成功，HDMI/LVDS/RGB
               显示和触摸正常；
             - 建议分开提交：LT9611 驱动、panel-simple 面板、触摸配置各一个
@@ -4168,7 +4169,10 @@ B) 按改动表合入 MYIR U-Boot 差异
                                     （learn 新符号名，需同步修改
                                     arch/arm/mach-imx/imx9/Kconfig、board Kconfig/Makefile）
             FDT_FILE       替换     CONFIG_DEFAULT_FDT_FILE ->
-                                    "imx93-11x11-evk-learn-hdmi.dtb"
+                                    "imx93-11x11-evk-learn.dtb"
+                                    （最小系统阶段先用基础 DTB；4.1.5 显示驱动
+                                      完成后再切到所需 -hdmi/-lvds/-rgb 变体
+                                      或通过 U-Boot fdtfile 切换）
             PHY 段         替换     CONFIG_PHY_ANEG_TIMEOUT/REALTEK/GIGE ->
                                     CONFIG_PHY_MOTORCOMM=y（按 MYIR PHY）
             文件末尾       添加     CONFIG_BOOTCOUNT_LIMIT、
@@ -4203,7 +4207,7 @@ B) 按改动表合入 MYIR U-Boot 差异
              CONFIG_OF_SYSTEM_SETUP=y
              CONFIG_BOOTCOMMAND="run sr_ir_v2_cmd;bootflow scan -lb; run bsp_bootcmd"
             -CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk.dtb"
-            +CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn-hdmi.dtb"
+            +CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn.dtb"
              CONFIG_SYS_CBSIZE=2048
              CONFIG_SYS_PBSIZE=2074
              CONFIG_ARCH_MISC_INIT=y
@@ -4337,7 +4341,9 @@ C) 目标文件名和引用确认
 
     defconfig 中确认两行：
         CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
-        CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn-hdmi.dtb"
+        CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn.dtb"
+        （最小系统阶段先用基础 DTB；显示驱动 4.1.5 完成后再切到
+         imx93-11x11-evk-learn-hdmi.dtb / -lvds.dtb / -rgb.dtb）
     DTS 中 #include "imx93.dtsi" 保持不变；u-boot.dtsi 中若引用 myd
     名称，改成 learn 名称。
 
