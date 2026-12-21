@@ -1064,8 +1064,10 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
                                 把名字改成 meta-learn，
                                 保留 LAYERVERSION_meta-learn = "1"，
                                 使用下面给出的 LAYERDEPENDS/LAYERSERIES_COMPAT，
+                                再追加一行本层的 BBMASK:append（屏蔽
+                                meta-freescale 旧版 linux-imx_6.12.bb），
                                 不复制 NXP 的 EULA、MIRROR、BBFILES_DYNAMIC、
-                                BBMASK、机器变量等。
+                                原有 BBMASK 列表、机器变量等。
 
 #### 2.1.2 基于 meta-skeleton 复制后修改
 
@@ -1081,9 +1083,9 @@ NXP 官方的 meta-imx 层也是同样结构，只是变量名/值不同。例�
     cp -p sources/poky/meta-skeleton/conf/layer.conf \
        sources/meta-imx/meta-learn/conf/layer.conf
 
-相对模板需要改的 6 处（行号按当前 17 行的
-sources/poky/meta-skeleton/conf/layer.conf；模板自带的注释、空行和
-第 5 行 BBFILES 保持不动）：
+相对模板需要改的 7 处（前 6 处行号按当前 17 行的
+sources/poky/meta-skeleton/conf/layer.conf；第 7 处在第 17 行后新增；
+模板自带的注释、空行和第 5 行 BBFILES 保持不动）：
 
     行号  操作         模板原文 -> 修改后内容
     ----- ------------ --------------------------------------------------------
@@ -1099,12 +1101,14 @@ sources/poky/meta-skeleton/conf/layer.conf；模板自带的注释、空行和
                         -> LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
     17    修改变量名   LAYERSERIES_COMPAT_skeleton = "walnascar"
                         -> LAYERSERIES_COMPAT_meta-learn = "walnascar"
+    17 行后 新增      屏蔽 meta-freescale 旧版 linux-imx_6.12.bb：
+                        BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
 
 最小 unified diff（只列变化，不放 patch 命令）：
 
     --- sources/poky/meta-skeleton/conf/layer.conf
     +++ sources/meta-imx/meta-learn/conf/layer.conf
-    @@ -4,14 +4,14 @@
+    @@ -4,14 +4,20 @@
      # We have recipes-* directories, add to BBFILES
      BBFILES += "${LAYERDIR}/recipes-*/*/*.bb ${LAYERDIR}/recipes-*/*/*.bbappend"
 
@@ -1123,8 +1127,14 @@ sources/poky/meta-skeleton/conf/layer.conf；模板自带的注释、空行和
     -LAYERDEPENDS_skeleton = "core"
     +LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
 
-    -LAYERSERIES_COMPAT_skeleton = "walnascar"
     +LAYERSERIES_COMPAT_meta-learn = "walnascar"
+    +
+    +# meta-freescale 也有旧版 linux-imx_6.12.bb（6.12.20），与 meta-imx-bsp
+    +# 的 6.12.49 同名；屏蔽旧 recipe，确保 linux-imx_6.12.bbappend 只作用于
+    +# meta-imx-bsp 的 recipe，避免旧 recipe 收到 lf-6.12.y-learn 分支后解析失败。
+    +BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
+
+    -LAYERSERIES_COMPAT_skeleton = "walnascar"
 
 这份文件就足够了。逐行解释：
 
@@ -1170,6 +1180,21 @@ sources/poky/meta-skeleton/conf/layer.conf；模板自带的注释、空行和
 
     LAYERSERIES_COMPAT_meta-learn = "walnascar"
         声明兼容 walnascar。
+
+    BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
+        屏蔽 meta-freescale 里旧版 linux-imx_6.12.bb（LINUX_VERSION 6.12.20）。
+        meta-freescale 旧 recipe require linux-imx.inc，SRC_URI 写死
+        git://github.com/nxp-imx/linux-imx;protocol=https;branch=${SRCBRANCH}；
+        meta-imx-bsp 同名 recipe（LINUX_VERSION 6.12.49）才使用
+        LINUX_IMX_SRC。
+        如果不屏蔽旧 recipe，4.1.3 的 linux-imx_6.12.bbappend 会同时作用于
+        两个 recipe，把 SRCBRANCH 都改成 lf-6.12.y-learn，解析旧 recipe 时
+        就会报：
+            FetchError: Unable to resolve 'lf-6.12.y-learn' in upstream git
+            repository in git ls-remote output for github.com/nxp-imx/linux-imx
+        注意必须写 BBMASK:append 而不是 BBMASK +=：后面加载的
+        meta-swupdate-imx/conf/layer.conf 用了强赋值 BBMASK = ...，会覆盖
+        普通 +=；:append 在最终展开时追加，不会被覆盖。
 
     LAYERDEPENDS_meta-learn = ...
         声明 meta-learn 解析时依赖哪些 collection（注意：写 collection
@@ -3672,6 +3697,20 @@ D) Makefile 引用修改
 新增文件：
     learn/sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
 
+注意（必须先完成 2.1.2 的 BBMASK）：
+    meta-freescale 也有一个旧版 linux-imx_6.12.bb（LINUX_VERSION 6.12.20），
+    和 meta-imx-bsp 的 linux-imx_6.12.bb（LINUX_VERSION 6.12.49）同名；
+    旧 recipe require meta-freescale 的 linux-imx.inc，SRC_URI 写死
+    git://github.com/nxp-imx/linux-imx;protocol=https;branch=${SRCBRANCH}，
+    不使用 LINUX_IMX_SRC。
+    如果 2.1.2 的 meta-learn/conf/layer.conf 没有：
+        BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
+    则 bbappend 改 SRCBRANCH 后，BitBake 解析旧 recipe 会报：
+        FetchError: Unable to resolve 'lf-6.12.y-learn' in upstream git
+        repository in git ls-remote output for github.com/nxp-imx/linux-imx
+    屏蔽旧 recipe 后，linux-imx_6.12.bbappend 只作用于 meta-imx-bsp 的
+    linux-imx_6.12.bb。
+
 分开发阶段和稳定后两个版本；两个版本写入同一个 bbappend 文件，稳定后版本
 会覆盖开发阶段版本。
 
@@ -3746,12 +3785,15 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
 
     cd ~/project/learn
     . setup-environment build-learn
+    bitbake -e linux-imx | grep -E '^FILE=|^PV='
     bitbake -e virtual/kernel | grep -E '^(LINUX_IMX_SRC|SRC_URI|SRCREV|SRCBRANCH|KBRANCH)='
     bitbake -e virtual/kernel | grep -E '^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG'
 
     git -C ~/project/hub/linux-imx rev-parse HEAD   # 与上面 SRCREV 应为同一个 40 位提交号
 
 期望（关键行）：
+    FILE="~/project/learn/sources/meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb"
+    PV="6.12.49+git"
     LINUX_IMX_SRC="git://github.com/fourworld/linux-imx.git;protocol=https;branch=lf-6.12.y-learn"
     SRC_URI="git://github.com/fourworld/linux-imx.git;protocol=https;branch=lf-6.12.y-learn"
     SRCREV="<等于 git -C ~/project/hub/linux-imx rev-parse HEAD 的输出>"
@@ -3766,6 +3808,12 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
 注意：如果 SRC_URI 仍是 nxp-imx/linux-imx.git，说明 bbappend 没被找到；
 检查文件名是否为 linux-imx_6.12.bbappend、是否放在 meta-learn/recipes-kernel/linux/、
 meta-learn 是否在 BBLAYERS 中。
+
+如果报 FetchError 找不到 lf-6.12.y-learn（github.com/nxp-imx/linux-imx），
+或者 FILE= 指向 meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb，
+检查 meta-learn/conf/layer.conf 是否包含：
+    BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
+（必须是 BBMASK:append，不能是 BBMASK +=，原因见 2.1.2。）
 
     本节流程：只读检查仓库 → 真要改源码时才建本地 lf-6.12.y-learn（不 push）→ 复制 NXP 模板并按改动表合入 MYIR 差异 → commit → 有实际提交后才 push → 写 bbappend → 验证。
 
