@@ -3791,8 +3791,9 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
 
     git -C ~/project/hub/linux-imx rev-parse HEAD   # 与上面 SRCREV 应为同一个 40 位提交号
 
-期望（关键行）：
-    FILE="~/project/learn/sources/meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb"
+期望（关键行；bitbake -e 的 FILE 实际输出带本机绝对路径前缀，
+前缀随电脑/工作区位置变化，只确认 meta-imx/... 后段即可）：
+    FILE="meta-imx/meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb"
     PV="6.12.49+git"
     LINUX_IMX_SRC="git://github.com/fourworld/linux-imx.git;protocol=https;branch=lf-6.12.y-learn"
     SRC_URI="git://github.com/fourworld/linux-imx.git;protocol=https;branch=lf-6.12.y-learn"
