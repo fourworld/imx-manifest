@@ -1555,7 +1555,8 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
     EULA=1 DISTRO=fsl-imx-xwayland MACHINE=imx93-11x11-lpddr4x-evk-learn \
         source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake-layers show-layers | tee /tmp/learn-layers.txt
     grep -E 'meta-learn|fsl-bsp-release|fsl-sdk-release|freescale-layer|meta-swupdate' /tmp/learn-layers.txt
     grep -E "$HOME/project/hub/|$HOME/project/imx/sources/meta-imx|$HOME/project/imx/sources/meta-freescale|meta-myir" /tmp/learn-layers.txt
@@ -1641,7 +1642,8 @@ include/imx95-evk.inc），所以该仓库 git status --short 可能显示两行
         以及 ~/project/learn/build-learn 构建目录配置。
 
     本章验证：
-        cd ~/project/learn/build-learn
+        cd ~/project/learn
+        . setup-environment build-learn
         bitbake-layers show-layers | tee /tmp/learn-layers.txt
         grep -E 'meta-learn|fsl-bsp-release|fsl-sdk-release|freescale-layer|swupdate' /tmp/learn-layers.txt
         grep -E "$HOME/project/hub/|$HOME/project/imx/sources/meta-imx|$HOME/project/imx/sources/meta-freescale|meta-myir" /tmp/learn-layers.txt
@@ -2192,7 +2194,8 @@ u-boot 会因找不到新文件名失败——这是预期现象，说明 machin
 
 解析验证：
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -p
     bitbake -e virtual/kernel | grep -E '^MACHINE=|^KERNEL_DEVICETREE=|^IMX_KERNEL_CONFIG_AARCH64='
     bitbake -e u-boot-imx | grep -E '^MACHINE=|^UBOOT_CONFIG=|^UBOOT_DTB_NAME=|^UBOOT_CONFIG_BASENAME='
@@ -2332,6 +2335,8 @@ meta-arm/.../optee-examples_4.4.0.bb          在 dynamic-layers 新增 4.8.0   
 
     改完任意一个 bbappend/recipe 后，固定执行三步：
 
+        cd ~/project/learn
+        . setup-environment build-learn
         bitbake -p
         bitbake-layers show-appends | grep <recipe名>
         bitbake -e <recipe名> | grep -E '^<变量名>='
@@ -3689,7 +3694,8 @@ A) 开发阶段创建命令（直接使用本地 hub/linux-imx 的 lf-6.12.y-lea
        - hub/linux-imx 里的修改必须 commit 到 lf-6.12.y-learn 分支才会被
          BitBake 拉取，未提交修改/未跟踪文件不会进入构建；
        - 如果提交后仍使用旧源码，执行：
-             cd ~/project/learn/build-learn
+             cd ~/project/learn
+             . setup-environment build-learn
              bitbake -c clean linux-imx
        - 不要把带本地路径和 AUTOREV 的版本作为最终提交/发布。
 
@@ -3738,7 +3744,8 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
 #### 4.1.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e virtual/kernel | grep -E '^(LINUX_IMX_SRC|SRC_URI|SRCREV|SRCBRANCH|KBRANCH)='
     bitbake -e virtual/kernel | grep -E '^IMX_KERNEL_CONFIG_AARCH64=|^KBUILD_DEFCONFIG'
 
@@ -4318,7 +4325,8 @@ A) 开发阶段创建命令（直接使用本地 hub/uboot-imx 的 lf_v2025.04-l
        - hub/uboot-imx 里的修改必须 commit 到 lf_v2025.04-learn 分支才会被
          BitBake 拉取，未提交修改/未跟踪文件不会进入构建；
        - 如果提交后仍使用旧源码，执行：
-             cd ~/project/learn/build-learn
+             cd ~/project/learn
+             . setup-environment build-learn
              bitbake -c clean u-boot-imx u-boot-imx-tools
        - 两个 append 必须同时使用本地路径 + AUTOREV；不要把开发阶段版本作为
          最终提交/发布。
@@ -4377,7 +4385,8 @@ ahab.cfg 创建命令（末尾必须有换行）：
 #### 4.2.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e u-boot-imx | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
     bitbake -e u-boot-imx-tools | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
     bitbake-layers show-appends | grep -E 'u-boot-imx(_%|\-tools_)'
@@ -4505,7 +4514,8 @@ patch 只改一行：
 #### 4.3.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e libubootenv | grep -E '^(SRC_URI|EXTRA_OECMAKE)='
     bitbake libubootenv
     strings tmp/work/*/libubootenv/*/image/usr/bin/fw_printenv \
@@ -4564,6 +4574,8 @@ MYIR 在 meta-myir-bsp 新增一个同名 append：
 #### 4.4.4 怎么验证
 
 
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake-layers show-appends | grep packagegroup-core-tools-testapps
     bitbake -e packagegroup-core-tools-testapps | grep '^RDEPENDS'
 
@@ -4761,7 +4773,8 @@ MYIR 整个文件直接覆盖过来）：
 #### 4.5.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake -c unpack -f udev-extraconf
     grep -n 'should_ignore_mmcblk0_partition' \
@@ -4932,7 +4945,8 @@ psplash logo 图片要求与注意事项（供后续替换素材时遵守）：
        - 检查素材属性（应看到 PNG image data, ... 8-bit/color RGBA）：
              file ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
        - 检查 BitBake 解析到的图片路径：
-             cd ~/project/learn/build-learn
+             cd ~/project/learn
+             . setup-environment build-learn
              bitbake -e psplash | grep '^SPLASH_IMAGES='
        - 构建并检查产物：
              bitbake psplash
@@ -4954,7 +4968,8 @@ psplash logo 图片要求与注意事项（供后续替换素材时遵守）：
 #### 4.6.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
     bitbake -c patch -f psplash
     grep -n 'PSPLASH_BACKGROUND_COLOR' tmp/work/*/psplash/*/git/psplash-colors.h
@@ -5096,7 +5111,8 @@ simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加
 #### 4.7.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake busybox
     grep -n 'metric=\$metric\|SBIN_DIR' \
@@ -5220,7 +5236,8 @@ recipe 创建命令（复制执行）：
 #### 4.8.3 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e systemd-config-learn | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
     bitbake systemd-config-learn
     find tmp/work/*/systemd-config-learn/*/image -type f
@@ -5316,7 +5333,8 @@ MYIR 在动态层新增了：
 #### 4.9.3 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake-layers show-recipes | grep optee-examples
     bitbake -e optee-examples-learn | grep -E '^PN=|^SRCREV=|^COMPATIBLE_MACHINE='
     bitbake optee-examples-learn
@@ -5518,7 +5536,8 @@ recipe 创建命令（复制执行）：
 #### 4.10.3 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake-layers show-recipes | grep cst-signing-tools-learn
     bitbake -c unpack -f cst-signing-tools-learn
     ls tmp/work/*/cst-signing-tools-learn/*/sources-unpack/
@@ -5769,7 +5788,8 @@ bbappend 创建命令（复制执行）：
 #### 4.11.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
     bitbake -c unpack -f swupdate
     diff -u \
@@ -6126,7 +6146,8 @@ bbappend 创建命令（复制执行）：
 
 
 默认关闭状态：
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
     bitbake cst-signing-tools-learn
     bitbake imx-boot
@@ -6143,6 +6164,8 @@ os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
     1) 在 build-learn/conf/local.conf 临时加入：
            DISTRO_FEATURES:append = " secure-boot"
     2) 执行：
+           cd ~/project/learn
+           . setup-environment build-learn
            bitbake -c cleansstate imx-boot u-boot-imx cst-signing-tools-learn virtual/kernel
            bitbake imx-boot
            ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin
@@ -6193,7 +6216,8 @@ os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
 
     本章验证（对应小节已有详细命令，这里列总检查）：
         1) Kernel/U-Boot/libubootenv/packagegroup（4.1~4.4）：
-        cd ~/project/learn/build-learn
+        cd ~/project/learn
+        . setup-environment build-learn
         bitbake -p
         bitbake -e virtual/kernel | grep -E '^SRC_URI=|^SRCREV=|^SRCBRANCH=|^IMX_KERNEL_CONFIG_AARCH64=|^KBRANCH=|^KBUILD_DEFCONFIG'
         bitbake -e u-boot-imx | grep -E '^UBOOT_SRC=|^SRC_URI=|^SRCREV=|^SRCBRANCH='
@@ -6493,7 +6517,8 @@ recipe 创建命令（复制执行）：
       镜像保持一致，不额外改依赖）。
 
 验证：
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e auto-wifi-learn | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
     bitbake auto-wifi-learn
     find tmp/work/*/auto-wifi-learn/*/image -type f
@@ -6653,6 +6678,8 @@ recipe 创建命令（复制执行）：
     - 使用方式变成：pppd call learn-quectel-dial。
 
 验证：
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e ppp-quectel-learn | grep -E '^PN=|^SRC_URI=|^RDEPENDS'
     bitbake ppp-quectel-learn
     find tmp/work/*/ppp-quectel-learn/*/image/etc/ppp -type f
@@ -6772,6 +6799,8 @@ recipe 创建命令（复制执行）：
       “LICENSE = "GPL-2.0-only"”；首次同步保持原样，后续单独修正。
 
 验证：
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e autorun-script-learn | grep -E '^PN=|^SYSTEMD_SERVICE'
     bitbake autorun-script-learn
     find tmp/work/*/autorun-script-learn/*/image -type f
@@ -7007,7 +7036,8 @@ recipe 创建命令（复制执行）：
     /etc/learn-swupdate.sh 是 MYIR 私有脚本的新路径（按规则改 learn）
 
 验证：
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e board-info-learn | grep -E '^PN=|^SRC_URI=|^SYSTEMD_SERVICE=|^RDEPENDS'
     bitbake board-info-learn
     find tmp/work/*/board-info-learn/*/image -type f
@@ -7095,6 +7125,8 @@ recipe 创建命令（复制执行）：
     - LICENSE=CLOSED 保持 MYIR 原样（源码仓库无公开 license）。
 
 验证：
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e lvgl-demo-learn | grep -E '^PN=|^SRCREV=|^S='
     bitbake lvgl-demo-learn
     find tmp/work/*/lvgl-demo-learn/*/image -type f | head
@@ -7220,6 +7252,8 @@ recipe 创建命令（复制执行）：
 测试命令名同步变化。
 
 验证：
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e myir-test-function-learn | grep -E '^PN=|^SRC_URI='
     bitbake myir-test-function-learn
     find tmp/work/*/myir-test-function-learn/*/image -type f
@@ -7365,6 +7399,8 @@ recipe 创建命令（复制执行）：
       /etc/learn_test/learn_audio_play 等。
 
 验证：
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e myir-tools-learn | grep -E '^PN=|^FILESEXTRAPATHS=|^PACKAGE_ARCH='
     bitbake myir-tools-learn
     find tmp/work/*/myir-tools-learn/*/image -type f | sort
@@ -7452,6 +7488,8 @@ recipe 创建命令（复制执行）：
     - 固定契约路径仍为 /etc/fw_env.config。
 
 验证：
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e uboot-env-learn | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
     bitbake uboot-env-learn
     cat tmp/work/*/uboot-env-learn/*/image/etc/fw_env.config
@@ -7625,7 +7663,8 @@ recipe 创建命令（复制执行）：
 
     第五步：验证
 
-        cd ~/project/learn/build-learn
+        cd ~/project/learn
+        . setup-environment build-learn
         bitbake -e core-image-learn | grep '^IMAGE_INSTALL='
         bitbake -n core-image-learn
         bitbake core-image-learn
@@ -7686,7 +7725,8 @@ recipe 创建命令（复制执行）：
         cst/optee recipe 在第 4 章、fac-burn 在第 6 章、swupdate 配置在第 4 章。
 
     本章验证：
-        cd ~/project/learn/build-learn
+        cd ~/project/learn
+        . setup-environment build-learn
         bitbake-layers show-recipes | grep -E 'auto-wifi-learn|board-info-learn|myir-tools-learn|lvgl-demo-learn|ppp-quectel-learn|uboot-env-learn|myir-test-function-learn|autorun-script-learn'
         bitbake -p
         bitbake auto-wifi-learn autorun-script-learn board-info-learn \
@@ -7875,7 +7915,8 @@ MYIR 的 myir-image-emmc.bb 在：
 #### 6.1.4 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES=|^DOCKER='
     bitbake -n core-image-learn
 
@@ -7978,7 +8019,8 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
 #### 6.2.3 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -e core-image-burn-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
     bitbake core-image-burn-learn
     ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/ | grep core-image
@@ -8247,7 +8289,8 @@ fac-burn-learn.service 创建命令：
 #### 6.3.3 怎么验证
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake-layers show-recipes | grep fac-burn-learn
     bitbake -e fac-burn-learn | grep -E '^BURN_SCRIPT=|^ROOTFS_IMAGE=|^DUAL_ROOTFS='
     bitbake fac-burn-learn
@@ -8284,7 +8327,8 @@ fac-burn-learn.service 创建命令：
         配置落盘和 factory burn 验证。
 
     本章验证：
-        cd ~/project/learn/build-learn
+        cd ~/project/learn
+        . setup-environment build-learn
         bitbake -p
         bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES=|^DOCKER='
         bitbake -e core-image-burn-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL=|^IMAGE_FEATURES='
@@ -8424,7 +8468,8 @@ fac-burn-learn.service 创建命令：
 ### 7.2 BitBake 验证命令与期望结果
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
 
     # 1) layer 唯一性和路径
     bitbake-layers show-layers | tee /tmp/learn-layers.txt
@@ -8478,7 +8523,8 @@ fac-burn-learn.service 创建命令：
 #### 7.3.1 部署目录产物
 
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/
 
 期望看到（按实际构建目标）：
@@ -8497,7 +8543,8 @@ fac-burn-learn.service 创建命令：
 
 找到 rootfs 目录并在其中检查：
 
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     ROOTFS=$(find tmp/work -type d -path '*/core-image-learn/*/rootfs' | head -1)
     echo "ROOTFS=$ROOTFS"
     ls "$ROOTFS/etc/hwrevision" \
@@ -8684,6 +8731,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
            MACHINE=imx93-11x11-lpddr4x-evk-learn \
            source sources/meta-imx/tools/imx-setup-release-learn.sh -b build-learn
   4) 重新执行 7.1、7.2 的全部验证，然后重新构建两个镜像：
+           cd ~/project/learn
+           . setup-environment build-learn
            bitbake core-image-learn core-image-burn-learn
      如果官方 recipe 升级后 sstate 不匹配，先对相关 recipe 执行
      `bitbake -c cleansstate <recipe>` 再构建。
@@ -9313,7 +9362,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         ~/project/learn/sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
 
     # 3) 检查 layer/append/recipe 和最终变量
-    cd ~/project/learn/build-learn
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake -p
     bitbake-layers show-layers
     bitbake-layers show-appends
