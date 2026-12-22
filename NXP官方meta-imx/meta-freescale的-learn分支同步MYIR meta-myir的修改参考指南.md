@@ -4221,11 +4221,10 @@ B) 按改动表合入 MYIR U-Boot 差异
              CONFIG_MTD=y
              CONFIG_DM_SPI_FLASH=y
              CONFIG_SPI_FLASH_STMICRO=y
-            @@ -200,3 +200,10 @@
+            @@ -200,3 +200,9 @@
              CONFIG_EFI_CAPSULE_CRT_FILE="CRT.crt"
 
              CONFIG_BOOTDEV_ETH=n
-            +#CONFIG_EFI_CAPSULE_AUTHENTICATE=n
             +CONFIG_BOOTCOUNT_LIMIT=y
             +CONFIG_BOOTCOUNT_BOOTLIMIT=3
             +CONFIG_BOOTCOUNT_ENV=y
