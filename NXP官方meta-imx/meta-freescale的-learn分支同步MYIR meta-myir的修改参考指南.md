@@ -4173,8 +4173,11 @@ B) 按改动表合入 MYIR U-Boot 差异
                                     （最小系统阶段先用基础 DTB；4.1.5 显示驱动
                                       完成后再切到所需 -hdmi/-lvds/-rgb 变体
                                       或通过 U-Boot fdtfile 切换）
-            PHY 段         替换     CONFIG_PHY_ANEG_TIMEOUT/REALTEK/GIGE ->
-                                    CONFIG_PHY_MOTORCOMM=y（按 MYIR PHY）
+            PHY 段         修改     CONFIG_PHY_ANEG_TIMEOUT=20000 保留 NXP
+                                    原值（Kconfig 默认也是 20000，保留可减少
+                                    与 NXP 模板差异）；
+                                    删除/注释 PHY_REALTEK、PHY_GIGE；
+                                    添加 CONFIG_PHY_MOTORCOMM=y（按 MYIR PHY）
             文件末尾       添加     CONFIG_BOOTCOUNT_LIMIT、
                                     CONFIG_BOOTCOUNT_BOOTLIMIT=3、
                                     CONFIG_BOOTCOUNT_ENV、
@@ -4211,18 +4214,19 @@ B) 按改动表合入 MYIR U-Boot 差异
              CONFIG_SYS_CBSIZE=2048
              CONFIG_SYS_PBSIZE=2074
              CONFIG_ARCH_MISC_INIT=y
-            @@ -119,13 +121,11 @@
-             CONFIG_MMC_HS400_ES_SUPPORT=y
+            @@ -120,12 +125,13 @@
              CONFIG_MMC_HS400_SUPPORT=y
              CONFIG_FSL_USDHC=y
-            -CONFIG_PHY_ANEG_TIMEOUT=20000
+             CONFIG_PHY_ANEG_TIMEOUT=20000
             +CONFIG_PHY_MOTORCOMM=y
              CONFIG_MTD=y
              CONFIG_DM_SPI_FLASH=y
              CONFIG_SPI_FLASH_STMICRO=y
             -CONFIG_PHY_REALTEK=y
+            +# CONFIG_PHY_REALTEK=y
              CONFIG_DM_ETH_PHY=y
             -CONFIG_PHY_GIGE=y
+            +# CONFIG_PHY_GIGE=y
              CONFIG_DWC_ETH_QOS=y
              CONFIG_DWC_ETH_QOS_IMX=y
              CONFIG_FEC_MXC=y
