@@ -4126,7 +4126,8 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
       imx93-11x11-evk-learn-u-boot.dtsi                   imx93-11x11-evk-u-boot.dtsi
     board/myir/myd_lmx9x/、                             board/freescale/imx93_evk/、
     include/configs/myd_lmx9x.h                         include/configs/imx93_evk.h（结构模板；
-                                                        MYIR 的 DDR timing/env/target 差异按参考合入）
+                                                        DDR timing/env/头文件及符号改名
+                                                        按 B.4 的精确命令和 diff 处理）
 
     说明：
         - NXP 模板不含 MYIR 的板级硬件、DDR 时序和目标配置；不要把
@@ -4151,40 +4152,57 @@ A) 复制 NXP 模板到 learn 目标文件（先做这一步）
         - 不要把 myir/*.dts、myd-lmx9x configs 整份 cp 后只改文件名；
         - 1g defconfig 在完成下面 B.1 的 2g 配置后再复制修改。
 
-B) 按改动表合入 MYIR U-Boot 差异
+B) 按改动表把 MYIR/learn 差异合入 NXP 模板
+
+    开始前先确认四条：
+        1) 只改 learn 目标文件，不改 NXP 原模板文件；
+        2) 目标文件由第三步 A) 从 NXP 模板复制得到，不能把 MYIR 的
+           defconfig/DTS/u-boot.dtsi 整份 cp 过来只改文件名；
+        3) 最小系统阶段默认 DTB 使用基础 imx93-11x11-evk-learn.dtb，
+           4.1.5 私有显示驱动完成后再切换到 -hdmi/-lvds/-rgb 变体；
+        4) board/myir/myd_lmx9x/ 和 include/configs/myd_lmx9x.h 的
+           内部名称保持不变；只有 target 符号和 DDR 容量符号按 learn
+           命名修改（见 B.4）。
 
     B.1 defconfig（模板：configs/imx93_11x11_evk_defconfig）
 
-        2g 目标文件相对 NXP 模板的改动表：
+        目标文件：configs/imx93_11x11_evk_learn_2g_defconfig
+
+        改动表（行号按 NXP 模板 configs/imx93_11x11_evk_defconfig）：
 
             位置/段        操作     内容
             -------------  -------  ---------------------------------------------------
-            env 段         添加     CONFIG_SYS_REDUNDAND_ENVIRONMENT=y、
+            env 段         添加     CONFIG_SYS_REDUNDAND_ENVIRONMENT=y
                                     CONFIG_ENV_OFFSET_REDUND=0x704000
             DTS 段         替换     CONFIG_DEFAULT_DEVICE_TREE ->
                                     "freescale/imx93-11x11-evk-learn"
-            target/LPDDR   替换     CONFIG_TARGET_IMX93_11X11_EVK ->
-                                    CONFIG_TARGET_LMX9X_LEARN_11X11；
-                                    添加 CONFIG_LMX9X_LEARN_LPDDR4X_2G=y
-                                    （learn 新符号名，需同步修改
-                                    arch/arm/mach-imx/imx9/Kconfig、board Kconfig/Makefile）
+            target/LPDDR   替换     删除 CONFIG_TARGET_IMX93_11X11_EVK=y
+                                    新增 CONFIG_TARGET_LMX9X_LEARN_11X11=y
+                                    新增 CONFIG_LMX9X_LEARN_LPDDR4X_2G=y
+            TCPC           删除     CONFIG_USB_TCPC=y（MYIR 不用 NXP TCPC；
+                                    不要写成 # CONFIG_USB_TCPC=y 这种无效注释）
             FDT_FILE       替换     CONFIG_DEFAULT_FDT_FILE ->
                                     "imx93-11x11-evk-learn.dtb"
-                                    （最小系统阶段先用基础 DTB；4.1.5 显示驱动
-                                      完成后再切到所需 -hdmi/-lvds/-rgb 变体
-                                      或通过 U-Boot fdtfile 切换）
-            PHY 段         添加     CONFIG_PHY_MOTORCOMM=y（按 MYIR PHY）
-                                    CONFIG_PHY_ANEG_TIMEOUT=20000 保留 NXP 原值；
-                                    CONFIG_PHY_REALTEK=y、CONFIG_PHY_GIGE=y 保留
-                                    NXP 原值，减少与 NXP 模板差异
-            文件末尾       添加     CONFIG_BOOTCOUNT_LIMIT、
-                                    CONFIG_BOOTCOUNT_BOOTLIMIT=3、
-                                    CONFIG_BOOTCOUNT_ENV、
-                                    CONFIG_WATCHDOG_AUTOSTART、
-                                    CONFIG_IMX_WATCHDOG、CONFIG_WDT 等
+            PHY 段         添加     CONFIG_PHY_MOTORCOMM=y
+                                    保留 NXP 原值：
+                                    CONFIG_PHY_ANEG_TIMEOUT=20000
+                                    CONFIG_PHY_REALTEK=y
+                                    CONFIG_PHY_GIGE=y
+            文件末尾       添加     CONFIG_BOOTCOUNT_LIMIT=y
+                                    CONFIG_BOOTCOUNT_BOOTLIMIT=3
+                                    CONFIG_BOOTCOUNT_ENV=y
+                                    CONFIG_WATCHDOG_AUTOSTART=y
+                                    CONFIG_IMX_WATCHDOG=y
+                                    CONFIG_WDT=y
 
-        最小 unified diff（从 NXP imx93_11x11_evk_defconfig 到 learn 2g；
-        DTS/FDT 路径已改为 learn 名称）：
+        说明：
+            - CONFIG_EFI_CAPSULE_AUTHENTICATE=y 和
+              CONFIG_EFI_CAPSULE_CRT_FILE="CRT.crt" 保持 NXP 原样，
+              不添加任何 "#CONFIG_EFI_CAPSULE_AUTHENTICATE=n" 注释行；
+            - CONFIG_BOOTDEV_ETH=n 是 NXP 原有行，保持不动；
+            - 最小系统默认 FDT 用基础 imx93-11x11-evk-learn.dtb。
+
+        最小 unified diff（NXP imx93_11x11_evk_defconfig -> learn 2g）：
 
             --- configs/imx93_11x11_evk_defconfig
             +++ configs/imx93_11x11_evk_learn_2g_defconfig
@@ -4213,7 +4231,7 @@ B) 按改动表合入 MYIR U-Boot 差异
              CONFIG_SYS_CBSIZE=2048
              CONFIG_SYS_PBSIZE=2074
              CONFIG_ARCH_MISC_INIT=y
-            @@ -120,6 +125,7 @@
+            @@ -120,6 +122,7 @@
              CONFIG_MMC_HS400_SUPPORT=y
              CONFIG_FSL_USDHC=y
              CONFIG_PHY_ANEG_TIMEOUT=20000
@@ -4221,7 +4239,7 @@ B) 按改动表合入 MYIR U-Boot 差异
              CONFIG_MTD=y
              CONFIG_DM_SPI_FLASH=y
              CONFIG_SPI_FLASH_STMICRO=y
-            @@ -200,3 +200,9 @@
+            @@ -200,3 +203,9 @@
              CONFIG_EFI_CAPSULE_CRT_FILE="CRT.crt"
 
              CONFIG_BOOTDEV_ETH=n
@@ -4232,148 +4250,966 @@ B) 按改动表合入 MYIR U-Boot 差异
             +CONFIG_IMX_WATCHDOG=y
             +CONFIG_WDT=y
 
-        1g defconfig：以已改好的 learn 2g defconfig 为来源，只改一行：
+        1g defconfig：以已改好的 learn 2g 为来源，只改一行：
 
             cd ~/project/hub/uboot-imx
             cp configs/imx93_11x11_evk_learn_2g_defconfig \
                configs/imx93_11x11_evk_learn_1g_defconfig
-            # 然后在 1g 文件中修改：
-            #   CONFIG_LMX9X_LEARN_LPDDR4X_2G=y -> CONFIG_LMX9X_LEARN_LPDDR4X_1G=y
+            sed -i 's/^CONFIG_LMX9X_LEARN_LPDDR4X_2G=y$/CONFIG_LMX9X_LEARN_LPDDR4X_1G=y/' \
+               configs/imx93_11x11_evk_learn_1g_defconfig
+            diff -u configs/imx93_11x11_evk_learn_2g_defconfig \
+               configs/imx93_11x11_evk_learn_1g_defconfig || true
+
+        1g 与 2g 的 diff 只应有一行：
+
+            -CONFIG_LMX9X_LEARN_LPDDR4X_2G=y
+            +CONFIG_LMX9X_LEARN_LPDDR4X_1G=y
 
     B.2 U-Boot DTS（模板：dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts）
 
-        改动表（位置按 NXP 模板）：
+        目标文件：
+            dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
+        只读参考：
+            ~/project/hub/myir-imx-uboot/dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
 
-            位置/节点                         操作     内容
-            --------------------------------  -------  ----------------------------------------
-            model                            替换     NXP EVK -> MYIR/learn 板名
-            reserved-memory/cma              修改     size 0x10000000 -> 0x08000000
-            reg_vdd_12v / reg_vref_1v8 /      删除     NXP EVK 外设/电源节点，MYIR U-Boot 不用
-            reg_audio_pwr / reg_can2_standby /
-            backlight_lvds / bt_sco /
-            sound-micfil / sound-wm8962 /
-            sound-xcvr 等
-            &eqos / &fec phy                修改     phy reg 1/2 -> 4/6
-            &flexcan2 / &lpm 等             调整     按 MYIR 参考设置 disabled/okay
-            &lpi2c1/2/3 外设                删除/调整 删除 wm8962/pcal6524/adp5585/ap1302/
-                                                      ptn5110/pcf2131 等 NXP EVK 节点；
-                                                      保留 U-Boot 需要的 pmic@25 等
-            &usbotg1/2 等                   调整     按 MYIR 参考去掉 NXP 外设依赖
-            &iomuxc                         调整     删除已删外设的 pinctrl；保留 MYIR
-                                                      U-Boot 串口/存储/网络需要的 pinctrl
+        改动表（行号按 NXP 模板 imx93-11x11-evk.dts 原文件；按组修改）：
 
-        核对 diff（只作差异清单，不直接覆盖目标文件）：
+            位置/节点/行号                       操作     内容与原因
+            ------------------------------------  -------  ------------------------------------------------
+            model（第 12 行）                     替换     "NXP i.MX93 11X11 EVK board"
+                                                            -> "NXP i.MX93 11X11 EVK board Learn"
+                                                            （与 Kernel learn DTS 保持一致）
+            reserved-memory/linux,cma（第 28 行）  修改     size 0x10000000 -> 0x08000000
+            reg_vdd_12v（65~72）                  删除     NXP EVK 12V 电源；MYIR 不用
+            reg_vref_1v8（74~79）                 删除     NXP EVK ADC 参考源；&adc1 关闭
+            reg_audio_pwr（81~88）                删除     NXP WM8962 音频供电；MYIR 不用
+            reg_can2_standby（90~96）             删除     NXP EVK CAN2 standby；&flexcan2 关闭
+            backlight_lvds（110~119）             删除     NXP LVDS 背光依赖 adp5585；后续 4.1.5
+                                                            变体再单独添加
+            bt_sco_codec（121~124）               删除     NXP Bluetooth SCO codec
+            sound-bt-sco（126~143）               删除     NXP 蓝牙音频卡
+            sound-micfil（145~157）               删除     NXP micfil 音频卡
+            sound-wm8962（159~173）               删除     NXP WM8962 音频卡
+            sound-xcvr（175~186）                 删除     NXP XCVR 音频卡
+            &adc1（189~192）                      修改     删除 vref-supply，status 改 disabled
+            &eqos 下 ethphy1（218~224）           修改     reg 1 -> 4；删除 pcal6524 reset 属性
+            &fec 下 ethphy2（242~248）            修改     reg 2 -> 6；删除 pcal6524 reset 属性
+            &flexcan2（252~257）                  修改     删除 pinctrl-0/xceiver-supply，
+                                                            status 改 disabled
+            &lpi2c1 下 wm8962（265~285）          删除     NXP EVK WM8962 codec
+            &lpi2c1 下 inertial-meter@6a（287~290） 删除    NXP EVK 惯性传感器节点
+            &lpi2c2 下 pcal6524（299~310）        删除     NXP EVK GPIO 扩展器；MYIR 不用
+            pmic@25 的 interrupt 两行（315~316）   删除     pcal6524 已删除，不能保留中断引用
+            &lpi2c2 下 adp5585（387~395）         删除     NXP EVK IO 扩展器
+            &lpi2c3 下 adp5585_isp（404~410）     删除     NXP EVK ISP 扩展器
+            &lpi2c3 下 ptn5110（412~443）         删除     NXP EVK Type-C 控制器
+            &lpi2c3 下 ptn5110_2（445~476）       删除     NXP EVK 第二个 Type-C
+            &lpi2c3 下 pcf2131（478~483）         删除     NXP EVK RTC
+            &lpuart5（495）                        修改     status okay -> disabled
+            &micfil（498~506）                     修改     删除 pinctrl-0/1 和 assigned-clock 属性，
+                                                            status okay -> disabled
+            &sai1（524）                           修改     status okay -> disabled
+            &sai3（535）                           修改     status okay -> disabled
+            &usbotg1 的 port（548~553）            删除     typec1_dr_sw 已被删除
+            &usbotg2 的 port（566~571）            删除     typec2_dr_sw 已被删除
+            &xcvr（610）                           修改     status okay -> disabled
+            &iomuxc pinctrl_flexcan2（697~702）    删除     对应 &flexcan2 pinctrl-0 已删除
+            &iomuxc pinctrl_pcal6524（741~745）    删除     对应 pcal6524 节点已删除
+
+        说明：
+            - compatible = "fsl,imx93-11x11-evk", "fsl,imx93"; 保持不变；
+            - 只改 NXP 模板的板级差异，不复制 myd-lmx9x-11x11.dts；
+            - 最小系统阶段 U-Boot 只启动基础 DTB；显示相关节点在
+              4.1.5 私有显示驱动章节再处理。
+
+        最小 unified diff（NXP 模板 -> learn DTS）：
+
+            --- dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts
+            +++ dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
+            @@ -9,7 +9,7 @@
+             #include "imx93.dtsi"
+
+             / {
+            -	model = "NXP i.MX93 11X11 EVK board";
+            +	model = "NXP i.MX93 11X11 EVK board Learn";
+             	compatible = "fsl,imx93-11x11-evk", "fsl,imx93";
+
+             	chosen {
+            @@ -25,7 +25,7 @@
+             			compatible = "shared-dma-pool";
+             			reusable;
+             			alloc-ranges = <0 0x80000000 0 0x40000000>;
+            -			size = <0 0x10000000>;
+            +			size = <0 0x08000000>;
+             			linux,cma-default;
+             		};
+
+            @@ -59,40 +59,6 @@
+             			reg = <0 0xa4020000 0 0x100000>;
+             			no-map;
+             		};
+            -
+            -	};
+            -
+            -	reg_vdd_12v: regulator-vdd-12v {
+            -		compatible = "regulator-fixed";
+            -		regulator-name = "VDD_12V";
+            -		regulator-min-microvolt = <12000000>;
+            -		regulator-max-microvolt = <12000000>;
+            -		gpio = <&pcal6524 14 GPIO_ACTIVE_HIGH>;
+            -		enable-active-high;
+            -	};
+            -
+            -	reg_vref_1v8: regulator-adc-vref {
+            -		compatible = "regulator-fixed";
+            -		regulator-name = "vref_1v8";
+            -		regulator-min-microvolt = <1800000>;
+            -		regulator-max-microvolt = <1800000>;
+            -	};
+            -
+            -	reg_audio_pwr: regulator-audio-pwr {
+            -		compatible = "regulator-fixed";
+            -		regulator-name = "audio-pwr";
+            -		regulator-min-microvolt = <3300000>;
+            -		regulator-max-microvolt = <3300000>;
+            -		gpio = <&adp5585 1 GPIO_ACTIVE_HIGH>;
+            -		enable-active-high;
+            -	};
+            -
+            -	reg_can2_standby: regulator-can2-standby {
+            -		compatible = "regulator-fixed";
+            -		regulator-name = "can2-stby";
+            -		regulator-min-microvolt = <3300000>;
+            -		regulator-max-microvolt = <3300000>;
+            -		gpio = <&adp5585 6 GPIO_ACTIVE_LOW>;
+             	};
+
+             	reg_usdhc2_vmmc: regulator-usdhc2 {
+            @@ -106,89 +72,10 @@
+             		off-on-delay-us = <12000>;
+             		enable-active-high;
+             	};
+            -
+            -	backlight_lvds: backlight-lvds {
+            -		compatible = "pwm-backlight";
+            -		pwms = <&adp5585 0 100000 0>;
+            -		brightness-levels = <0 100>;
+            -		num-interpolated-steps = <100>;
+            -		default-brightness-level = <100>;
+            -		power-supply = <&reg_vdd_12v>;
+            -		enable-gpios = <&adp5585 9 GPIO_ACTIVE_HIGH>;
+            -		status = "disabled";
+            -	};
+            -
+            -	bt_sco_codec: bt-sco-codec {
+            -		compatible = "linux,bt-sco";
+            -		#sound-dai-cells = <1>;
+            -	};
+            -
+            -	sound-bt-sco {
+            -		compatible = "simple-audio-card";
+            -		simple-audio-card,name = "bt-sco-audio";
+            -		simple-audio-card,format = "dsp_a";
+            -		simple-audio-card,bitclock-inversion;
+            -		simple-audio-card,frame-master = <&btcpu>;
+            -		simple-audio-card,bitclock-master = <&btcpu>;
+            -
+            -		btcpu: simple-audio-card,cpu {
+            -			sound-dai = <&sai1>;
+            -			dai-tdm-slot-num = <2>;
+            -			dai-tdm-slot-width = <16>;
+            -		};
+            -
+            -		simple-audio-card,codec {
+            -			sound-dai = <&bt_sco_codec 1>;
+            -		};
+            -	};
+            -
+            -	sound-micfil {
+            -		compatible = "fsl,imx-audio-card";
+            -		model = "micfil-audio";
+            -
+            -		pri-dai-link {
+            -			link-name = "micfil hifi";
+            -			format = "i2s";
+            -
+            -			cpu {
+            -				sound-dai = <&micfil>;
+            -			};
+            -		};
+            -	};
+            -
+            -	sound-wm8962 {
+            -		compatible = "fsl,imx-audio-wm8962";
+            -		model = "wm8962-audio";
+            -		audio-cpu = <&sai3>;
+            -		audio-codec = <&wm8962>;
+            -		hp-det-gpio = <&pcal6524 4 GPIO_ACTIVE_HIGH>;
+            -		audio-routing =
+            -			"Headphone Jack", "HPOUTL",
+            -			"Headphone Jack", "HPOUTR",
+            -			"Ext Spk", "SPKOUTL",
+            -			"Ext Spk", "SPKOUTR",
+            -			"AMIC", "MICBIAS",
+            -			"IN3R", "AMIC",
+            -			"IN1R", "AMIC";
+            -	};
+            -
+            -	sound-xcvr {
+            -		compatible = "fsl,imx-audio-card";
+            -		model = "imx-audio-xcvr";
+            -
+            -		pri-dai-link {
+            -			link-name = "XCVR PCM";
+            -
+            -			cpu {
+            -				sound-dai = <&xcvr>;
+            -			};
+            -		};
+            -	};
+             };
+
+             &adc1 {
+            -	vref-supply = <&reg_vref_1v8>;
+            -	status = "okay";
+            +	status = "disabled";
+             };
+
+             &cm33 {
+            @@ -216,13 +103,11 @@
+             		clock-frequency = <5000000>;
+
+             		ethphy1: ethernet-phy@1 {
+            -			reg = <1>;
+            +			reg = <4>;
+             			eee-broken-1000t;
+            -			reset-gpios = <&pcal6524 15 GPIO_ACTIVE_LOW>;
+            -			reset-assert-us = <10000>;
+            -			reset-deassert-us = <80000>;
+             		};
+             	};
+            +
+             };
+
+             &fec {
+            @@ -240,20 +125,16 @@
+             		clock-frequency = <5000000>;
+
+             		ethphy2: ethernet-phy@2 {
+            -			reg = <2>;
+            +			reg = <6>;
+             			eee-broken-1000t;
+            -			reset-gpios = <&pcal6524 16 GPIO_ACTIVE_LOW>;
+            -			reset-assert-us = <10000>;
+            -			reset-deassert-us = <80000>;
+             		};
+             	};
+            +
+             };
+
+             &flexcan2 {
+             	pinctrl-names = "default";
+            -	pinctrl-0 = <&pinctrl_flexcan2>;
+            -	xceiver-supply = <&reg_can2_standby>;
+            -	status = "okay";
+            +	status = "disabled";
+             };
+
+             &lpi2c1 {
+            @@ -261,33 +142,6 @@
+             	pinctrl-names = "default";
+             	pinctrl-0 = <&pinctrl_lpi2c1>;
+             	status = "okay";
+            -
+            -	wm8962: codec@1a {
+            -		compatible = "wlf,wm8962";
+            -		reg = <0x1a>;
+            -		clocks = <&clk IMX93_CLK_SAI3_GATE>;
+            -		DCVDD-supply = <&reg_audio_pwr>;
+            -		DBVDD-supply = <&reg_audio_pwr>;
+            -		AVDD-supply = <&reg_audio_pwr>;
+            -		CPVDD-supply = <&reg_audio_pwr>;
+            -		MICVDD-supply = <&reg_audio_pwr>;
+            -		PLLVDD-supply = <&reg_audio_pwr>;
+            -		SPKVDD1-supply = <&reg_audio_pwr>;
+            -		SPKVDD2-supply = <&reg_audio_pwr>;
+            -		gpio-cfg = <
+            -			0x0000 /* 0:Default */
+            -			0x0000 /* 1:Default */
+            -			0x0000 /* 2:FN_DMICCLK */
+            -			0x0000 /* 3:Default */
+            -			0x0000 /* 4:FN_DMICCDAT */
+            -			0x0000 /* 5:Default */
+            -		>;
+            -	};
+            -
+            -	inertial-meter@6a {
+            -		compatible = "st,lsm6dso";
+            -		reg = <0x6a>;
+            -	};
+             };
+
+             &lpi2c2 {
+            @@ -296,24 +150,9 @@
+             	pinctrl-0 = <&pinctrl_lpi2c2>;
+             	status = "okay";
+
+            -	pcal6524: gpio@22 {
+            -		compatible = "nxp,pcal6524";
+            -		reg = <0x22>;
+            -		pinctrl-names = "default";
+            -		pinctrl-0 = <&pinctrl_pcal6524>;
+            -		gpio-controller;
+            -		#gpio-cells = <2>;
+            -		interrupt-controller;
+            -		#interrupt-cells = <2>;
+            -		interrupt-parent = <&gpio3>;
+            -		interrupts = <27 IRQ_TYPE_LEVEL_LOW>;
+            -	};
+            -
+             	pmic@25 {
+             		compatible = "nxp,pca9451a";
+             		reg = <0x25>;
+            -		interrupt-parent = <&pcal6524>;
+            -		interrupts = <11 IRQ_TYPE_EDGE_FALLING>;
+
+             		regulators {
+             			buck1: BUCK1 {
+            @@ -384,15 +223,6 @@
+             		};
+             	};
+
+            -	adp5585: io-expander@34 {
+            -		compatible = "adi,adp5585-00", "adi,adp5585";
+            -		reg = <0x34>;
+            -		vdd-supply = <&buck4>;
+            -		gpio-controller;
+            -		#gpio-cells = <2>;
+            -		gpio-reserved-ranges = <5 1>;
+            -		#pwm-cells = <3>;
+            -	};
+             };
+
+             &lpi2c3 {
+            @@ -400,87 +230,6 @@
+             	pinctrl-names = "default";
+             	pinctrl-0 = <&pinctrl_lpi2c3>;
+             	status = "okay";
+            -
+            -	adp5585_isp: io-expander@34 {
+            -		compatible = "adi,adp5585-01", "adi,adp5585";
+            -		reg = <0x34>;
+            -		gpio-controller;
+            -		#gpio-cells = <2>;
+            -		#pwm-cells = <3>;
+            -	};
+            -
+            -	ptn5110: tcpc@50 {
+            -		compatible = "nxp,ptn5110", "tcpci";
+            -		reg = <0x50>;
+            -		interrupt-parent = <&gpio3>;
+            -		interrupts = <27 IRQ_TYPE_LEVEL_LOW>;
+            -
+            -		typec1_con: connector {
+            -			compatible = "usb-c-connector";
+            -			label = "USB-C";
+            -			power-role = "dual";
+            -			data-role = "dual";
+            -			try-power-role = "sink";
+            -			source-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)>;
+            -			sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)
+            -				     PDO_VAR(5000, 20000, 3000)>;
+            -			op-sink-microwatt = <15000000>;
+            -			self-powered;
+            -
+            -			ports {
+            -				#address-cells = <1>;
+            -				#size-cells = <0>;
+            -
+            -				port@0 {
+            -					reg = <0>;
+            -
+            -					typec1_dr_sw: endpoint {
+            -						remote-endpoint = <&usb1_drd_sw>;
+            -					};
+            -				};
+            -			};
+            -		};
+            -	};
+            -
+            -	ptn5110_2: tcpc@51 {
+            -		compatible = "nxp,ptn5110", "tcpci";
+            -		reg = <0x51>;
+            -		interrupt-parent = <&gpio3>;
+            -		interrupts = <27 IRQ_TYPE_LEVEL_LOW>;
+            -
+            -		typec2_con: connector {
+            -			compatible = "usb-c-connector";
+            -			label = "USB-C";
+            -			power-role = "dual";
+            -			data-role = "dual";
+            -			try-power-role = "sink";
+            -			source-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)>;
+            -			sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)
+            -				     PDO_VAR(5000, 20000, 3000)>;
+            -			op-sink-microwatt = <15000000>;
+            -			self-powered;
+            -
+            -			ports {
+            -				#address-cells = <1>;
+            -				#size-cells = <0>;
+            -
+            -				port@0 {
+            -					reg = <0>;
+            -
+            -					typec2_dr_sw: endpoint {
+            -						remote-endpoint = <&usb2_drd_sw>;
+            -					};
+            -				};
+            -			};
+            -		};
+            -	};
+            -
+            -	pcf2131: rtc@53 {
+            -		compatible = "nxp,pcf2131";
+            -		reg = <0x53>;
+            -		interrupt-parent = <&pcal6524>;
+            -		interrupts = <1 IRQ_TYPE_EDGE_FALLING>;
+            -	};
+             };
+
+             &lpuart1 { /* console */
+            @@ -492,17 +241,12 @@
+             &lpuart5 {
+             	pinctrl-names = "default";
+             	pinctrl-0 = <&pinctrl_uart5>;
+            -	status = "okay";
+            +	status = "disabled";
+             };
+
+             &micfil {
+             	pinctrl-names = "default", "sleep";
+            -	pinctrl-0 = <&pinctrl_pdm>;
+            -	pinctrl-1 = <&pinctrl_pdm_sleep>;
+            -	assigned-clocks = <&clk IMX93_CLK_PDM>;
+            -	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>;
+            -	assigned-clock-rates = <49152000>;
+            -	status = "okay";
+            +	status = "disabled";
+             };
+
+             &mu1 {
+            @@ -521,7 +265,7 @@
+             	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>;
+             	assigned-clock-rates = <12288000>;
+             	fsl,sai-mclk-direction-output;
+            -	status = "okay";
+            +	status = "disabled";
+             };
+
+             &sai3 {
+            @@ -532,7 +276,7 @@
+             	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>;
+             	assigned-clock-rates = <12288000>;
+             	fsl,sai-mclk-direction-output;
+            -	status = "okay";
+            +	status = "disabled";
+             };
+
+             &usbotg1 {
+            @@ -545,12 +289,6 @@
+             	samsung,picophy-pre-emp-curr-control = <3>;
+             	samsung,picophy-dc-vol-level-adjust = <7>;
+             	status = "okay";
+            -
+            -	port {
+            -		usb1_drd_sw: endpoint {
+            -			remote-endpoint = <&typec1_dr_sw>;
+            -		};
+            -	};
+             };
+
+             &usbotg2 {
+            @@ -563,12 +301,6 @@
+             	samsung,picophy-pre-emp-curr-control = <3>;
+             	samsung,picophy-dc-vol-level-adjust = <7>;
+             	status = "okay";
+            -
+            -	port {
+            -		usb2_drd_sw: endpoint {
+            -			remote-endpoint = <&typec2_dr_sw>;
+            -		};
+            -	};
+             };
+
+             &usdhc1 {
+            @@ -607,7 +339,7 @@
+             	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>,
+             			 <&clk IMX93_CLK_SYS_PLL_PFD1_DIV2>;
+             	assigned-clock-rates = <12288000>, <200000000>;
+            -	status = "okay";
+            +	status = "disabled";
+             };
+
+             &iomuxc {
+            @@ -694,13 +426,6 @@
+             		>;
+             	};
+
+            -	pinctrl_flexcan2: flexcan2grp {
+            -		fsl,pins = <
+            -			MX93_PAD_GPIO_IO25__CAN2_TX	0x139e
+            -			MX93_PAD_GPIO_IO27__CAN2_RX	0x139e
+            -		>;
+            -	};
+            -
+             	pinctrl_uart1: uart1grp {
+             		fsl,pins = <
+             			MX93_PAD_UART1_RXD__LPUART1_RX			0x31e
+            @@ -738,12 +463,6 @@
+             		>;
+             	};
+
+            -	pinctrl_pcal6524: pcal6524grp {
+            -		fsl,pins = <
+            -			MX93_PAD_CCM_CLKO2__GPIO3_IO27			0x31e
+            -		>;
+            -	};
+            -
+             	pinctrl_pdm: pdmgrp {
+             		fsl,pins = <
+             			MX93_PAD_PDM_CLK__PDM_CLK			0x31e
+
+        修改后核对（输出应与上面的 diff 一致）：
 
             cd ~/project/hub/uboot-imx
-            git diff --no-index -- dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts \
-                ~/project/hub/myir-imx-uboot/dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
+            diff -u \
+                --label dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts \
+                --label dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts \
+                dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts \
+                dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
 
     B.3 U-Boot u-boot.dtsi（模板：arch/arm/dts/imx93-11x11-evk-u-boot.dtsi）
 
-        改动表：
+        目标文件：
+            arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+        只读参考：
+            ~/project/hub/myir-imx-uboot/arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi
 
-            位置                  操作   内容
-            --------------------  -----  ----------------------------------------------
-            aliases/rtc0          删除   MYIR 不使用 pcf2131
-            rm67199_panel         删除   NXP EVK 面板节点
-            &lpi2c1 adv7535       删除   NXP HDMI 桥节点
-            &usbotg1/2 extcon     删除   MYIR 不使用 ptn5110 extcon
-            &dsi ports            删除   NXP DSI panel/adv7535 端口
+        改动表（行号按 NXP 模板 arch/arm/dts/imx93-11x11-evk-u-boot.dtsi）：
 
-        核对 diff：
+            位置/节点/行号                  操作   内容与原因
+            -------------------------------  -----  ------------------------------------------------
+            aliases/rtc0（第 19 行）         删除   rtc0 = &pcf2131; 基础 DTS 已删除 pcf2131
+            rm67199_panel（52~69）           删除   NXP EVK MIPI 面板节点；MYIR 不用
+            &lpi2c1 adv7535（201~213）       删除   NXP EVK HDMI 桥；MYIR 不用
+            &usbotg1 extcon（355）           删除   extcon = <&ptn5110>; 基础 DTS 已删除
+            &usbotg2 extcon（360）           删除   extcon = <&ptn5110_2>; 基础 DTS 已删除
+            &dsi 的 ports（427~439）         删除   port@1/port@2 引用的 adv7535/panel 已删除
 
-            git diff --no-index -- arch/arm/dts/imx93-11x11-evk-u-boot.dtsi \
-                ~/project/hub/myir-imx-uboot/arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi
+        说明：
+            - dsi_host、&dsi { status = "okay"; } 等骨架保留，只删除 NXP EVK
+              面板/桥接/extcon 依赖；
+            - NXP 模板中 `#if CONFIG_IS_ENABLED(DM_PMIC_PF0900)` 条件块
+              及其内部的 pcal6524/adp5585 引用保留；本板 PMIC 是 PCA9450，
+              该条件块默认不参与编译，不会出现在最终 DTB；
+            - 最小系统阶段不启用 4.1.5 的显示私有驱动。
 
-    B.4 board 代码 / include/configs
+        最小 unified diff（NXP 模板 -> learn u-boot.dtsi）：
 
-        NXP 结构模板：
-            board/freescale/imx93_evk/
-            include/configs/imx93_evk.h
-        MYIR 板级差异：
-            board/myir/myd_lmx9x/{Kconfig,Makefile,myd_lmx9x.c,myd_lmx9x.env，
-            spl.c,lpddr4x_timing*.c}
-            include/configs/myd_lmx9x.h
-        MYIR 的 DDR timing、env、target 符号等属于板级适配，不是从 NXP
-        模板复制后只改名；按 MYIR 参考逐项移植/合入，并保留 4.2.3 的说明。
-        其中 target 与 DDR 容量配置符号按 learn 命名改为：
-            arch/arm/mach-imx/imx9/Kconfig：
-                在 board choice 中新增：
-                    config TARGET_LMX9X_LEARN_11X11
-                        bool "lmx9x_learn_11x11"
-                        select OF_BOARD_FIXUP
-                        select IMX93
-                        imply OF_UPSTREAM
-                        imply BOOTSTD_FULL
-                        imply BOOTSTD_BOOTCOMMAND
-                        select CMD_REMOTEPROC
-                        select REMOTEPROC_IMX
-                        select REGMAP
-                        select SYSCON
-            board/myir/myd_lmx9x/Kconfig：
-                if TARGET_LMX9X_LEARN_11X11
-                （SYS_BOARD="myd_lmx9x" / SYS_VENDOR="myir" /
-                 SYS_CONFIG_NAME="myd_lmx9x" 保持不变，仍指向 MYIR 板级目录/头文件）
-                config LMX9X_LEARN_LPDDR4X_1G
-                config LMX9X_LEARN_LPDDR4X_2G
-                choice 的 default 同步使用新符号
-            board/myir/myd_lmx9x/Makefile：
-                obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
-                obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
-        即不直接沿用 MYIR 的 TARGET_MYD_LMX9X_11X11 和
-        MYD_LMX9X_LPDDR4X_1G/2G 符号名；两个 learn defconfig 使用
-        CONFIG_TARGET_LMX9X_LEARN_11X11=y 和
-        CONFIG_LMX9X_LEARN_LPDDR4X_2G/1G=y。
+            --- arch/arm/dts/imx93-11x11-evk-u-boot.dtsi
+            +++ arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+            @@ -16,7 +16,6 @@
+             	aliases {
+             		usb_gadget0 = &usbg1;
+             		usb_gadget1 = &usbg2;
+            -		rtc0 = &pcf2131;
+             	};
 
-C) 目标文件名和引用确认
+             	chosen {
+            @@ -48,25 +47,6 @@
+             		compatible = "synopsys,dw-mipi-dsi";
+             		status = "okay";
+             	};
+            -
+            -	rm67199_panel {
+            -		compatible = "raydium,rm67199";
+            -		reset-gpio = <&adp5585 6 GPIO_ACTIVE_LOW>;
+            -		dsi-lanes = <4>;
+            -		video-mode = <2>;	/* 0: burst mode
+            -					 * 1: non-burst mode with sync event
+            -					 * 2: non-burst mode with sync pulse
+            -					 */
+            -		width-mm = <68>;
+            -		height-mm = <121>;
+            -		status = "okay";
+            -
+            -		port {
+            -			panel_in: endpoint {
+            -				remote-endpoint = <&dsi_out>;
+            -			};
+            -		};
+            -	};
+             };
 
-    目标文件名：
-        configs/imx93_11x11_evk_learn_1g_defconfig
-        configs/imx93_11x11_evk_learn_2g_defconfig
-        dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
-        arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+             &A55_0 {
+            @@ -197,20 +177,6 @@
+             	pinctrl-0 = <&pinctrl_lpi2c1>;
+             	pinctrl-1 = <&pinctrl_lpi2c1>;
+             	status = "okay";
+            -
+            -	adv7535: hdmi@3d {
+            -		compatible = "adi,adv7535";
+            -		reg = <0x3d>;
+            -		adi,addr-cec = <0x3c>;
+            -		adi,dsi-lanes = <4>;
+            -		status = "okay";
+            -
+            -		port {
+            -			adv7535_to_dsi: endpoint {
+            -				remote-endpoint = <&dsi_to_adv7535>;
+            -			};
+            -		};
+            -	};
+             };
 
-    defconfig 中确认两行：
-        CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
-        CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn.dtb"
-        （最小系统阶段先用基础 DTB；显示驱动 4.1.5 完成后再切到
-         imx93-11x11-evk-learn-hdmi.dtb / -lvds.dtb / -rgb.dtb）
-    DTS 中 #include "imx93.dtsi" 保持不变；u-boot.dtsi 中若引用 myd
-    名称，改成 learn 名称。
+             &lpi2c2 {
+            @@ -352,12 +318,10 @@
 
-    本轮不改动的 U-Boot 内部实现（保持可构建、减少源码改动）：
-        board/myir/myd_lmx9x/ 目录名、include/configs/myd_lmx9x.h 的文件名，
-        以及 SYS_BOARD="myd_lmx9x" / SYS_VENDOR="myir" /
-        SYS_CONFIG_NAME="myd_lmx9x" 的值。
-        例外（learn 命名）：
-            target 符号不使用 MYIR 的 TARGET_MYD_LMX9X_11X11，改为
-            TARGET_LMX9X_LEARN_11X11，需同步修改
-            arch/arm/mach-imx/imx9/Kconfig、board/myir/myd_lmx9x/Kconfig
-            和两个 learn defconfig；
-            DDR 容量符号不使用 MYIR 的 MYD_LMX9X_LPDDR4X_1G/2G，改为
-            LMX9X_LEARN_LPDDR4X_1G/2G，并同步修改
-            board/myir/myd_lmx9x/Kconfig 与 board/myir/myd_lmx9x/Makefile。
-        原因：meta 层的 UBOOT_CONFIG / UBOOT_DTB_NAME 只引用 defconfig 和
-        dtb 文件名，不引用这些内部符号。上述 learn 命名只是源码内部统一，
-        不影响 meta 变量映射。
+             &usbotg1 {
+             	status = "okay";
+            -	extcon = <&ptn5110>;
+             };
+
+             &usbotg2 {
+             	status = "okay";
+            -	extcon = <&ptn5110_2>;
+             };
+
+             &s4muap {
+            @@ -423,18 +387,4 @@
+
+             &dsi {
+             	status = "okay";
+            -
+            -	ports {
+            -		port@1 {
+            -			dsi_to_adv7535: endpoint {
+            -				remote-endpoint = <&adv7535_to_dsi>;
+            -			};
+            -		};
+            -
+            -		port@2 {
+            -			dsi_out: endpoint {
+            -				remote-endpoint = <&panel_in>;
+            -			};
+            -		};
+            -	};
+             };
+
+        修改后核对（输出应与上面的 diff 一致）：
+
+            cd ~/project/hub/uboot-imx
+            diff -u \
+                --label arch/arm/dts/imx93-11x11-evk-u-boot.dtsi \
+                --label arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi \
+                arch/arm/dts/imx93-11x11-evk-u-boot.dtsi \
+                arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+
+    B.4 板级代码、头文件和 target/DDR Kconfig
+
+        目标文件与来源：
+
+            目标文件                                 来源与处理
+            ---------------------------------------  ------------------------------------------------
+            board/myir/myd_lmx9x/Kconfig             从 MYIR 参考复制，按下面 diff 改符号
+            board/myir/myd_lmx9x/Makefile            从 MYIR 参考复制，按下面 diff 改符号
+            board/myir/myd_lmx9x/myd_lmx9x.c         从 MYIR 参考复制，按下面 diff 删除 TCPC 残留
+            board/myir/myd_lmx9x/myd_lmx9x.env       从 MYIR 参考原样复制（不修改）
+            board/myir/myd_lmx9x/spl.c               从 NXP 模板 board/freescale/imx93_evk/spl.c 复制
+                                                     （与 MYIR 参考内容相同）
+            board/myir/myd_lmx9x/lpddr4x_timing_*.c  4 个文件从 MYIR 参考原样复制（不修改）
+            include/configs/myd_lmx9x.h              从 NXP 模板 include/configs/imx93_evk.h 复制后
+                                                     按下面 diff 改 4 行
+            arch/arm/mach-imx/imx9/Kconfig           在 NXP 文件上新增 target 和 source 两项
+
+        NXP 原文件 board/freescale/imx93_evk/* 和 include/configs/imx93_evk.h
+        保持只读，不修改。
+
+        1) 创建目录并复制文件（注意：MYIR 参考仓库保持只读）
+
+            cd ~/project/hub/uboot-imx
+            mkdir -p board/myir/myd_lmx9x
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Kconfig \
+               board/myir/myd_lmx9x/Kconfig
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Makefile \
+               board/myir/myd_lmx9x/Makefile
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/myd_lmx9x.c \
+               board/myir/myd_lmx9x/myd_lmx9x.c
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/myd_lmx9x.env \
+               board/myir/myd_lmx9x/myd_lmx9x.env
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
+               board/myir/myd_lmx9x/lpddr4x_timing_1g.c
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_2g.c \
+               board/myir/myd_lmx9x/lpddr4x_timing_2g.c
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c \
+               board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c \
+               board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c
+            cp board/freescale/imx93_evk/spl.c board/myir/myd_lmx9x/spl.c
+            cp include/configs/imx93_evk.h include/configs/myd_lmx9x.h
+            chmod 0644 board/myir/myd_lmx9x/* include/configs/myd_lmx9x.h
+
+        2) 清理模板复制带来的行尾空白和 1g timing 文件末尾多余空行
+           （不改变代码逻辑，只保证 git diff --check 干净）：
+
+            cd ~/project/hub/uboot-imx
+            sed -i 's/[[:space:]]*$//' board/myir/myd_lmx9x/*
+            sed -i '${/^$/d;}' \
+                board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
+                board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c
+
+        3) board/myir/myd_lmx9x/Kconfig（相对 MYIR 参考的 diff）：
+
+            只改三类符号，SYS_BOARD="myd_lmx9x"、SYS_VENDOR="myir"、
+            SYS_CONFIG_NAME="myd_lmx9x" 保持不变：
+
+            --- ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Kconfig
+            +++ board/myir/myd_lmx9x/Kconfig
+            @@ -1,4 +1,4 @@
+            -if TARGET_MYD_LMX9X_11X11 
+            +if TARGET_LMX9X_LEARN_11X11
+
+             config SYS_BOARD
+             	default "myd_lmx9x"
+            @@ -13,13 +13,13 @@
+
+             choice
+             	prompt "DDR Size Configuration"
+            -	default MYD_LMX9X_LPDDR4X_1G
+            +	default LMX9X_LEARN_LPDDR4X_1G
+
+            -config MYD_LMX9X_LPDDR4X_1G
+            +config LMX9X_LEARN_LPDDR4X_1G
+             	bool "LPDDR4 1GB"
+             	select IMX9_LPDDR4X
+
+            -config MYD_LMX9X_LPDDR4X_2G
+            +config LMX9X_LEARN_LPDDR4X_2G
+             	bool "LPDDR4 2GB"
+             	select IMX9_LPDDR4X
+
+
+        4) board/myir/myd_lmx9x/Makefile（相对 MYIR 参考的 diff）：
+
+            --- ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Makefile
+            +++ board/myir/myd_lmx9x/Makefile
+            @@ -9,6 +9,6 @@
+             ifdef CONFIG_XPL_BUILD
+             obj-y += spl.o
+
+            -obj-$(CONFIG_MYD_LMX9X_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
+            -obj-$(CONFIG_MYD_LMX9X_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
+            +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
+            +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
+             endif
+
+        5) board/myir/myd_lmx9x/myd_lmx9x.c（相对 MYIR 参考的 diff）：
+
+            说明：MYIR 代码里 #include "../common/tcpc.h" 指向
+            board/myir/common/tcpc.h，但本 fork 只移植 myd_lmx9x 目录，
+            没有 board/myir/common；且本板 CONFIG_USB_TCPC 关闭，MYIR
+            文件里的 setup_typec() 也没有实现。因此删除该 include 和
+            调用块，其余板级初始化逻辑与 MYIR 保持一致。
+
+            --- ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/myd_lmx9x.c
+            +++ board/myir/myd_lmx9x/myd_lmx9x.c
+            @@ -14,7 +14,6 @@
+             #include <asm/arch-imx9/imx93_pins.h>
+             #include <asm/arch/clock.h>
+             #include <power/pmic.h>
+            -#include "../common/tcpc.h"
+             #include <dm/device.h>
+             #include <dm/uclass.h>
+             #include <usb.h>
+            @@ -77,7 +76,7 @@
+
+             static void board_gpio_init(void)
+             {
+            -	
+            +
+             	struct gpio_desc desc_eth0;
+             	struct gpio_desc desc_eth1;
+             	int ret;
+            @@ -111,10 +110,6 @@
+
+             int board_init(void)
+             {
+            -#ifdef CONFIG_USB_TCPC
+            -	setup_typec();
+            -#endif
+            -
+             	if (IS_ENABLED(CONFIG_FEC_MXC))
+             		setup_fec();
+
+
+        6) include/configs/myd_lmx9x.h（相对 NXP 模板的 diff）：
+
+            只改版权年份和 include guard，其余内容与 NXP
+            include/configs/imx93_evk.h（以及 MYIR 参考文件）相同：
+
+            --- include/configs/imx93_evk.h
+            +++ include/configs/myd_lmx9x.h
+            @@ -1,10 +1,10 @@
+             /* SPDX-License-Identifier: GPL-2.0+ */
+             /*
+            - * Copyright 2022 NXP
+            + * Copyright 2026 MYIR
+              */
+
+            -#ifndef __IMX93_EVK_H
+            -#define __IMX93_EVK_H
+            +#ifndef __MYD_LMX9X_H
+            +#define __MYD_LMX9X_H
+
+             #include <linux/sizes.h>
+             #include <linux/stringify.h>
+
+        7) arch/arm/mach-imx/imx9/Kconfig（相对 NXP 原文件的 diff）：
+
+            在 board choice 的 TARGET_IMX943_ORANGEBOX 之后、endchoice
+            之前新增 TARGET_LMX9X_LEARN_11X11；在文件末尾 source 列表
+            新增 board/myir/myd_lmx9x/Kconfig。不要删除或改名任何 NXP
+            原有 target：
+
+            --- arch/arm/mach-imx/imx9/Kconfig
+            +++ arch/arm/mach-imx/imx9/Kconfig
+            @@ -249,6 +249,18 @@
+             	imply BOOTSTD_BOOTCOMMAND
+             	imply BOOTSTD_FULL
+
+            +config TARGET_LMX9X_LEARN_11X11
+            +	bool "lmx9x_learn_11x11"
+            +	select OF_BOARD_FIXUP
+            +	select IMX93
+            +	imply OF_UPSTREAM
+            +	imply BOOTSTD_FULL
+            +	imply BOOTSTD_BOOTCOMMAND
+            +	select CMD_REMOTEPROC
+            +	select REMOTEPROC_IMX
+            +	select REGMAP
+            +	select SYSCON
+            +
+             endchoice
+
+             source "board/freescale/imx91_evk/Kconfig"
+            @@ -265,6 +277,7 @@
+             source "board/toradex/verdin-imx95/Kconfig"
+             source "board/freescale/imx94_evk/Kconfig"
+             source "board/freescale/imx94_orangebox/Kconfig"
+            +source "board/myir/myd_lmx9x/Kconfig"
+
+             endif
+
+
+        8) 核对文件内容与哈希：
+
+            cd ~/project/hub/uboot-imx
+            sha256sum \
+                board/myir/myd_lmx9x/Kconfig \
+                board/myir/myd_lmx9x/Makefile \
+                board/myir/myd_lmx9x/myd_lmx9x.c \
+                board/myir/myd_lmx9x/myd_lmx9x.env \
+                board/myir/myd_lmx9x/spl.c \
+                board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
+                board/myir/myd_lmx9x/lpddr4x_timing_2g.c \
+                board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c \
+                board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c \
+                include/configs/myd_lmx9x.h
+
+            期望值：
+
+                65ae95685019683f053d43016b4a86c6593b4c009cd2b0e10dd94859066cd85e  board/myir/myd_lmx9x/Kconfig
+                24fae6971f1bb32989e9c170ec7276f43368954927a6999c4fdcb3023cbb64d2  board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c
+                594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c
+                58d93d71d742224123b9d79b49d428a7fced5e2c203ea372133b7e3c53758259  board/myir/myd_lmx9x/lpddr4x_timing_1g.c
+                7aec5c3503bcc334a1f96ec7a84cce5edc308640f10419432efee3274c5d13d5  board/myir/myd_lmx9x/lpddr4x_timing_2g.c
+                ea91b0e8e7d068b645cbf78abdbe6a7a2aa6b71cb5288668410d79b1b7268aa0  board/myir/myd_lmx9x/Makefile
+                1e1b1584c49f8068745a550207dc2f03f893a8316de2ddb59267a944c340c75a  board/myir/myd_lmx9x/myd_lmx9x.c
+                8cd4e440442a443349286cc32495760709c2ce5c7cd70feac45d4d6c0dc1371e  board/myir/myd_lmx9x/myd_lmx9x.env
+                37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/myir/myd_lmx9x/spl.c
+                a4c06cf9f0d09214d6372855e9548f69b3f1594ead050ab8ef44cb8280f30e1f  include/configs/myd_lmx9x.h
+
+            其中 4 个 lpddr4x_timing_*.c 是 MYIR 板卡 DDR 初始化数据，
+            不要手改数值；spl.c 与 NXP imx93_evk/spl.c 完全相同。
+
+    C) 目标文件名和引用确认
+
+        目标文件名：
+            configs/imx93_11x11_evk_learn_1g_defconfig
+            configs/imx93_11x11_evk_learn_2g_defconfig
+            dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
+            arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+
+        defconfig 中确认两行：
+            CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
+            CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn.dtb"
+            （最小系统阶段先用基础 DTB；显示驱动 4.1.5 完成后再切到
+             imx93-11x11-evk-learn-hdmi.dtb / -lvds.dtb / -rgb.dtb）
+
+        DTS 中 #include "imx93.dtsi" 保持不变；u-boot.dtsi 中不应出现
+        myd-lmx9x 文件名或 myd 专用节点引用。
+
+        本轮不改动的 U-Boot 内部实现（保持可构建、减少源码改动）：
+            board/myir/myd_lmx9x/ 目录名、include/configs/myd_lmx9x.h 的
+            文件名，以及 SYS_BOARD="myd_lmx9x" / SYS_VENDOR="myir" /
+            SYS_CONFIG_NAME="myd_lmx9x" 的值。
+            例外（learn 命名）：
+                target 符号不使用 MYIR 的 TARGET_MYD_LMX9X_11X11，改为
+                TARGET_LMX9X_LEARN_11X11，需同步修改
+                arch/arm/mach-imx/imx9/Kconfig、board/myir/myd_lmx9x/Kconfig
+                和两个 learn defconfig；
+                DDR 容量符号不使用 MYIR 的 MYD_LMX9X_LPDDR4X_1G/2G，改为
+                LMX9X_LEARN_LPDDR4X_1G/2G，并同步修改
+                board/myir/myd_lmx9x/Kconfig 与 board/myir/myd_lmx9x/Makefile。
+            原因：meta 层的 UBOOT_CONFIG / UBOOT_DTB_NAME 只引用 defconfig 和
+            dtb 文件名，不引用这些内部符号。上述 learn 命名只是源码内部统一，
+            不影响 meta 变量映射。
 
 第四步：检查 diff、commit；有实际提交后再 push
 
         cd ~/project/hub/uboot-imx
         git status --short
         git diff --stat
-        git add -A
-        git commit -m "learn: add imx93_11x11_evk_learn u-boot support"
+        git diff --check
+        git add arch/arm/mach-imx/imx9/Kconfig \
+                board/myir/myd_lmx9x \
+                include/configs/myd_lmx9x.h \
+                configs/imx93_11x11_evk_learn_1g_defconfig \
+                configs/imx93_11x11_evk_learn_2g_defconfig \
+                dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts \
+                arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+        git diff --cached --stat
+        git commit -m "learn: port MYIR U-Boot support for imx93_11x11_evk_learn"
         git log --oneline lf_v2025.04..HEAD      # 必须至少有一条实际提交
         git push -u origin lf_v2025.04-learn
         git rev-parse HEAD
 
-    把最后一条命令输出的 40 位提交号记录下来，第五步两个 bbappend 的
-    固定 SRCREV 都填它；没有实际修改就不要 commit/push。
+    说明：
+        - git diff --check 必须无输出；若提示行尾空白或 EOF 空行，按 B.4 第 2)
+          步清理后再提交；
+        - 上面的 git add 只加入本次明确修改的文件，不要用 git add -A 把
+          build-learn 或临时文件带进源码仓库；
+        - 可以按 defconfig、board/DTS、注释清理拆成多个提交；只要
+          lf_v2025.04..HEAD 非空且所有文件已提交即可；
+        - 把 git rev-parse HEAD 输出的 40 位提交号记录下来，第五步稳定版
+          两个 bbappend 的固定 SRCREV 都填它；没有实际修改不要 commit/push；
+        - 暂不执行 git push 也可以先做开发阶段验证（4.2.4 A），但发布稳定版
+         前必须 push 到 origin 并改用固定 SRCREV。
 
 第五步：写 meta-learn 的两个 bbappend 和 ahab.cfg
 
-新增 4 个文件：
+新增 3 个文件：
     meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend
     meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend
     meta-learn/recipes-bsp/u-boot/files/ahab.cfg
@@ -4471,32 +5307,76 @@ ahab.cfg 创建命令（末尾必须有换行）：
 #### 4.2.4 怎么验证
 
 
+A) 开发阶段验证（使用本地 hub/uboot-imx + AUTOREV）
+
     cd ~/project/learn
     . setup-environment build-learn
+    bitbake-layers show-appends | grep -E 'u-boot-imx(_%|\-tools_)'
     bitbake -e u-boot-imx | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
     bitbake -e u-boot-imx-tools | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
+    git -C ~/project/hub/uboot-imx rev-parse HEAD
+
+    期望：
+        show-appends 同时列出 meta-learn 的 u-boot-imx_%.bbappend 和
+        u-boot-imx-tools_%.bbappend（以及官方层已有的 append）；
+        u-boot-imx 和 u-boot-imx-tools 的 UBOOT_SRC 均为
+            git://${HOME}/project/hub/uboot-imx;protocol=file
+        SRCBRANCH="lf_v2025.04-learn"；
+        SRC_URI 包含 branch=lf_v2025.04-learn；
+        SRCREV 由 AUTOREV 解析为 hub/uboot-imx 最新提交（与上面
+        git rev-parse HEAD 的提交一致）；
+        默认都不包含 ahab.cfg。
+
+    可选：解析测试（不启动构建，不检查完整编译）：
+
+        cd ~/project/learn
+        . setup-environment build-learn
+        bitbake -p
+
+    期望：0 errors；若出现 FetchError/Unable to resolve branch，先检查
+    hub/uboot-imx 是否确实存在 lf_v2025.04-learn 分支且已有提交。
+
+    可选：检查安全启动条件（只验证 SRC_URI 拼接，不构建、不烧写 fuse）：
+
+        在 build-learn/conf/local.conf 末尾临时加一行：
+            DISTRO_FEATURES:append = " secure-boot"
+        执行：
+            cd ~/project/learn
+            . setup-environment build-learn
+            bitbake -e u-boot-imx | grep '^SRC_URI='
+            bitbake -e u-boot-imx-tools | grep '^SRC_URI='
+        期望：u-boot-imx 的 SRC_URI 末尾出现 file://ahab.cfg；
+        u-boot-imx-tools 的 SRC_URI 仍不含 ahab.cfg。
+        验证完删除临时加入的 DISTRO_FEATURES:append 行，再执行一次
+        bitbake -e 确认恢复默认（安全启动关闭）。
+
+    如果提交后 BitBake 仍使用旧源码：
+
+        cd ~/project/learn
+        . setup-environment build-learn
+        bitbake -c clean u-boot-imx u-boot-imx-tools
+
+B) 稳定阶段验证（推送到 fork 后，远端 URL + 固定 SRCREV）
+
+    cd ~/project/learn
+    . setup-environment build-learn
     bitbake-layers show-appends | grep -E 'u-boot-imx(_%|\-tools_)'
+    bitbake -e u-boot-imx | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
+    bitbake -e u-boot-imx-tools | grep -E '^(UBOOT_SRC|SRCBRANCH|SRCREV|SRC_URI)='
+    git -C ~/project/hub/uboot-imx rev-parse HEAD
 
-    git -C ~/project/hub/uboot-imx rev-parse HEAD   # 与两个 append 的 SRCREV 应为同一提交号
+    期望：
+        UBOOT_SRC="git://github.com/fourworld/uboot-imx.git;protocol=https"
+        SRCBRANCH="lf_v2025.04-learn"
+        SRCREV="<等于 git -C ~/project/hub/uboot-imx rev-parse HEAD 的输出>"
+        u-boot-imx 和 u-boot-imx-tools 的 SRC_URI 默认都包含
+        branch=lf_v2025.04-learn，且都不含 ahab.cfg；
+        其余“安全启动条件测试”和“清理旧源码”命令与 A) 相同。
 
-期望：
-    UBOOT_SRC="git://github.com/fourworld/uboot-imx.git;protocol=https"
-    SRCBRANCH="lf_v2025.04-learn"
-    SRCREV="<等于 git -C ~/project/hub/uboot-imx rev-parse HEAD 的输出>"
-    u-boot-imx 和 u-boot-imx-tools 的 SRC_URI 默认包含 ...branch=lf_v2025.04-learn，
-    且都不含 ahab.cfg；如果 local.conf 临时加了
-        DISTRO_FEATURES:append = " secure-boot"
-    则 SRC_URI 末尾应出现 file://ahab.cfg，u-boot-imx-tools 仍不含 cfg。
-    测试完删除那行并重新 bitbake -e 确认恢复默认关闭。
-
-开发阶段使用本地 AUTOREV 时，两个 append 的期望改为：
-    UBOOT_SRC="git://${HOME}/project/hub/uboot-imx;protocol=file"
-    SRCBRANCH="lf_v2025.04-learn"
-    SRC_URI 包含 branch=lf_v2025.04-learn，源码来自 hub/uboot-imx 的
-    lf_v2025.04-learn 分支最新提交；SRCREV 自动解析，不需要手工填固定值。
-    稳定后必须切回上面的远端 URL + 固定 SRCREV。
-
-    本节流程：只读检查仓库 → 真要改源码时才建本地 lf_v2025.04-learn（不 push）→ 复制 NXP 模板并按改动表合入 MYIR 差异 → commit → 有实际提交后才 push → 写两个 bbappend 和 ahab.cfg → 验证。
+    本节流程：只读检查仓库 → 真要改源码时才建本地 lf_v2025.04-learn（不 push）→
+    复制 NXP 模板并按 B.1~B.4 的精确改动/最小 diff 合入差异 →
+    git diff --check → commit → 有实际提交后才 push → 写两个 bbappend 和
+    ahab.cfg → 按 A 或 B 验证 SRC_URI/SRCREV 与官方文件零修改。
 
 
 ### 4.3 libubootenv_%.bbappend 与默认 env 文件路径
