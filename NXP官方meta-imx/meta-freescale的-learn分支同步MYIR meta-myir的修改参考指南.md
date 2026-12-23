@@ -4124,8 +4124,8 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
       imx93-11x11-evk-learn.dts                           imx93-11x11-evk.dts
     arch/arm/dts/                                       arch/arm/dts/
       imx93-11x11-evk-learn-u-boot.dtsi                   imx93-11x11-evk-u-boot.dtsi
-    board/myir/myd_lmx9x/、                             board/freescale/imx93_evk/、
-    include/configs/myd_lmx9x.h                         include/configs/imx93_evk.h（结构模板；
+    board/learn/imx9-learn/、                          board/freescale/imx93_evk/、
+    include/configs/imx9-learn.h                        include/configs/imx93_evk.h（结构模板；
                                                         DDR timing/env/头文件及符号改名
                                                         按 B.4 的精确命令和 diff 处理）
 
@@ -4134,8 +4134,15 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
           MYIR 的 defconfig/DTS 整份 cp 后只改文件名；
         - MYIR 参考仓库 ~/project/hub/myir-imx-uboot（SRCREV
           fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee）只读；
-        - 本轮保持 MYIR 内部 board/Kconfig/头文件符号不变，只把 meta
-          引用的 defconfig 和 DTS 文件名改为 learn 命名。
+        - 本轮 U-Boot 板级命名统一为 learn：SYS_VENDOR="learn"、
+          SYS_BOARD="imx9-learn"、SYS_CONFIG_NAME="imx9-learn"，
+          板级文件放在 board/learn/imx9-learn/，头文件为
+          include/configs/imx9-learn.h；target/DDR 符号继续使用
+          TARGET_LMX9X_LEARN_11X11 和 LMX9X_LEARN_LPDDR4X_1G/2G；
+        - 旧的 learn 目标文件 board/myir/myd_lmx9x/ 和
+          include/configs/myd_lmx9x.h 若存在于当前 fork 中，按 B.4 删除；
+          NXP 的 board/freescale/imx93_evk/、include/configs/imx93_evk.h、
+          board/myir/mys_6ulx/ 以及 MYIR 参考仓库都不动。
 
 A) 复制 NXP 模板到 learn 目标文件（先做这一步）
 
@@ -4160,9 +4167,11 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
            defconfig/DTS/u-boot.dtsi 整份 cp 过来只改文件名；
         3) 最小系统阶段默认 DTB 使用基础 imx93-11x11-evk-learn.dtb，
            4.1.5 私有显示驱动完成后再切换到 -hdmi/-lvds/-rgb 变体；
-        4) board/myir/myd_lmx9x/ 和 include/configs/myd_lmx9x.h 的
-           内部名称保持不变；只有 target 符号和 DDR 容量符号按 learn
-           命名修改（见 B.4）。
+        4) 板级文件统一使用 learn 命名：board/learn/imx9-learn/、
+           include/configs/imx9-learn.h、SYS_VENDOR="learn"、
+           SYS_BOARD="imx9-learn"、SYS_CONFIG_NAME="imx9-learn"；
+           target/DDR 符号继续使用 TARGET_LMX9X_LEARN_11X11 和
+           LMX9X_LEARN_LPDDR4X_1G/2G（见 B.4）。
 
     B.1 defconfig（模板：configs/imx93_11x11_evk_defconfig）
 
@@ -4953,113 +4962,181 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
     B.4 板级代码、头文件和 target/DDR Kconfig
 
-        目标文件与来源：
+        本轮采用“从 NXP 文件复制当模板，再合入 MYIR/learn 差异”的方式，
+        板级内部名称统一改为 learn：
 
-            目标文件                                 来源与处理
-            ---------------------------------------  ------------------------------------------------
-            board/myir/myd_lmx9x/Kconfig             从 MYIR 参考复制，按下面 diff 改符号
-            board/myir/myd_lmx9x/Makefile            从 MYIR 参考复制，按下面 diff 改符号
-            board/myir/myd_lmx9x/myd_lmx9x.c         从 MYIR 参考复制，按下面 diff 删除 TCPC 残留
-            board/myir/myd_lmx9x/myd_lmx9x.env       从 MYIR 参考原样复制（不修改）
-            board/myir/myd_lmx9x/spl.c               从 NXP 模板 board/freescale/imx93_evk/spl.c 复制
-                                                     （与 MYIR 参考内容相同）
-            board/myir/myd_lmx9x/lpddr4x_timing_*.c  4 个文件从 MYIR 参考原样复制（不修改）
-            include/configs/myd_lmx9x.h              从 NXP 模板 include/configs/imx93_evk.h 复制后
-                                                     按下面 diff 改 4 行
-            arch/arm/mach-imx/imx9/Kconfig           在 NXP 文件上新增 target 和 source 两项
+            SYS_VENDOR      = "learn"
+            SYS_BOARD       = "imx9-learn"
+            SYS_CONFIG_NAME = "imx9-learn"
 
-        NXP 原文件 board/freescale/imx93_evk/* 和 include/configs/imx93_evk.h
-        保持只读，不修改。
+        对应路径：
 
-        1) 创建目录并复制文件（注意：MYIR 参考仓库保持只读）
+            board/learn/imx9-learn/
+            include/configs/imx9-learn.h
+            board/learn/imx9-learn/imx9-learn.env
+
+        目标文件与 NXP 模板来源：
+
+            目标文件                                      起点（NXP 模板）/处理
+            --------------------------------------------  -------------------------------------------------
+            arch/arm/mach-imx/imx9/Kconfig               NXP 原文件原地新增 target 和 source；
+                                                          不创建 arch/arm/mach-imx/imx9-learn/
+            board/learn/imx9-learn/Kconfig               从 board/freescale/imx93_evk/Kconfig 复制后修改
+            board/learn/imx9-learn/Makefile              从 board/freescale/imx93_evk/Makefile 复制后修改
+            board/learn/imx9-learn/imx9-learn.c          从 board/freescale/imx93_evk/imx93_evk.c 复制后
+                                                          合入 MYIR 差异
+            board/learn/imx9-learn/imx9-learn.env        从 board/freescale/imx93_evk/imx93_evk.env 复制后
+                                                          合入 MYIR 差异
+            board/learn/imx9-learn/spl.c                 从 board/freescale/imx93_evk/spl.c 原样复制
+            include/configs/imx9-learn.h                 从 include/configs/imx93_evk.h 复制后改 4 行
+            board/learn/imx9-learn/lpddr4x_timing_*.c    NXP 只有同类结构模板，DDR 数值不能复用；
+                                                          使用 MYIR 板卡生成的 4 个 timing 数据文件
+
+        不得修改或删除：
+            - NXP 原模板 board/freescale/imx93_evk/、include/configs/imx93_evk.h；
+            - board/myir/mys_6ulx/：NXP 原 U-Boot 树已有的 MYIR i.MX6UL 板，
+              与 i.MX93 learn 无关，保持原样；
+            - ~/project/hub/myir-imx-uboot/：MYIR 参考仓库，只读；
+            - arch/arm/mach-imx/imx9/Kconfig 中 NXP 原有 target。
+
+        1) 创建目录并从 NXP 模板复制文件
 
             cd ~/project/hub/uboot-imx
-            mkdir -p board/myir/myd_lmx9x
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Kconfig \
-               board/myir/myd_lmx9x/Kconfig
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Makefile \
-               board/myir/myd_lmx9x/Makefile
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/myd_lmx9x.c \
-               board/myir/myd_lmx9x/myd_lmx9x.c
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/myd_lmx9x.env \
-               board/myir/myd_lmx9x/myd_lmx9x.env
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
-               board/myir/myd_lmx9x/lpddr4x_timing_1g.c
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_2g.c \
-               board/myir/myd_lmx9x/lpddr4x_timing_2g.c
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c \
-               board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c
-            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c \
-               board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c
-            cp board/freescale/imx93_evk/spl.c board/myir/myd_lmx9x/spl.c
-            cp include/configs/imx93_evk.h include/configs/myd_lmx9x.h
-            chmod 0644 board/myir/myd_lmx9x/* include/configs/myd_lmx9x.h
+            mkdir -p board/learn/imx9-learn
+            cp board/freescale/imx93_evk/Kconfig \
+               board/learn/imx9-learn/Kconfig
+            cp board/freescale/imx93_evk/Makefile \
+               board/learn/imx9-learn/Makefile
+            cp board/freescale/imx93_evk/imx93_evk.c \
+               board/learn/imx9-learn/imx9-learn.c
+            cp board/freescale/imx93_evk/imx93_evk.env \
+               board/learn/imx9-learn/imx9-learn.env
+            cp board/freescale/imx93_evk/spl.c \
+               board/learn/imx9-learn/spl.c
+            cp include/configs/imx93_evk.h include/configs/imx9-learn.h
 
-        2) 清理模板复制带来的行尾空白和 1g timing 文件末尾多余空行
+            4 个 DDR timing 文件从 MYIR 参考仓库复制（NXP 的 timing 数值不能用）：
+
+            cd ~/project/hub/uboot-imx
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
+               board/learn/imx9-learn/lpddr4x_timing_1g.c
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_2g.c \
+               board/learn/imx9-learn/lpddr4x_timing_2g.c
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c \
+               board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
+            cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c \
+               board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c
+            chmod 0644 board/learn/imx9-learn/* include/configs/imx9-learn.h
+
+        2) 清理模板复制带来的行尾空白和 1g timing 末尾多余空行
            （不改变代码逻辑，只保证 git diff --check 干净）：
 
             cd ~/project/hub/uboot-imx
-            sed -i 's/[[:space:]]*$//' board/myir/myd_lmx9x/*
+            sed -i 's/[[:space:]]*$//' board/learn/imx9-learn/* \
+                include/configs/imx9-learn.h
             sed -i '${/^$/d;}' \
-                board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
-                board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c
+                board/learn/imx9-learn/lpddr4x_timing_1g.c \
+                board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
 
-        3) board/myir/myd_lmx9x/Kconfig（相对 MYIR 参考的 diff）：
+        3) 如果当前 fork 中仍有旧方案的 learn 目标文件，删除它们：
 
-            只改三类符号，SYS_BOARD="myd_lmx9x"、SYS_VENDOR="myir"、
-            SYS_CONFIG_NAME="myd_lmx9x" 保持不变：
+            cd ~/project/hub/uboot-imx
+            git rm -r board/myir/myd_lmx9x
+            git rm include/configs/myd_lmx9x.h
 
-            --- ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Kconfig
-            +++ board/myir/myd_lmx9x/Kconfig
-            @@ -1,4 +1,4 @@
-            -if TARGET_MYD_LMX9X_11X11 
+            注意：这里只删除我们 fork 里的旧 learn 目标文件，不删除
+            board/myir/mys_6ulx/，也不修改 ~/project/hub/myir-imx-uboot/。
+
+        4) board/learn/imx9-learn/Kconfig（相对 NXP 模板的 diff）：
+
+            起点是 board/freescale/imx93_evk/Kconfig，改动：
+                - if 条件改为 TARGET_LMX9X_LEARN_11X11；
+                - SYS_BOARD/SYS_VENDOR/SYS_CONFIG_NAME 改为 learn 命名；
+                - 用 LMX9X_LEARN_LPDDR4X_1G/2G choice 替换 NXP 的
+                  IMX93_EVK_LPDDR4X 配置。
+
+            --- board/freescale/imx93_evk/Kconfig
+            +++ board/learn/imx9-learn/Kconfig
+            @@ -1,19 +1,26 @@
+            -if TARGET_IMX93_11X11_EVK || TARGET_IMX93_14X14_EVK
             +if TARGET_LMX9X_LEARN_11X11
 
              config SYS_BOARD
-             	default "myd_lmx9x"
-            @@ -13,13 +13,13 @@
+            -	default "imx93_evk"
+            +	default "imx9-learn"
 
-             choice
-             	prompt "DDR Size Configuration"
-            -	default MYD_LMX9X_LPDDR4X_1G
+             config SYS_VENDOR
+            -	default "freescale"
+            +	default "learn"
+
+             config SYS_CONFIG_NAME
+            -	default "imx93_evk"
+            +	default "imx9-learn"
+
+            -config IMX93_EVK_LPDDR4X
+            -	bool "Using LPDDR4X Timing and PMIC voltage"
+            -	default y
+            +choice
+            +	prompt "DDR Size Configuration"
             +	default LMX9X_LEARN_LPDDR4X_1G
-
-            -config MYD_LMX9X_LPDDR4X_1G
+            +
             +config LMX9X_LEARN_LPDDR4X_1G
-             	bool "LPDDR4 1GB"
-             	select IMX9_LPDDR4X
-
-            -config MYD_LMX9X_LPDDR4X_2G
+            +	bool "LPDDR4 1GB"
+            +	select IMX9_LPDDR4X
+            +
             +config LMX9X_LEARN_LPDDR4X_2G
-             	bool "LPDDR4 2GB"
+            +	bool "LPDDR4 2GB"
              	select IMX9_LPDDR4X
+            -	help
+            -	  Select the LPDDR4X timing and 0.6V VDDQ
+            +
+            +endchoice
 
+             endif
 
-        4) board/myir/myd_lmx9x/Makefile（相对 MYIR 参考的 diff）：
+        5) board/learn/imx9-learn/Makefile（相对 NXP 模板的 diff）：
 
-            --- ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/Makefile
-            +++ board/myir/myd_lmx9x/Makefile
-            @@ -9,6 +9,6 @@
+            改动：
+                - obj-y 的对象名改为 imx9-learn.o；
+                - 删除 NXP 的 ECC/IMX93_EVK_LPDDR4X 分支；
+                - 按 LMX9X_LEARN_LPDDR4X_1G/2G 选择两组 timing 文件。
+
+            --- board/freescale/imx93_evk/Makefile
+            +++ board/learn/imx9-learn/Makefile
+            @@ -4,13 +4,11 @@
+             # SPDX-License-Identifier:      GPL-2.0+
+             #
+
+            -obj-y += imx93_evk.o
+            +obj-y += imx9-learn.o
+
              ifdef CONFIG_XPL_BUILD
              obj-y += spl.o
-
-            -obj-$(CONFIG_MYD_LMX9X_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
-            -obj-$(CONFIG_MYD_LMX9X_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
+            -ifdef CONFIG_IMX9_DRAM_INLINE_ECC
+            -obj-$(CONFIG_IMX93_EVK_LPDDR4X) += lpddr4x_timing_ecc.o lpddr4x_timing_1866mts_ecc.o
+            -else
+            -obj-$(CONFIG_IMX93_EVK_LPDDR4X) += lpddr4x_timing.o lpddr4x_timing_1866mts.o
+            -endif
+            +
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
              endif
 
-        5) board/myir/myd_lmx9x/myd_lmx9x.c（相对 MYIR 参考的 diff）：
+        6) board/learn/imx9-learn/imx9-learn.c（相对 NXP 模板的 diff）：
 
-            说明：MYIR 代码里 #include "../common/tcpc.h" 指向
-            board/myir/common/tcpc.h，但本 fork 只移植 myd_lmx9x 目录，
-            没有 board/myir/common；且本板 CONFIG_USB_TCPC 关闭，MYIR
-            文件里的 setup_typec() 也没有实现。因此删除该 include 和
-            调用块，其余板级初始化逻辑与 MYIR 保持一致。
+            起点是 board/freescale/imx93_evk/imx93_evk.c，合入 MYIR 差异：
+                - 删除 NXP 的 TCPC/PD 代码、../common/tcpc.h include 和
+                  board_init() 中的 setup_typec() 调用；
+                - 增加 linux/delay.h、timestamp.h、version.h include；
+                - board_gpio_init() 改为 MYIR 的 GPIO3_22/GPIO3_24 网卡
+                  PHY 复位时序；
+                - board_late_init() 增加 u-boot_version 环境变量；
+                - UART、EFI capsule、setup_fec、board_phy_config、sec_boot、
+                  board_name/board_rev 等保留 NXP 原有逻辑。
 
-            --- ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/myd_lmx9x.c
-            +++ board/myir/myd_lmx9x/myd_lmx9x.c
-            @@ -14,7 +14,6 @@
+            --- board/freescale/imx93_evk/imx93_evk.c
+            +++ board/learn/imx9-learn/imx9-learn.c
+            @@ -14,12 +14,14 @@
              #include <asm/arch-imx9/imx93_pins.h>
              #include <asm/arch/clock.h>
              #include <power/pmic.h>
@@ -5067,16 +5144,280 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              #include <dm/device.h>
              #include <dm/uclass.h>
              #include <usb.h>
-            @@ -77,7 +76,7 @@
+             #include <dwc3-uboot.h>
+             #include <asm/gpio.h>
+            +#include <linux/delay.h>
+            +#include <timestamp.h>
+            +#include <version.h>
+
+             DECLARE_GLOBAL_DATA_PTR;
+
+            @@ -59,192 +61,6 @@
+             	return 0;
+             }
+
+            -#ifdef CONFIG_USB_TCPC
+            -struct tcpc_port port1;
+            -struct tcpc_port port2;
+            -struct tcpc_port portpd;
+            -
+            -static int setup_pd_switch(uint8_t i2c_bus, uint8_t addr)
+            -{
+            -	struct udevice *bus;
+            -	struct udevice *i2c_dev = NULL;
+            -	int ret;
+            -	uint8_t valb;
+            -
+            -	ret = uclass_get_device_by_seq(UCLASS_I2C, i2c_bus, &bus);
+            -	if (ret) {
+            -		printf("%s: Can't find bus\n", __func__);
+            -		return -EINVAL;
+            -	}
+            -
+            -	ret = dm_i2c_probe(bus, addr, 0, &i2c_dev);
+            -	if (ret) {
+            -		printf("%s: Can't find device id=0x%x\n",
+            -			__func__, addr);
+            -		return -ENODEV;
+            -	}
+            -
+            -	ret = dm_i2c_read(i2c_dev, 0xB, &valb, 1);
+            -	if (ret) {
+            -		printf("%s dm_i2c_read failed, err %d\n", __func__, ret);
+            -		return -EIO;
+            -	}
+            -	valb |= 0x4; /* Set DB_EXIT to exit dead battery mode */
+            -	ret = dm_i2c_write(i2c_dev, 0xB, (const uint8_t *)&valb, 1);
+            -	if (ret) {
+            -		printf("%s dm_i2c_write failed, err %d\n", __func__, ret);
+            -		return -EIO;
+            -	}
+            -
+            -	/* Set OVP threshold to 23V */
+            -	valb = 0x6;
+            -	ret = dm_i2c_write(i2c_dev, 0x8, (const uint8_t *)&valb, 1);
+            -	if (ret) {
+            -		printf("%s dm_i2c_write failed, err %d\n", __func__, ret);
+            -		return -EIO;
+            -	}
+            -
+            -	return 0;
+            -}
+            -
+            -int pd_switch_snk_enable(struct tcpc_port *port)
+            -{
+            -	if (port == &port1) {
+            -		debug("Setup pd switch on port 1\n");
+            -		return setup_pd_switch(2, 0x71);
+            -	} else if (port == &port2) {
+            -		debug("Setup pd switch on port 2\n");
+            -		return setup_pd_switch(2, 0x73);
+            -	} else
+            -		return -EINVAL;
+            -}
+            -
+            -struct tcpc_port_config portpd_config = {
+            -	.i2c_bus = 2, /*i2c3*/
+            -	.addr = 0x52,
+            -	.port_type = TYPEC_PORT_UFP,
+            -	.max_snk_mv = 20000,
+            -	.max_snk_ma = 3000,
+            -	.max_snk_mw = 15000,
+            -	.op_snk_mv = 9000,
+            -};
+            -
+            -struct tcpc_port_config port1_config = {
+            -	.i2c_bus = 2, /*i2c3*/
+            -	.addr = 0x50,
+            -	.port_type = TYPEC_PORT_UFP,
+            -	.max_snk_mv = 5000,
+            -	.max_snk_ma = 3000,
+            -	.max_snk_mw = 40000,
+            -	.op_snk_mv = 9000,
+            -	.switch_setup_func = &pd_switch_snk_enable,
+            -	.disable_pd = true,
+            -};
+            -
+            -struct tcpc_port_config port2_config = {
+            -	.i2c_bus = 2, /*i2c3*/
+            -	.addr = 0x51,
+            -	.port_type = TYPEC_PORT_UFP,
+            -	.max_snk_mv = 9000,
+            -	.max_snk_ma = 3000,
+            -	.max_snk_mw = 40000,
+            -	.op_snk_mv = 9000,
+            -	.switch_setup_func = &pd_switch_snk_enable,
+            -	.disable_pd = true,
+            -};
+            -
+            -static int setup_typec(void)
+            -{
+            -	int ret;
+            -
+            -	debug("tcpc_init port pd\n");
+            -	ret = tcpc_init(&portpd, portpd_config, NULL);
+            -	if (ret) {
+            -		printf("%s: tcpc portpd init failed, err=%d\n",
+            -		       __func__, ret);
+            -	}
+            -
+            -	debug("tcpc_init port 2\n");
+            -	ret = tcpc_init(&port2, port2_config, NULL);
+            -	if (ret) {
+            -		printf("%s: tcpc port2 init failed, err=%d\n",
+            -		       __func__, ret);
+            -	}
+            -
+            -	debug("tcpc_init port 1\n");
+            -	ret = tcpc_init(&port1, port1_config, NULL);
+            -	if (ret) {
+            -		printf("%s: tcpc port1 init failed, err=%d\n",
+            -		       __func__, ret);
+            -	}
+            -
+            -	return ret;
+            -}
+            -
+            -int board_usb_init(int index, enum usb_init_type init)
+            -{
+            -	int ret = 0;
+            -	struct tcpc_port *port_ptr;
+            -
+            -	debug("board_usb_init %d, type %d\n", index, init);
+            -
+            -	if (index == 0)
+            -		port_ptr = &port1;
+            -	else
+            -		port_ptr = &port2;
+            -
+            -	if (init == USB_INIT_HOST)
+            -		ret = tcpc_setup_dfp_mode(port_ptr);
+            -	else
+            -		ret = tcpc_setup_ufp_mode(port_ptr);
+            -
+            -	return ret;
+            -}
+            -
+            -int board_usb_cleanup(int index, enum usb_init_type init)
+            -{
+            -	int ret = 0;
+            -
+            -	debug("board_usb_cleanup %d, type %d\n", index, init);
+            -
+            -	if (init == USB_INIT_HOST) {
+            -		if (index == 0)
+            -			ret = tcpc_disable_src_vbus(&port1);
+            -		else
+            -			ret = tcpc_disable_src_vbus(&port2);
+            -	}
+            -
+            -	return ret;
+            -}
+            -
+            -int board_ehci_usb_phy_mode(struct udevice *dev)
+            -{
+            -	int ret = 0;
+            -	enum typec_cc_polarity pol;
+            -	enum typec_cc_state state;
+            -	struct tcpc_port *port_ptr;
+            -
+            -	debug("%s %d\n", __func__, dev_seq(dev));
+            -
+            -	if (dev_seq(dev) == 0)
+            -		port_ptr = &port1;
+            -	else
+            -		port_ptr = &port2;
+            -
+            -	tcpc_setup_ufp_mode(port_ptr);
+            -
+            -	ret = tcpc_get_cc_status(port_ptr, &pol, &state);
+            -
+            -	tcpc_print_log(port_ptr);
+            -	if (!ret) {
+            -		if (state == TYPEC_STATE_SRC_RD_RA || state == TYPEC_STATE_SRC_RD)
+            -			return USB_INIT_HOST;
+            -	}
+            -
+            -	return USB_INIT_DEVICE;
+            -}
+            -#endif
+            -
+             static int setup_fec(void)
+             {
+             	return set_clk_enet(ENET_125MHZ);
+            @@ -260,54 +76,40 @@
 
              static void board_gpio_init(void)
              {
-            -	
+            -	struct gpio_desc desc;
             +
-             	struct gpio_desc desc_eth0;
-             	struct gpio_desc desc_eth1;
+            +	struct gpio_desc desc_eth0;
+            +	struct gpio_desc desc_eth1;
              	int ret;
-            @@ -111,10 +110,6 @@
+
+            -	/* Enable EXT1_PWREN for PCIE_3.3V */
+            -	ret = dm_gpio_lookup_name("gpio@22_13", &desc);
+            -	if (ret)
+            -		return;
+            -
+            -	ret = dm_gpio_request(&desc, "EXT1_PWREN");
+            -	if (ret)
+            -		return;
+            -
+            -	dm_gpio_set_dir_flags(&desc, GPIOD_IS_OUT);
+            -	dm_gpio_set_value(&desc, 1);
+            -
+            -	/* Deassert SD3_nRST */
+            -	ret = dm_gpio_lookup_name("gpio@22_12", &desc);
+            -	if (ret)
+            -		return;
+            -
+            -	ret = dm_gpio_request(&desc, "SD3_nRST");
+            -	if (ret)
+            -		return;
+            -
+            -	dm_gpio_set_dir_flags(&desc, GPIOD_IS_OUT);
+            -	dm_gpio_set_value(&desc, 1);
+            -
+            -	if (IS_ENABLED(CONFIG_TARGET_IMX93_14X14_EVK)) {
+            -		/* Enable I2C_LS_EN levelshift */
+            -		ret = dm_gpio_lookup_name("gpio@20_16", &desc);
+            -		if (ret)
+            -			return;
+            -
+            -		ret = dm_gpio_request(&desc, "I2C_LS_EN");
+            -		if (ret)
+            -			return;
+            -
+            -		dm_gpio_set_dir_flags(&desc, GPIOD_IS_OUT);
+            -		dm_gpio_set_value(&desc, 1);
+            -	}
+            +
+            +/* Reset ETH0  ETH1 PHY */
+            +        ret = dm_gpio_lookup_name("GPIO3_22", &desc_eth0);
+            +        if (ret)
+            +                return;
+            +
+            +        ret = dm_gpio_request(&desc_eth0, "eth0_rst");
+            +        if (ret)
+            +                return;
+            +		  ret = dm_gpio_lookup_name("GPIO3_24", &desc_eth1);
+            +        if (ret)
+            +                return;
+            +
+            +        ret = dm_gpio_request(&desc_eth1, "eth1_rst");
+            +        if (ret)
+            +                return;
+            +        dm_gpio_set_dir_flags(&desc_eth0, GPIOD_IS_OUT);
+            +        dm_gpio_set_value(&desc_eth0, 1);
+            +		dm_gpio_set_dir_flags(&desc_eth1, GPIOD_IS_OUT);
+            +        dm_gpio_set_value(&desc_eth1, 1);
+            +
+            +        udelay(10000);
+            +        dm_gpio_set_value(&desc_eth0, 0);
+            +		dm_gpio_set_value(&desc_eth1, 0);
+            +
+             }
 
              int board_init(void)
              {
@@ -5087,14 +5428,115 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              	if (IS_ENABLED(CONFIG_FEC_MXC))
              		setup_fec();
 
+            @@ -331,6 +133,7 @@
+             	env_set("board_name", "11X11_EVK");
+             	env_set("board_rev", "iMX93");
+             #endif
+            +	env_set("u-boot_version", PLAIN_VERSION"("U_BOOT_DATE"-"U_BOOT_TIME")");
+             	return 0;
+             }
 
-        6) include/configs/myd_lmx9x.h（相对 NXP 模板的 diff）：
 
-            只改版权年份和 include guard，其余内容与 NXP
-            include/configs/imx93_evk.h（以及 MYIR 参考文件）相同：
+        7) board/learn/imx9-learn/imx9-learn.env（相对 NXP 模板的 diff）：
+
+            起点是 board/freescale/imx93_evk/imx93_evk.env，改动：
+                - cntr_file 改为 os_cntr_signed_hdmi.bin；
+                - 增加 loglevel、fbcon 和 mmcargs 的 cur_slot/U-Boot_ver；
+                - 增加 bootslot/A-B 槽切换和 SWUpdate 启动变量；
+                - bsp_bootcmd 增加 singlerescue/adjustbootsource 处理。
+            文件名必须是 imx9-learn.env，因为 U-Boot 默认按
+            board/$(BOARD)/$(SYS_BOARD).env 查找默认环境文件。
+
+            --- board/freescale/imx93_evk/imx93_evk.env
+            +++ board/learn/imx9-learn/imx9-learn.env
+            @@ -48,7 +48,7 @@
+             bootm_size=0x10000000
+             splashimage=0x90000000
+             cntr_addr=0x98000000
+            -cntr_file=os_cntr_signed.bin
+            +cntr_file=os_cntr_signed_hdmi.bin
+             console=ttyLP0,115200 earlycon
+             fdt_addr_r=0x83000000
+             fdt_addr=0x83000000
+            @@ -57,9 +57,12 @@
+             image=Image
+             mmcdev=CONFIG_SYS_MMC_ENV_DEV
+             mmcpart=1
+            +loglevel=5
+             mmcroot=/dev/mmcblk1p2 rootwait rw
+             mmcautodetect=yes
+            -mmcargs=setenv bootargs ${jh_clk} ${mcore_clk} console=${console} root=${mmcroot}
+            +fbcon=font:VGA8x16,rotate:0,margin:0x000000,logo-pos:center,logo-count:1
+            +mmcargs=setenv bootargs ${jh_clk} ${mcore_clk} console=${console} root=${mmcroot} loglevel=${loglevel} fbcon=${fbcon}
+            +	       cur_slot=${bootslot} U-Boot_ver=${u-boot_version}
+             prepare_mcore=setenv mcore_clk clk-imx93.mcore_booted
+             kernel_addr_r=CONFIG_SYS_LOAD_ADDR
+             loadbootscript=fatload mmc ${mmcdev}:${mmcpart} ${loadaddr} ${script};
+            @@ -102,10 +105,54 @@
+             			echo WARN: Cannot load the DT;
+             		fi;
+             	fi;
+            +
+            +bootslot=dualA
+            +u-boot_version=null
+            +usb_port=1
+            +post_opt=saveenv
+            +adjustbootsource=if test ${bootslot} = dualA || test ${bootslot} = singlenormal; then
+            +					run adjustbootsourceA;
+            +				fi;
+            +				if test ${bootslot} = dualB; then
+            +					run adjustbootsourceB;
+            +				fi;
+            +altbootusb=echo Boot Fail! Get into usb fastboot download.;fastboot usb ${usb_port}
+            +altbootsingle=if test ${bootslot} = singlerescue; then
+            +				run altbootusb;
+            +			fi;
+            +			if test ${bootslot} = singlenormal; then
+            +				run swuboot;
+            +			fi;
+            +adjustbootsourceB=echo RootFs Slot B; setenv mmcpart 3; setenv mmcroot /dev/mmcblk${mmcdev}p4 rootwait rw
+            +adjustbootsourceA=echo RootFs Slot A; setenv mmcpart 1; setenv mmcroot /dev/mmcblk${mmcdev}p2 rootwait rw
+            +altbootRollbackB=echo Rolling back to slot dualB; setenv bootslot dualB; run post_opt; run bootcmd
+            +altbootRollbackA=echo Rolling back to slot dualA; setenv bootslot dualA; run post_opt; run bootcmd
+            +altbootdual=if test ${bootslot} = dualA; then
+            +				run altbootRollbackB;
+            +			fi;
+            +			if test ${bootslot} = dualB; then
+            +				run altbootRollbackA;
+            +			fi;
+            +swuargs=setenv bootargs console=${console},${baudrate} earlycon=${earlycon},${baudrate}
+            +        cur_slot=${bootslot} U-Boot_ver=${u-boot_version}
+            +loadswuimage=mmc read  ${loadaddr} 0x4000 0x15000
+            +loadswufdt=mmc read  ${fdt_addr} 0x19000 0x200
+            +loadswuramdisk=mmc read  ${initrd_addr} 0x1B000 0x21000
+            +swuboot=echo swuboot ramdisk; run loadswuimage; run loadswufdt; run loadswuramdisk; run swuargs; booti ${loadaddr} ${initrd_addr} ${fdt_addr}
+            +altbootcmd=if test ${bootslot} = singlerescue || test ${bootslot} = singlenormal; then
+            +				run altbootsingle;
+            +			fi;
+            +			if test ${bootslot} = dualA || test ${bootslot} = dualB; then
+            +				run altbootdual;
+            +			fi;
+            +
+             bsp_bootcmd=
+             	echo Running BSP bootcmd ...;
+            -	mmc dev ${mmcdev};
+            -	if mmc rescan; then
+            +		if test ${bootslot} = singlerescue; then
+            +			run swuboot;
+            +		fi;
+            +		run adjustbootsource;
+            +		mmc dev ${mmcdev};if mmc rescan; then
+             		if run loadbootscript; then
+             			run bootscript;
+             		else
+
+        8) board/learn/imx9-learn/spl.c 和 include/configs/imx9-learn.h：
+
+            spl.c 直接复制 NXP board/freescale/imx93_evk/spl.c（与 MYIR
+            参考文件完全相同），无内容改动。
 
             --- include/configs/imx93_evk.h
-            +++ include/configs/myd_lmx9x.h
+            +++ include/configs/imx9-learn.h
             @@ -1,10 +1,10 @@
              /* SPDX-License-Identifier: GPL-2.0+ */
              /*
@@ -5104,17 +5546,19 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
             -#ifndef __IMX93_EVK_H
             -#define __IMX93_EVK_H
-            +#ifndef __MYD_LMX9X_H
-            +#define __MYD_LMX9X_H
+            +#ifndef __IMX9_LEARN_H
+            +#define __IMX9_LEARN_H
 
              #include <linux/sizes.h>
              #include <linux/stringify.h>
 
-        7) arch/arm/mach-imx/imx9/Kconfig（相对 NXP 原文件的 diff）：
+        9) arch/arm/mach-imx/imx9/Kconfig（相对 NXP 原文件的 diff）：
 
-            在 board choice 的 TARGET_IMX943_ORANGEBOX 之后、endchoice
-            之前新增 TARGET_LMX9X_LEARN_11X11；在文件末尾 source 列表
-            新增 board/myir/myd_lmx9x/Kconfig。不要删除或改名任何 NXP
+            不创建 arch/arm/mach-imx/imx9-learn/ 目录；在 NXP 原有
+            Kconfig 上新增 TARGET_LMX9X_LEARN_11X11，并在末尾新增
+            source "board/learn/imx9-learn/Kconfig"。如果当前 fork 已有
+            旧方案的 source "board/myir/myd_lmx9x/Kconfig"，要把这一行
+            替换为新路径，不能两行同时保留。不要删除或改名任何 NXP
             原有 target：
 
             --- arch/arm/mach-imx/imx9/Kconfig
@@ -5142,41 +5586,53 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              source "board/toradex/verdin-imx95/Kconfig"
              source "board/freescale/imx94_evk/Kconfig"
              source "board/freescale/imx94_orangebox/Kconfig"
-            +source "board/myir/myd_lmx9x/Kconfig"
+            +source "board/learn/imx9-learn/Kconfig"
 
              endif
 
 
-        8) 核对文件内容与哈希：
+        10) 4 个 DDR timing 文件
+
+            board/learn/imx9-learn/lpddr4x_timing_1g.c
+            board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
+            board/learn/imx9-learn/lpddr4x_timing_2g.c
+            board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c
+
+            NXP 有 board/freescale/imx93_evk/lpddr4x_timing*.c 结构模板，
+            但其 DDR Tool 版本和寄存器数值是 NXP EVK 板卡的，不能用于
+            MYIR 板卡。这 4 个文件按第 1) 步从 MYIR 参考仓库复制，不要
+            手改其中的 DDR 数值。
+
+        11) 核对文件内容与哈希：
 
             cd ~/project/hub/uboot-imx
             sha256sum \
-                board/myir/myd_lmx9x/Kconfig \
-                board/myir/myd_lmx9x/Makefile \
-                board/myir/myd_lmx9x/myd_lmx9x.c \
-                board/myir/myd_lmx9x/myd_lmx9x.env \
-                board/myir/myd_lmx9x/spl.c \
-                board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
-                board/myir/myd_lmx9x/lpddr4x_timing_2g.c \
-                board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c \
-                board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c \
-                include/configs/myd_lmx9x.h
+                board/learn/imx9-learn/Kconfig \
+                board/learn/imx9-learn/Makefile \
+                board/learn/imx9-learn/imx9-learn.c \
+                board/learn/imx9-learn/imx9-learn.env \
+                board/learn/imx9-learn/spl.c \
+                board/learn/imx9-learn/lpddr4x_timing_1g.c \
+                board/learn/imx9-learn/lpddr4x_timing_2g.c \
+                board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c \
+                board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c \
+                include/configs/imx9-learn.h
 
             期望值：
 
-                65ae95685019683f053d43016b4a86c6593b4c009cd2b0e10dd94859066cd85e  board/myir/myd_lmx9x/Kconfig
-                24fae6971f1bb32989e9c170ec7276f43368954927a6999c4fdcb3023cbb64d2  board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c
-                594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c
-                58d93d71d742224123b9d79b49d428a7fced5e2c203ea372133b7e3c53758259  board/myir/myd_lmx9x/lpddr4x_timing_1g.c
-                7aec5c3503bcc334a1f96ec7a84cce5edc308640f10419432efee3274c5d13d5  board/myir/myd_lmx9x/lpddr4x_timing_2g.c
-                ea91b0e8e7d068b645cbf78abdbe6a7a2aa6b71cb5288668410d79b1b7268aa0  board/myir/myd_lmx9x/Makefile
-                1e1b1584c49f8068745a550207dc2f03f893a8316de2ddb59267a944c340c75a  board/myir/myd_lmx9x/myd_lmx9x.c
-                8cd4e440442a443349286cc32495760709c2ce5c7cd70feac45d4d6c0dc1371e  board/myir/myd_lmx9x/myd_lmx9x.env
-                37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/myir/myd_lmx9x/spl.c
-                a4c06cf9f0d09214d6372855e9548f69b3f1594ead050ab8ef44cb8280f30e1f  include/configs/myd_lmx9x.h
+                3302f9d99a34e6d0055000906b9f1c6c84d3ea3f55d1c1e7863afd3e04508b3d  board/learn/imx9-learn/Kconfig
+                24fae6971f1bb32989e9c170ec7276f43368954927a6999c4fdcb3023cbb64d2  board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
+                594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c
+                58d93d71d742224123b9d79b49d428a7fced5e2c203ea372133b7e3c53758259  board/learn/imx9-learn/lpddr4x_timing_1g.c
+                7aec5c3503bcc334a1f96ec7a84cce5edc308640f10419432efee3274c5d13d5  board/learn/imx9-learn/lpddr4x_timing_2g.c
+                ee50007f0e3c3b3f495ebce511904ee9652e1b3287f3eb15db08cfb17b310e9f  board/learn/imx9-learn/Makefile
+                1e1b1584c49f8068745a550207dc2f03f893a8316de2ddb59267a944c340c75a  board/learn/imx9-learn/imx9-learn.c
+                8cd4e440442a443349286cc32495760709c2ce5c7cd70feac45d4d6c0dc1371e  board/learn/imx9-learn/imx9-learn.env
+                37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/learn/imx9-learn/spl.c
+                801c90d7a170b54acd7a6f6ce76de5202688ad2741bf362d443dcca74db1e825  include/configs/imx9-learn.h
 
-            其中 4 个 lpddr4x_timing_*.c 是 MYIR 板卡 DDR 初始化数据，
-            不要手改数值；spl.c 与 NXP imx93_evk/spl.c 完全相同。
+            spl.c 与 NXP board/freescale/imx93_evk/spl.c 完全相同；4 个 timing
+            文件是 MYIR 板卡 DDR 初始化数据。
 
     C) 目标文件名和引用确认
 
@@ -5185,6 +5641,13 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             configs/imx93_11x11_evk_learn_2g_defconfig
             dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
             arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+            board/learn/imx9-learn/Kconfig
+            board/learn/imx9-learn/Makefile
+            board/learn/imx9-learn/imx9-learn.c
+            board/learn/imx9-learn/imx9-learn.env
+            board/learn/imx9-learn/spl.c
+            board/learn/imx9-learn/lpddr4x_timing_*.c
+            include/configs/imx9-learn.h
 
         defconfig 中确认两行：
             CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
@@ -5197,21 +5660,27 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         &cpu_crit（115000）覆盖。u-boot.dtsi 中不应出现 myd-lmx9x 文件名
         或 myd 专用节点引用。
 
-        本轮不改动的 U-Boot 内部实现（保持可构建、减少源码改动）：
-            board/myir/myd_lmx9x/ 目录名、include/configs/myd_lmx9x.h 的
-            文件名，以及 SYS_BOARD="myd_lmx9x" / SYS_VENDOR="myir" /
-            SYS_CONFIG_NAME="myd_lmx9x" 的值。
-            例外（learn 命名）：
-                target 符号不使用 MYIR 的 TARGET_MYD_LMX9X_11X11，改为
-                TARGET_LMX9X_LEARN_11X11，需同步修改
-                arch/arm/mach-imx/imx9/Kconfig、board/myir/myd_lmx9x/Kconfig
-                和两个 learn defconfig；
-                DDR 容量符号不使用 MYIR 的 MYD_LMX9X_LPDDR4X_1G/2G，改为
-                LMX9X_LEARN_LPDDR4X_1G/2G，并同步修改
-                board/myir/myd_lmx9x/Kconfig 与 board/myir/myd_lmx9x/Makefile。
+        U-Boot 板级命名和保留项：
+            SYS_VENDOR      = "learn"
+            SYS_BOARD       = "imx9-learn"
+            SYS_CONFIG_NAME = "imx9-learn"
+            目录/头文件：
+                board/learn/imx9-learn/
+                include/configs/imx9-learn.h
+                board/learn/imx9-learn/imx9-learn.env
+            旧 learn 目标文件（如存在，按 B.4 第 3 步删除）：
+                board/myir/myd_lmx9x/
+                include/configs/myd_lmx9x.h
+            不要删除或修改：
+                board/myir/mys_6ulx/             NXP 原树已有 MYIR i.MX6UL 板
+                board/freescale/imx93_evk/       NXP 模板
+                include/configs/imx93_evk.h      NXP 模板
+                ~/project/hub/myir-imx-uboot/    MYIR 参考仓库，只读
+            继续使用 learn 符号：
+                TARGET_LMX9X_LEARN_11X11
+                LMX9X_LEARN_LPDDR4X_1G/2G
             原因：meta 层的 UBOOT_CONFIG / UBOOT_DTB_NAME 只引用 defconfig 和
-            dtb 文件名，不引用这些内部符号。上述 learn 命名只是源码内部统一，
-            不影响 meta 变量映射。
+            dtb 文件名；上述命名是源码内部统一，不影响 meta 变量映射。
 
 第四步：检查 diff、commit；有实际提交后再 push
 
@@ -5220,12 +5689,13 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         git diff --stat
         git diff --check
         git add arch/arm/mach-imx/imx9/Kconfig \
-                board/myir/myd_lmx9x \
-                include/configs/myd_lmx9x.h \
+                board/learn/imx9-learn \
+                include/configs/imx9-learn.h \
                 configs/imx93_11x11_evk_learn_1g_defconfig \
                 configs/imx93_11x11_evk_learn_2g_defconfig \
                 dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts \
                 arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+        # 若当前 fork 还有旧方案文件，删除操作已由 B.4 第 3 步的 git rm 暂存
         git diff --cached --stat
         git commit -m "learn: port MYIR U-Boot support for imx93_11x11_evk_learn"
         git log --oneline lf_v2025.04..HEAD      # 必须至少有一条实际提交
@@ -10142,8 +10612,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] IMAGE_BASENAME 与部署产物为 core-image-learn / core-image-burn-learn
     [ ] rootfs 固定契约文件存在且内容正确；旧 myir 运行时文件名不存在
     [ ] fac-burn-learn 打包/脚本/服务/rootfs 文件名一致
-    [ ] 无 myd-lmx9x-11x11 残留于新配置/脚本（4.2.3 明确保留的源码内部符号/
-        lvgl 源仓库 branch 字符串除外，并在文档中标注）
+    [ ] 无 myd-lmx9x-11x11 残留于新配置/脚本（lvgl 源仓库 branch 字符串除外，
+        并在文档中标注；U-Boot 板级命名已统一为 board/learn/imx9-learn）
     [ ] 文件模式、license、私钥、大文件已评估
     [ ] bitbake -p、bitbake -e、show-layers/show-appends/show-recipes 验证通过
     [ ] 上板基础功能回归通过
@@ -10175,7 +10645,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     .swu hardware-compatibility 旧 MACHINE              新 MACHINE（重新生成 .swu）
     Kernel DTS 目录 myir/                              Kernel DTS 目录 freescale/
     U-Boot dts 目录 myir/                              U-Boot dts 目录 freescale/
-    U-Boot board/myir 目录与内部符号                    本轮保持（见 4.2.3），不参与 meta 变量映射
+    U-Boot board/myir/myd_lmx9x 与 myd_lmx9x 内部符号  U-Boot board/learn/imx9-learn 与 imx9-learn（见 B.4）
 
 ### A.2 recipe / package / 镜像
 
