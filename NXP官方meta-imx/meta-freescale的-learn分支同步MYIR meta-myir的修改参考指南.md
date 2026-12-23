@@ -4335,10 +4335,10 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
               cpu_crit 90000 -> 115000）；不要修改公共 imx93.dtsi，
               按 Kernel learn DTS 的相同做法，在 board DTS 顶层用
               &cpu_alert / &cpu_crit 覆盖 temperature 属性即可；
-            - 要删除的 NXP 节点也可以逐行用 `//` 注释掉作对照：dtc 会忽略
-              注释，最终 DTB 与删除等价。但提交时建议按下面的最小 diff 删除，
-              避免注释块制造 diff 噪声；若保留注释，diff -u 的文本不会与
-              下面完全一致，应核对最终生效节点/属性一致；
+            - 本轮实际提交为了保留 NXP 原节点作对照，采用逐行 `//` 注释掉
+              要删除的块；dtc 会忽略注释，最终 DTB 与删除等价。下面的最小
+              unified diff 按删除写法给出，便于看清改了哪些有效内容；若保留
+              注释，diff -u 的文本会多出注释行，应核对最终生效节点/属性一致；
             - 最小系统阶段 U-Boot 只启动基础 DTB；显示相关节点在
               4.1.5 私有显示驱动章节再处理。
 
@@ -4836,12 +4836,20 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         说明：
             - dsi_host、&dsi { status = "okay"; } 等骨架保留，只删除 NXP EVK
               面板/桥接/extcon 依赖；
+            - 本轮实际提交采用逐个 `//` 注释掉这些节点/属性的写法，dtc 会
+              忽略注释，最终 DTB 与删除等价；下面的最小 unified diff 按删除
+              写法给出，便于看清有效改动。若保留注释，diff -u 文本会多出
+              注释行，应核对最终生效节点/属性一致；
             - NXP 模板中 `#if CONFIG_IS_ENABLED(DM_PMIC_PF0900)` 条件块
-              及其内部的 pcal6524/adp5585 引用保留；本板 PMIC 是 PCA9450，
-              该条件块默认不参与编译，不会出现在最终 DTB；
+              及其内部的 pcal6524 引用、adp5585 节点定义保留；本板 defconfig
+              使用 CONFIG_DM_PMIC_PCA9450=y，未启用 PF0900，该条件块默认不
+              参与编译，不会出现在最终 DTB；若以后启用 PF0900，需要同步
+              处理条件块里的 pcal6524 引用；
+            - 当前 learn DTS 中这些 NXP 节点也已注释/关闭，因此这里的
+              rtc0/panel/adv7535/extcon 注释后不会留下悬空 label 引用；
             - 最小系统阶段不启用 4.1.5 的显示私有驱动。
 
-        最小 unified diff（NXP 模板 -> learn u-boot.dtsi）：
+        最小 unified diff（NXP 模板 -> learn u-boot.dtsi；按删除写法）：
 
             --- arch/arm/dts/imx93-11x11-evk-u-boot.dtsi
             +++ arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
@@ -4933,7 +4941,8 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             -	};
              };
 
-        修改后核对（输出应与上面的 diff 一致）：
+        修改后核对（按本文最小 diff 删除节点时，输出应与上面的 diff 一致；
+        若使用 `//` 注释保留 NXP 原节点，diff 会多出注释行，这是预期）：
 
             cd ~/project/hub/uboot-imx
             diff -u \
