@@ -4271,6 +4271,9 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
         只读参考：
             ~/project/hub/myir-imx-uboot/dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
+            ~/project/hub/myir-imx-uboot/dts/upstream/src/arm64/myir/imx93.dtsi
+            （myir/imx93.dtsi 只用于对照 CPU 热保护阈值；公共 freescale/imx93.dtsi
+              保持 NXP 原样，不复制、不修改）
 
         改动表（行号按 NXP 模板 imx93-11x11-evk.dts 原文件；按组修改）：
 
@@ -4280,6 +4283,14 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                                                             -> "NXP i.MX93 11X11 EVK board Learn"
                                                             （与 Kernel learn DTS 保持一致）
             reserved-memory/linux,cma（第 28 行）  修改     size 0x10000000 -> 0x08000000
+            &cpu_alert（imx93.dtsi label）        覆盖     在 board DTS 顶层新增：
+                                                            &cpu_alert { temperature = <90000>; };
+                                                            对应 MYIR myir/imx93.dtsi 的
+                                                            cpu_alert 80000 -> 90000
+            &cpu_crit（imx93.dtsi label）         覆盖     在 board DTS 顶层新增：
+                                                            &cpu_crit { temperature = <115000>; };
+                                                            对应 MYIR myir/imx93.dtsi 的
+                                                            cpu_crit 90000 -> 115000
             reg_vdd_12v（65~72）                  删除     NXP EVK 12V 电源；MYIR 不用
             reg_vref_1v8（74~79）                 删除     NXP EVK ADC 参考源；&adc1 关闭
             reg_audio_pwr（81~88）                删除     NXP WM8962 音频供电；MYIR 不用
@@ -4319,10 +4330,20 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         说明：
             - compatible = "fsl,imx93-11x11-evk", "fsl,imx93"; 保持不变；
             - 只改 NXP 模板的板级差异，不复制 myd-lmx9x-11x11.dts；
+            - MYIR 的 U-Boot myir/imx93.dtsi 相对 NXP freescale/imx93.dtsi
+              只差 CPU 热保护两个阈值（cpu_alert 80000 -> 90000，
+              cpu_crit 90000 -> 115000）；不要修改公共 imx93.dtsi，
+              按 Kernel learn DTS 的相同做法，在 board DTS 顶层用
+              &cpu_alert / &cpu_crit 覆盖 temperature 属性即可；
+            - 要删除的 NXP 节点也可以逐行用 `//` 注释掉作对照：dtc 会忽略
+              注释，最终 DTB 与删除等价。但提交时建议按下面的最小 diff 删除，
+              避免注释块制造 diff 噪声；若保留注释，diff -u 的文本不会与
+              下面完全一致，应核对最终生效节点/属性一致；
             - 最小系统阶段 U-Boot 只启动基础 DTB；显示相关节点在
               4.1.5 私有显示驱动章节再处理。
 
-        最小 unified diff（NXP 模板 -> learn DTS）：
+        最小 unified diff（NXP 模板 -> learn DTS；按删除 NXP 节点并加入
+        CPU 热保护覆盖后的结果）：
 
             --- dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts
             +++ dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
@@ -4385,11 +4406,12 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              	};
 
              	reg_usdhc2_vmmc: regulator-usdhc2 {
-            @@ -106,89 +72,10 @@
+            @@ -106,89 +72,18 @@
              		off-on-delay-us = <12000>;
              		enable-active-high;
              	};
-            -
+            +};
+
             -	backlight_lvds: backlight-lvds {
             -		compatible = "pwm-backlight";
             -		pwms = <&adp5585 0 100000 0>;
@@ -4461,12 +4483,17 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             -
             -		pri-dai-link {
             -			link-name = "XCVR PCM";
-            -
+            +&cpu_alert {
+            +	temperature = <90000>;
+            +};
+
             -			cpu {
             -				sound-dai = <&xcvr>;
             -			};
             -		};
             -	};
+            +&cpu_crit {
+            +	temperature = <115000>;
              };
 
              &adc1 {
@@ -4476,7 +4503,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &cm33 {
-            @@ -216,13 +103,11 @@
+            @@ -216,13 +111,11 @@
              		clock-frequency = <5000000>;
 
              		ethphy1: ethernet-phy@1 {
@@ -4492,7 +4519,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &fec {
-            @@ -240,20 +125,16 @@
+            @@ -240,20 +133,16 @@
              		clock-frequency = <5000000>;
 
              		ethphy2: ethernet-phy@2 {
@@ -4516,7 +4543,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &lpi2c1 {
-            @@ -261,33 +142,6 @@
+            @@ -261,33 +150,6 @@
              	pinctrl-names = "default";
              	pinctrl-0 = <&pinctrl_lpi2c1>;
              	status = "okay";
@@ -4550,7 +4577,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &lpi2c2 {
-            @@ -296,24 +150,9 @@
+            @@ -296,24 +158,9 @@
              	pinctrl-0 = <&pinctrl_lpi2c2>;
              	status = "okay";
 
@@ -4575,7 +4602,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
              		regulators {
              			buck1: BUCK1 {
-            @@ -384,15 +223,6 @@
+            @@ -384,15 +231,6 @@
              		};
              	};
 
@@ -4591,7 +4618,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &lpi2c3 {
-            @@ -400,87 +230,6 @@
+            @@ -400,87 +238,6 @@
              	pinctrl-names = "default";
              	pinctrl-0 = <&pinctrl_lpi2c3>;
              	status = "okay";
@@ -4679,7 +4706,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &lpuart1 { /* console */
-            @@ -492,17 +241,12 @@
+            @@ -492,17 +249,12 @@
              &lpuart5 {
              	pinctrl-names = "default";
              	pinctrl-0 = <&pinctrl_uart5>;
@@ -4699,7 +4726,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &mu1 {
-            @@ -521,7 +265,7 @@
+            @@ -521,7 +273,7 @@
              	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>;
              	assigned-clock-rates = <12288000>;
              	fsl,sai-mclk-direction-output;
@@ -4708,7 +4735,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &sai3 {
-            @@ -532,7 +276,7 @@
+            @@ -532,7 +284,7 @@
              	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>;
              	assigned-clock-rates = <12288000>;
              	fsl,sai-mclk-direction-output;
@@ -4717,7 +4744,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &usbotg1 {
-            @@ -545,12 +289,6 @@
+            @@ -545,12 +297,6 @@
              	samsung,picophy-pre-emp-curr-control = <3>;
              	samsung,picophy-dc-vol-level-adjust = <7>;
              	status = "okay";
@@ -4730,7 +4757,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &usbotg2 {
-            @@ -563,12 +301,6 @@
+            @@ -563,12 +309,6 @@
              	samsung,picophy-pre-emp-curr-control = <3>;
              	samsung,picophy-dc-vol-level-adjust = <7>;
              	status = "okay";
@@ -4743,7 +4770,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &usdhc1 {
-            @@ -607,7 +339,7 @@
+            @@ -607,7 +347,7 @@
              	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>,
              			 <&clk IMX93_CLK_SYS_PLL_PFD1_DIV2>;
              	assigned-clock-rates = <12288000>, <200000000>;
@@ -4752,7 +4779,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              };
 
              &iomuxc {
-            @@ -694,13 +426,6 @@
+            @@ -694,13 +434,6 @@
              		>;
              	};
 
@@ -4766,7 +4793,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              	pinctrl_uart1: uart1grp {
              		fsl,pins = <
              			MX93_PAD_UART1_RXD__LPUART1_RX			0x31e
-            @@ -738,12 +463,6 @@
+            @@ -738,12 +471,6 @@
              		>;
              	};
 
@@ -4779,8 +4806,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              	pinctrl_pdm: pdmgrp {
              		fsl,pins = <
              			MX93_PAD_PDM_CLK__PDM_CLK			0x31e
-
-        修改后核对（输出应与上面的 diff 一致）：
+        修改后核对（按本文最小 diff 删除节点时，输出应与上面的 diff 一致）：
 
             cd ~/project/hub/uboot-imx
             diff -u \
@@ -5157,8 +5183,10 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             （最小系统阶段先用基础 DTB；显示驱动 4.1.5 完成后再切到
              imx93-11x11-evk-learn-hdmi.dtb / -lvds.dtb / -rgb.dtb）
 
-        DTS 中 #include "imx93.dtsi" 保持不变；u-boot.dtsi 中不应出现
-        myd-lmx9x 文件名或 myd 专用节点引用。
+        DTS 中 #include "imx93.dtsi" 保持不变，公共 freescale/imx93.dtsi
+        不修改；CPU 热保护阈值通过 board DTS 的 &cpu_alert（90000）/
+        &cpu_crit（115000）覆盖。u-boot.dtsi 中不应出现 myd-lmx9x 文件名
+        或 myd 专用节点引用。
 
         本轮不改动的 U-Boot 内部实现（保持可构建、减少源码改动）：
             board/myir/myd_lmx9x/ 目录名、include/configs/myd_lmx9x.h 的
