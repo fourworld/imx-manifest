@@ -4124,7 +4124,7 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
       imx93-11x11-evk-learn.dts                           imx93-11x11-evk.dts
     arch/arm/dts/                                       arch/arm/dts/
       imx93-11x11-evk-learn-u-boot.dtsi                   imx93-11x11-evk-u-boot.dtsi
-    board/learn/imx9-learn/、                          board/freescale/imx93_evk/、
+    board/learn/imx93_evk_learn/、                          board/freescale/imx93_evk/、
     include/configs/imx93_evk_learn.h                        include/configs/imx93_evk.h（结构模板；
                                                         DDR timing/env/头文件及符号改名
                                                         按 B.4 的精确命令和 diff 处理）
@@ -4135,12 +4135,11 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
         - MYIR 参考仓库 ~/project/hub/myir-imx-uboot（SRCREV
           fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee）只读；
         - 本轮 U-Boot 板级命名统一为 learn：SYS_VENDOR="learn"、
-          SYS_BOARD="imx9-learn"、SYS_CONFIG_NAME="imx93_evk_learn"、
-          ENV_SOURCE_FILE="imx93_evk_learn"，板级文件放在
-          board/learn/imx9-learn/，头文件为 include/configs/imx93_evk_learn.h，
-          默认 env 文件为 board/learn/imx9-learn/imx93_evk_learn.env；
-          target/DDR 符号继续使用 TARGET_LMX9X_LEARN_11X11 和
-          LMX9X_LEARN_LPDDR4X_1G/2G；
+          SYS_BOARD="imx93_evk_learn"、SYS_CONFIG_NAME="imx93_evk_learn"，
+          板级文件放在 board/learn/imx93_evk_learn/，头文件为
+          include/configs/imx93_evk_learn.h，默认 env 文件为
+          board/learn/imx93_evk_learn/imx93_evk_learn.env；target/DDR 符号
+          继续使用 TARGET_LMX9X_LEARN_11X11 和 LMX9X_LEARN_LPDDR4X_1G/2G；
         - 旧的 learn 目标文件 board/myir/myd_lmx9x/ 和
           include/configs/myd_lmx9x.h 若存在于当前 fork 中，按 B.4 删除；
           NXP 的 board/freescale/imx93_evk/、include/configs/imx93_evk.h、
@@ -4169,11 +4168,10 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
            defconfig/DTS/u-boot.dtsi 整份 cp 过来只改文件名；
         3) 最小系统阶段默认 DTB 使用基础 imx93-11x11-evk-learn.dtb，
            4.1.5 私有显示驱动完成后再切换到 -hdmi/-lvds/-rgb 变体；
-        4) 板级文件统一使用 learn 命名：board/learn/imx9-learn/、
+        4) 板级文件统一使用 learn 命名：board/learn/imx93_evk_learn/、
            include/configs/imx93_evk_learn.h、imx93_evk_learn.env；
-           SYS_VENDOR="learn"、SYS_BOARD="imx9-learn"、
-           SYS_CONFIG_NAME="imx93_evk_learn"、
-           ENV_SOURCE_FILE="imx93_evk_learn"；target/DDR 符号继续使用
+           SYS_VENDOR="learn"、SYS_BOARD="imx93_evk_learn"、
+           SYS_CONFIG_NAME="imx93_evk_learn"；target/DDR 符号继续使用
            TARGET_LMX9X_LEARN_11X11 和 LMX9X_LEARN_LPDDR4X_1G/2G（见 B.4）。
 
     B.1 defconfig（模板：configs/imx93_11x11_evk_defconfig）
@@ -4969,15 +4967,14 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         板级内部名称统一改为 learn：
 
             SYS_VENDOR        = "learn"
-            SYS_BOARD         = "imx9-learn"
+            SYS_BOARD         = "imx93_evk_learn"
             SYS_CONFIG_NAME   = "imx93_evk_learn"
-            ENV_SOURCE_FILE   = "imx93_evk_learn"
 
         对应路径：
 
-            board/learn/imx9-learn/
+            board/learn/imx93_evk_learn/
             include/configs/imx93_evk_learn.h
-            board/learn/imx9-learn/imx93_evk_learn.env
+            board/learn/imx93_evk_learn/imx93_evk_learn.env
 
         目标文件与 NXP 模板来源：
 
@@ -4985,15 +4982,15 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             --------------------------------------------  -------------------------------------------------
             arch/arm/mach-imx/imx9/Kconfig               NXP 原文件原地新增 target 和 source；
                                                           不创建 arch/arm/mach-imx/imx9-learn/
-            board/learn/imx9-learn/Kconfig               从 board/freescale/imx93_evk/Kconfig 复制后修改
-            board/learn/imx9-learn/Makefile              从 board/freescale/imx93_evk/Makefile 复制后修改
-            board/learn/imx9-learn/imx93_evk_learn.c     从 board/freescale/imx93_evk/imx93_evk.c 复制后
+            board/learn/imx93_evk_learn/Kconfig               从 board/freescale/imx93_evk/Kconfig 复制后修改
+            board/learn/imx93_evk_learn/Makefile              从 board/freescale/imx93_evk/Makefile 复制后修改
+            board/learn/imx93_evk_learn/imx93_evk_learn.c     从 board/freescale/imx93_evk/imx93_evk.c 复制后
                                                           合入 MYIR 差异
-            board/learn/imx9-learn/imx93_evk_learn.env   从 board/freescale/imx93_evk/imx93_evk.env 复制后
+            board/learn/imx93_evk_learn/imx93_evk_learn.env   从 board/freescale/imx93_evk/imx93_evk.env 复制后
                                                           合入 MYIR 差异
-            board/learn/imx9-learn/spl.c                 从 board/freescale/imx93_evk/spl.c 原样复制
+            board/learn/imx93_evk_learn/spl.c                 从 board/freescale/imx93_evk/spl.c 原样复制
             include/configs/imx93_evk_learn.h            从 include/configs/imx93_evk.h 复制后改 4 行
-            board/learn/imx9-learn/lpddr4x_timing_*.c    NXP 只有同类结构模板，DDR 数值不能复用；
+            board/learn/imx93_evk_learn/lpddr4x_timing_*.c    NXP 只有同类结构模板，DDR 数值不能复用；
                                                           使用 MYIR 板卡生成的 4 个 timing 数据文件
 
         不得修改或删除：
@@ -5006,41 +5003,41 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         1) 创建目录并从 NXP 模板复制文件
 
             cd ~/project/hub/uboot-imx
-            mkdir -p board/learn/imx9-learn
+            mkdir -p board/learn/imx93_evk_learn
             cp board/freescale/imx93_evk/Kconfig \
-               board/learn/imx9-learn/Kconfig
+               board/learn/imx93_evk_learn/Kconfig
             cp board/freescale/imx93_evk/Makefile \
-               board/learn/imx9-learn/Makefile
+               board/learn/imx93_evk_learn/Makefile
             cp board/freescale/imx93_evk/imx93_evk.c \
-               board/learn/imx9-learn/imx93_evk_learn.c
+               board/learn/imx93_evk_learn/imx93_evk_learn.c
             cp board/freescale/imx93_evk/imx93_evk.env \
-               board/learn/imx9-learn/imx93_evk_learn.env
+               board/learn/imx93_evk_learn/imx93_evk_learn.env
             cp board/freescale/imx93_evk/spl.c \
-               board/learn/imx9-learn/spl.c
+               board/learn/imx93_evk_learn/spl.c
             cp include/configs/imx93_evk.h include/configs/imx93_evk_learn.h
 
             4 个 DDR timing 文件从 MYIR 参考仓库复制（NXP 的 timing 数值不能用）：
 
             cd ~/project/hub/uboot-imx
             cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1g.c \
-               board/learn/imx9-learn/lpddr4x_timing_1g.c
+               board/learn/imx93_evk_learn/lpddr4x_timing_1g.c
             cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_2g.c \
-               board/learn/imx9-learn/lpddr4x_timing_2g.c
+               board/learn/imx93_evk_learn/lpddr4x_timing_2g.c
             cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_1g.c \
-               board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
+               board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_1g.c
             cp ~/project/hub/myir-imx-uboot/board/myir/myd_lmx9x/lpddr4x_timing_1866mts_2g.c \
-               board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c
-            chmod 0644 board/learn/imx9-learn/* include/configs/imx93_evk_learn.h
+               board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_2g.c
+            chmod 0644 board/learn/imx93_evk_learn/* include/configs/imx93_evk_learn.h
 
         2) 清理模板复制带来的行尾空白和 1g timing 末尾多余空行
            （不改变代码逻辑，只保证 git diff --check 干净）：
 
             cd ~/project/hub/uboot-imx
-            sed -i 's/[[:space:]]*$//' board/learn/imx9-learn/* \
+            sed -i 's/[[:space:]]*$//' board/learn/imx93_evk_learn/* \
                 include/configs/imx93_evk_learn.h
             sed -i '${/^$/d;}' \
-                board/learn/imx9-learn/lpddr4x_timing_1g.c \
-                board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
+                board/learn/imx93_evk_learn/lpddr4x_timing_1g.c \
+                board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_1g.c
 
         3) 如果当前 fork 中仍有旧方案的 learn 目标文件，删除它们：
 
@@ -5051,27 +5048,28 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             注意：这里只删除我们 fork 里的旧 learn 目标文件，不删除
             board/myir/mys_6ulx/，也不修改 ~/project/hub/myir-imx-uboot/。
 
-        4) board/learn/imx9-learn/Kconfig（相对 NXP 模板的 diff）：
+        4) board/learn/imx93_evk_learn/Kconfig（相对 NXP 模板的 diff）：
 
             起点是 board/freescale/imx93_evk/Kconfig，改动：
                 - if 条件改为 TARGET_LMX9X_LEARN_11X11；
-                - SYS_BOARD="imx9-learn"、SYS_VENDOR="learn"；
+                - SYS_BOARD="imx93_evk_learn"、SYS_VENDOR="learn"；
                 - SYS_CONFIG_NAME="imx93_evk_learn"（对应
                   include/configs/imx93_evk_learn.h）；
-                - ENV_SOURCE_FILE="imx93_evk_learn"（对应
-                  board/learn/imx9-learn/imx93_evk_learn.env）；
+                - 默认 env 文件由 SYS_BOARD 自动决定为
+                  board/learn/imx93_evk_learn/imx93_evk_learn.env，
+                  不需要设置 ENV_SOURCE_FILE；
                 - 用 LMX9X_LEARN_LPDDR4X_1G/2G choice 替换 NXP 的
                   IMX93_EVK_LPDDR4X 配置。
 
             --- board/freescale/imx93_evk/Kconfig
-            +++ board/learn/imx9-learn/Kconfig
-            @@ -1,19 +1,29 @@
+            +++ board/learn/imx93_evk_learn/Kconfig
+            @@ -1,19 +1,26 @@
             -if TARGET_IMX93_11X11_EVK || TARGET_IMX93_14X14_EVK
             +if TARGET_LMX9X_LEARN_11X11
 
              config SYS_BOARD
             -	default "imx93_evk"
-            +	default "imx9-learn"
+            +	default "imx93_evk_learn"
 
              config SYS_VENDOR
             -	default "freescale"
@@ -5084,28 +5082,25 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             -config IMX93_EVK_LPDDR4X
             -	bool "Using LPDDR4X Timing and PMIC voltage"
             -	default y
-            +config ENV_SOURCE_FILE
-            +	default "imx93_evk_learn"
-            +
             +choice
             +	prompt "DDR Size Configuration"
             +	default LMX9X_LEARN_LPDDR4X_1G
             +
             +config LMX9X_LEARN_LPDDR4X_1G
             +	bool "LPDDR4 1GB"
-             	select IMX9_LPDDR4X
-            -	help
-            -	  Select the LPDDR4X timing and 0.6V VDDQ
+            +	select IMX9_LPDDR4X
             +
             +config LMX9X_LEARN_LPDDR4X_2G
             +	bool "LPDDR4 2GB"
-            +	select IMX9_LPDDR4X
+             	select IMX9_LPDDR4X
+            -	help
+            -	  Select the LPDDR4X timing and 0.6V VDDQ
             +
             +endchoice
 
              endif
 
-        5) board/learn/imx9-learn/Makefile（相对 NXP 模板的 diff）：
+        5) board/learn/imx93_evk_learn/Makefile（相对 NXP 模板的 diff）：
 
             改动：
                 - obj-y 的对象名改为 imx93_evk_learn.o；
@@ -5113,7 +5108,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 - 按 LMX9X_LEARN_LPDDR4X_1G/2G 选择两组 timing 文件。
 
             --- board/freescale/imx93_evk/Makefile
-            +++ board/learn/imx9-learn/Makefile
+            +++ board/learn/imx93_evk_learn/Makefile
             @@ -4,13 +4,11 @@
              # SPDX-License-Identifier:      GPL-2.0+
              #
@@ -5133,7 +5128,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
              endif
 
-        6) board/learn/imx9-learn/imx93_evk_learn.c（相对 NXP 模板的 diff）：
+        6) board/learn/imx93_evk_learn/imx93_evk_learn.c（相对 NXP 模板的 diff）：
 
             起点是 board/freescale/imx93_evk/imx93_evk.c，合入 MYIR 差异：
                 - 删除 NXP 的 TCPC/PD 代码、../common/tcpc.h include 和
@@ -5146,7 +5141,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                   board_name/board_rev 等保留 NXP 原有逻辑。
 
             --- board/freescale/imx93_evk/imx93_evk.c
-            +++ board/learn/imx9-learn/imx93_evk_learn.c
+            +++ board/learn/imx93_evk_learn/imx93_evk_learn.c
             @@ -14,12 +14,14 @@
              #include <asm/arch-imx9/imx93_pins.h>
              #include <asm/arch/clock.h>
@@ -5448,22 +5443,21 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              }
 
 
-        7) board/learn/imx9-learn/imx93_evk_learn.env（相对 NXP 模板的 diff）：
+        7) board/learn/imx93_evk_learn/imx93_evk_learn.env（相对 NXP 模板的 diff）：
 
             起点是 board/freescale/imx93_evk/imx93_evk.env，改动：
                 - cntr_file 改为 os_cntr_signed_hdmi.bin；
                 - 增加 loglevel、fbcon 和 mmcargs 的 cur_slot/U-Boot_ver；
                 - 增加 bootslot/A-B 槽切换和 SWUpdate 启动变量；
                 - bsp_bootcmd 增加 singlerescue/adjustbootsource 处理。
-            环境文件名是 imx93_evk_learn.env：board Kconfig 中通过
-            CONFIG_ENV_SOURCE_FILE="imx93_evk_learn" 指定，U-Boot 按
-            board/<vendor>/<board>/<CONFIG_ENV_SOURCE_FILE>.env 查找。
-            如果 ENV_SOURCE_FILE 为空，则默认按 SYS_BOARD 查找
-            board/learn/imx9-learn/imx9-learn.env，文件名就对不上；因此
-            Kconfig 必须同时设置 ENV_SOURCE_FILE。
+            环境文件名是 imx93_evk_learn.env：U-Boot 默认按
+            board/<vendor>/<board>/<CONFIG_SYS_BOARD>.env 查找；
+            当前 SYS_BOARD="imx93_evk_learn"，正好对应
+            board/learn/imx93_evk_learn/imx93_evk_learn.env，不需要设置
+            CONFIG_ENV_SOURCE_FILE。
 
             --- board/freescale/imx93_evk/imx93_evk.env
-            +++ board/learn/imx9-learn/imx93_evk_learn.env
+            +++ board/learn/imx93_evk_learn/imx93_evk_learn.env
             @@ -48,7 +48,7 @@
              bootm_size=0x10000000
              splashimage=0x90000000
@@ -5545,7 +5539,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              			run bootscript;
              		else
 
-        8) board/learn/imx9-learn/spl.c 和 include/configs/imx93_evk_learn.h：
+        8) board/learn/imx93_evk_learn/spl.c 和 include/configs/imx93_evk_learn.h：
 
             spl.c 直接复制 NXP board/freescale/imx93_evk/spl.c（与 MYIR
             参考文件完全相同），无内容改动。
@@ -5571,7 +5565,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
             不创建 arch/arm/mach-imx/imx9-learn/ 目录；在 NXP 原有
             Kconfig 上新增 TARGET_LMX9X_LEARN_11X11，并在末尾新增
-            source "board/learn/imx9-learn/Kconfig"。如果当前 fork 已有
+            source "board/learn/imx93_evk_learn/Kconfig"。如果当前 fork 已有
             旧方案的 source "board/myir/myd_lmx9x/Kconfig"，要把这一行
             替换为新路径，不能两行同时保留。不要删除或改名任何 NXP
             原有 target：
@@ -5601,17 +5595,17 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              source "board/toradex/verdin-imx95/Kconfig"
              source "board/freescale/imx94_evk/Kconfig"
              source "board/freescale/imx94_orangebox/Kconfig"
-            +source "board/learn/imx9-learn/Kconfig"
+            +source "board/learn/imx93_evk_learn/Kconfig"
 
              endif
 
 
         10) 4 个 DDR timing 文件
 
-            board/learn/imx9-learn/lpddr4x_timing_1g.c
-            board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
-            board/learn/imx9-learn/lpddr4x_timing_2g.c
-            board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c
+            board/learn/imx93_evk_learn/lpddr4x_timing_1g.c
+            board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_1g.c
+            board/learn/imx93_evk_learn/lpddr4x_timing_2g.c
+            board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_2g.c
 
             NXP 有 board/freescale/imx93_evk/lpddr4x_timing*.c 结构模板，
             但其 DDR Tool 版本和寄存器数值是 NXP EVK 板卡的，不能用于
@@ -5622,28 +5616,28 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
             cd ~/project/hub/uboot-imx
             sha256sum \
-                board/learn/imx9-learn/Kconfig \
-                board/learn/imx9-learn/Makefile \
-                board/learn/imx9-learn/imx93_evk_learn.c \
-                board/learn/imx9-learn/imx93_evk_learn.env \
-                board/learn/imx9-learn/spl.c \
-                board/learn/imx9-learn/lpddr4x_timing_1g.c \
-                board/learn/imx9-learn/lpddr4x_timing_2g.c \
-                board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c \
-                board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c \
+                board/learn/imx93_evk_learn/Kconfig \
+                board/learn/imx93_evk_learn/Makefile \
+                board/learn/imx93_evk_learn/imx93_evk_learn.c \
+                board/learn/imx93_evk_learn/imx93_evk_learn.env \
+                board/learn/imx93_evk_learn/spl.c \
+                board/learn/imx93_evk_learn/lpddr4x_timing_1g.c \
+                board/learn/imx93_evk_learn/lpddr4x_timing_2g.c \
+                board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_1g.c \
+                board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_2g.c \
                 include/configs/imx93_evk_learn.h
 
             期望值：
 
-                abfb6e07abc9856645b7ab1915a0341f448e7c949586036c54d4f99db905e045  board/learn/imx9-learn/Kconfig
-                24fae6971f1bb32989e9c170ec7276f43368954927a6999c4fdcb3023cbb64d2  board/learn/imx9-learn/lpddr4x_timing_1866mts_1g.c
-                594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/learn/imx9-learn/lpddr4x_timing_1866mts_2g.c
-                58d93d71d742224123b9d79b49d428a7fced5e2c203ea372133b7e3c53758259  board/learn/imx9-learn/lpddr4x_timing_1g.c
-                7aec5c3503bcc334a1f96ec7a84cce5edc308640f10419432efee3274c5d13d5  board/learn/imx9-learn/lpddr4x_timing_2g.c
-                53f155c9a4cd595674519bb278a75f02fcfc33126dfb9e4d074d8d9dd1ae9a5c  board/learn/imx9-learn/Makefile
-                1e1b1584c49f8068745a550207dc2f03f893a8316de2ddb59267a944c340c75a  board/learn/imx9-learn/imx93_evk_learn.c
-                8cd4e440442a443349286cc32495760709c2ce5c7cd70feac45d4d6c0dc1371e  board/learn/imx9-learn/imx93_evk_learn.env
-                37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/learn/imx9-learn/spl.c
+                1624d176d9d6246c514bfe63558b0de0a1f8b564b71fa21ee0764fd03294ba1e  board/learn/imx93_evk_learn/Kconfig
+                24fae6971f1bb32989e9c170ec7276f43368954927a6999c4fdcb3023cbb64d2  board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_1g.c
+                594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_2g.c
+                58d93d71d742224123b9d79b49d428a7fced5e2c203ea372133b7e3c53758259  board/learn/imx93_evk_learn/lpddr4x_timing_1g.c
+                7aec5c3503bcc334a1f96ec7a84cce5edc308640f10419432efee3274c5d13d5  board/learn/imx93_evk_learn/lpddr4x_timing_2g.c
+                53f155c9a4cd595674519bb278a75f02fcfc33126dfb9e4d074d8d9dd1ae9a5c  board/learn/imx93_evk_learn/Makefile
+                1e1b1584c49f8068745a550207dc2f03f893a8316de2ddb59267a944c340c75a  board/learn/imx93_evk_learn/imx93_evk_learn.c
+                8cd4e440442a443349286cc32495760709c2ce5c7cd70feac45d4d6c0dc1371e  board/learn/imx93_evk_learn/imx93_evk_learn.env
+                37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/learn/imx93_evk_learn/spl.c
                 783e9a676dfa390517b94a84c249a41d3c739faab73e35fd0e07bd92be48eb26  include/configs/imx93_evk_learn.h
 
             spl.c 与 NXP board/freescale/imx93_evk/spl.c 完全相同；4 个 timing
@@ -5656,12 +5650,12 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             configs/imx93_11x11_evk_learn_2g_defconfig
             dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
             arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
-            board/learn/imx9-learn/Kconfig
-            board/learn/imx9-learn/Makefile
-            board/learn/imx9-learn/imx93_evk_learn.c
-            board/learn/imx9-learn/imx93_evk_learn.env
-            board/learn/imx9-learn/spl.c
-            board/learn/imx9-learn/lpddr4x_timing_*.c
+            board/learn/imx93_evk_learn/Kconfig
+            board/learn/imx93_evk_learn/Makefile
+            board/learn/imx93_evk_learn/imx93_evk_learn.c
+            board/learn/imx93_evk_learn/imx93_evk_learn.env
+            board/learn/imx93_evk_learn/spl.c
+            board/learn/imx93_evk_learn/lpddr4x_timing_*.c
             include/configs/imx93_evk_learn.h
 
         defconfig 中确认两行：
@@ -5677,13 +5671,12 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
         U-Boot 板级命名和保留项：
             SYS_VENDOR        = "learn"
-            SYS_BOARD         = "imx9-learn"
+            SYS_BOARD         = "imx93_evk_learn"
             SYS_CONFIG_NAME   = "imx93_evk_learn"
-            ENV_SOURCE_FILE   = "imx93_evk_learn"
             目录/头文件：
-                board/learn/imx9-learn/
+                board/learn/imx93_evk_learn/
                 include/configs/imx93_evk_learn.h
-                board/learn/imx9-learn/imx93_evk_learn.env
+                board/learn/imx93_evk_learn/imx93_evk_learn.env
             旧 learn 目标文件（如存在，按 B.4 第 3 步删除）：
                 board/myir/myd_lmx9x/
                 include/configs/myd_lmx9x.h
@@ -5705,7 +5698,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         git diff --stat
         git diff --check
         git add arch/arm/mach-imx/imx9/Kconfig \
-                board/learn/imx9-learn \
+                board/learn/imx93_evk_learn \
                 include/configs/imx93_evk_learn.h \
                 configs/imx93_11x11_evk_learn_1g_defconfig \
                 configs/imx93_11x11_evk_learn_2g_defconfig \
@@ -10629,7 +10622,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] rootfs 固定契约文件存在且内容正确；旧 myir 运行时文件名不存在
     [ ] fac-burn-learn 打包/脚本/服务/rootfs 文件名一致
     [ ] 无 myd-lmx9x-11x11 残留于新配置/脚本（lvgl 源仓库 branch 字符串除外，
-        并在文档中标注；U-Boot 板级命名已统一为 board/learn/imx9-learn）
+        并在文档中标注；U-Boot 板级命名已统一为 board/learn/imx93_evk_learn）
     [ ] 文件模式、license、私钥、大文件已评估
     [ ] bitbake -p、bitbake -e、show-layers/show-appends/show-recipes 验证通过
     [ ] 上板基础功能回归通过
@@ -10661,7 +10654,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     .swu hardware-compatibility 旧 MACHINE              新 MACHINE（重新生成 .swu）
     Kernel DTS 目录 myir/                              Kernel DTS 目录 freescale/
     U-Boot dts 目录 myir/                              U-Boot dts 目录 freescale/
-    U-Boot board/myir/myd_lmx9x 与 myd_lmx9x 内部符号  U-Boot board/learn/imx9-learn 与 imx93_evk_learn*（见 B.4）
+    U-Boot board/myir/myd_lmx9x 与 myd_lmx9x 内部符号  U-Boot board/learn/imx93_evk_learn 与 imx93_evk_learn*（见 B.4）
 
 ### A.2 recipe / package / 镜像
 
