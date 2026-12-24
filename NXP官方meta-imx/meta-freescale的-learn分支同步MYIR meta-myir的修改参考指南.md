@@ -5702,54 +5702,49 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
                 行号/位置    操作   内容
                 -----------  -----  --------------------------------------------------------
-                第 51 行     修改   -cntr_file=os_cntr_signed.bin
-                                    +cntr_file=os_cntr_signed_hdmi.bin
-                第 59 行后   新增   loglevel=5
+                第 51 行     不修改 cntr_file 保持 os_cntr_signed.bin（基础 DTB +
+                                    secure-boot 使用；切 HDMI DTB 后再改
+                                    os_cntr_signed_hdmi.bin）
+                第 61 行后   新增   loglevel=5
                 第 61 行后   新增   fbcon=font:VGA8x16,rotate:0,margin:0x000000,
                                     logo-pos:center,logo-count:1
                 第 62 行     修改   mmcargs=... 增加 loglevel=${loglevel}
-                                    fbcon=${fbcon}，并续行增加
+                                    fbcon=${fbcon}，并以 TAB 缩进续行增加
                                     cur_slot=${bootslot} U-Boot_ver=${u-boot_version}
                 第 104 行后  新增   bootslot=dualA、u-boot_version=null、usb_port=1、
                                     post_opt=saveenv、adjustbootsourceA/B、
                                     altbootusb/altbootsingle/altbootdual/
                                     altbootRollbackA/B、swuargs、loadswuimage/
                                     loadswufdt/loadswuramdisk、swuboot、altbootcmd
-                第 105~108 行 修改  bsp_bootcmd 增加 singlerescue/adjustbootsource
-                                    处理，并把 mmc dev 与 mmc rescan 合并到同一行
+                第 105~108 行 修改  bsp_bootcmd 中将 NXP 原 mmc dev/mmc rescan 两行
+                                    用 // 注释保留（不能用 #），增加
+                                    singlerescue/adjustbootsource 处理，并把
+                                    mmc dev 与 mmc rescan 合并到同一行
 
             说明：环境文件名必须是 imx93_evk_learn.env；U-Boot 默认按
             board/<vendor>/<board>/<CONFIG_SYS_BOARD>.env 查找，当前
             SYS_BOARD="imx93_evk_learn"，正好匹配，不需要 ENV_SOURCE_FILE。
+            注意：.env 文件会先经过 C 预处理器，普通注释必须用 // 或
+            /* ... */，不能用 #；# 只用于 #include/#ifdef/#else/#endif 等
+            预处理指令，写成 # if ... 会被当成 #if 而报错。
 
             最小 unified diff：
 
             --- board/freescale/imx93_evk/imx93_evk.env
             +++ board/learn/imx93_evk_learn/imx93_evk_learn.env
-            @@ -48,7 +48,7 @@
-             bootm_size=0x10000000
-             splashimage=0x90000000
-             cntr_addr=0x98000000
-            -cntr_file=os_cntr_signed.bin
-            +cntr_file=os_cntr_signed_hdmi.bin
-             console=ttyLP0,115200 earlycon
-             fdt_addr_r=0x83000000
-             fdt_addr=0x83000000
-            @@ -57,9 +57,12 @@
-             image=Image
-             mmcdev=CONFIG_SYS_MMC_ENV_DEV
+            @@ -59,7 +59,10 @@
              mmcpart=1
-            +loglevel=5
              mmcroot=/dev/mmcblk1p2 rootwait rw
              mmcautodetect=yes
             -mmcargs=setenv bootargs ${jh_clk} ${mcore_clk} console=${console} root=${mmcroot}
+            +loglevel=5
             +fbcon=font:VGA8x16,rotate:0,margin:0x000000,logo-pos:center,logo-count:1
             +mmcargs=setenv bootargs ${jh_clk} ${mcore_clk} console=${console} root=${mmcroot} loglevel=${loglevel} fbcon=${fbcon}
-            +	       cur_slot=${bootslot} U-Boot_ver=${u-boot_version}
+            +	cur_slot=${bootslot} U-Boot_ver=${u-boot_version}
              prepare_mcore=setenv mcore_clk clk-imx93.mcore_booted
              kernel_addr_r=CONFIG_SYS_LOAD_ADDR
              loadbootscript=fatload mmc ${mmcdev}:${mmcpart} ${loadaddr} ${script};
-            @@ -102,10 +105,54 @@
+            @@ -102,10 +105,56 @@
              			echo WARN: Cannot load the DT;
              		fi;
              	fi;
@@ -5798,26 +5793,27 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              	echo Running BSP bootcmd ...;
             -	mmc dev ${mmcdev};
             -	if mmc rescan; then
-            +		if test ${bootslot} = singlerescue; then
-            +			run swuboot;
-            +		fi;
-            +		run adjustbootsource;
-            +		mmc dev ${mmcdev};if mmc rescan; then
+            +	// mmc dev ${mmcdev};
+            +	// if mmc rescan; then
+            +	if test ${bootslot} = singlerescue; then
+            +		run swuboot;
+            +	fi;
+            +	run adjustbootsource;
+            +	mmc dev ${mmcdev};if mmc rescan; then
              		if run loadbootscript; then
              			run bootscript;
              		else
 
-        4.1 env 中各项改动的逐项说明（MYIR 相对 NXP 模板）
+        4.1 env 中各项改动的逐项说明（相对 NXP 模板）
 
-            先说明当前状态：如果工作区还没有应用本 diff，则实际
-            imx93_evk_learn.env 仍是 NXP 模板原样（第 51 行仍是
-            cntr_file=os_cntr_signed.bin）。下面逐项解释 MYIR 改动，便于
-            判断哪些必须保留、哪些只服务于 A/B/SWUpdate/显示功能。
+            当前实际 imx93_evk_learn.env 保留 NXP 的
+            cntr_file=os_cntr_signed.bin（适合基础 DTB + secure-boot），
+            其余改动逐项说明如下，便于判断哪些必须保留、哪些只服务于
+            A/B/SWUpdate/显示功能。
 
             (1) cntr_file（NXP 第 51 行）
 
-                NXP:  cntr_file=os_cntr_signed.bin
-                MYIR: cntr_file=os_cntr_signed_hdmi.bin
+                当前值：cntr_file=os_cntr_signed.bin（未改）
 
                 作用：安全启动分支中 loadcntr 从启动分区加载的
                 Linux kernel+DTB AHAB 容器文件名：
@@ -5826,18 +5822,16 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 cntr_file 只在 sec_boot=yes 时使用；安全启动关闭时
                 （默认关闭）启动走 loadimage -> loadfdt -> boot_os，
                 该变量不参与正常启动，也不会加载任何 os_cntr_signed*.bin。
-                MYIR 把它设为 _hdmi 是因为 MYIR 默认使用 HDMI DTB 变体；
                 learn 最小系统当前使用基础 DTB imx93-11x11-evk-learn.dtb，
-                如果以后开启 secure-boot 且仍用基础 DTB，应保持：
-                    cntr_file=os_cntr_signed.bin
-                等切换到 HDMI 变体时再改成 os_cntr_signed_hdmi.bin。
+                因此保持 os_cntr_signed.bin；等切换到 HDMI 变体且开启
+                secure-boot 时再改成 os_cntr_signed_hdmi.bin。
                 映射关系（由 imx-boot 签名脚本生成）：
                     基础 DTB -> os_cntr_signed.bin
                     HDMI     -> os_cntr_signed_hdmi.bin
                     LVDS     -> os_cntr_signed_lvds.bin
                     RGB      -> os_cntr_signed_rgb.bin
 
-            (2) loglevel=5（第 59 行后新增）
+            (2) loglevel=5（第 61 行后新增）
 
                 作用：通过 mmcargs 传给 Linux 内核的日志级别
                     loglevel=5
@@ -5915,6 +5909,8 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             (9) bsp_bootcmd 修改（第 105~108 行）
 
                 作用：
+                    - NXP 原 mmc dev ${mmcdev}; / if mmc rescan; then 两行
+                      用 // 注释保留（不能用 #，会被 cpp 当成预处理指令）；
                     - singlerescue 时直接 run swuboot；
                     - 启动 mmc 前 run adjustbootsource 选择 A/B 槽；
                     - 把 mmc dev ${mmcdev} 与 if mmc rescan 合并为一行。
@@ -6016,23 +6012,19 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
                 行号/位置    操作   内容
                 -----------  -----  --------------------------------------------------------
-                第 3 行      修改   - * Copyright 2022 NXP
-                                    + * Copyright 2026 MYIR
                 第 6 行      修改   -#ifndef __IMX93_EVK_H
                                     +#ifndef __IMX93_EVK_LEARN_H
                 第 7 行      修改   -#define __IMX93_EVK_H
                                     +#define __IMX93_EVK_LEARN_H
-                其余         保留   其余配置宏、imx93_evk_android.h 引用等不变
+                其余         保留   Copyright 2022 NXP、配置宏、
+                                    imx93_evk_android.h 引用等均不变
 
             最小 unified diff：
 
             --- include/configs/imx93_evk.h
             +++ include/configs/imx93_evk_learn.h
-            @@ -1,10 +1,10 @@
-             /* SPDX-License-Identifier: GPL-2.0+ */
-             /*
-            - * Copyright 2022 NXP
-            + * Copyright 2026 MYIR
+            @@ -3,8 +3,8 @@
+              * Copyright 2022 NXP
               */
 
             -#ifndef __IMX93_EVK_H
@@ -6167,9 +6159,9 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_2g.c
                 a33890e51c3d17846473abf09c45ff69706369eddabd3e0e80d3d21410c71674  board/learn/imx93_evk_learn/Makefile
                 105599416d7cec2372fe46f08c73d8a00450ee134dc33f8c4c1876fc8c59f257  board/learn/imx93_evk_learn/imx93_evk_learn.c
-                8cd4e440442a443349286cc32495760709c2ce5c7cd70feac45d4d6c0dc1371e  board/learn/imx93_evk_learn/imx93_evk_learn.env
+                76f1a06190b1b85ef0bdb3d7c6969f539c5e55434e9cdaa00ffe6be4990869f5  board/learn/imx93_evk_learn/imx93_evk_learn.env
                 37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/learn/imx93_evk_learn/spl.c
-                783e9a676dfa390517b94a84c249a41d3c739faab73e35fd0e07bd92be48eb26  include/configs/imx93_evk_learn.h
+                b1c64e26526aab694651bbd76c5724a43f3b63f967d1989571d60adab2b6f173  include/configs/imx93_evk_learn.h
 
             注：若从 MYIR 原样复制并保留 lpddr4x_timing_1866mts_1g.c 末尾空行，
             其哈希为 5ba36a610626fe708e538bc49032c73775bce734e7812b8b963c63166eb927a0；
