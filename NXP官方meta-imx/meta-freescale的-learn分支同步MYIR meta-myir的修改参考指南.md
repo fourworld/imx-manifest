@@ -2424,7 +2424,7 @@ MYIR 直接修改了官方 recipe 的副本：
 并按改动表合入差异 → commit → 有实际提交后才 push → 最后写 bbappend”的顺序执行。不要在
 还没修改源码时创建并推送空 -learn 分支。
 
-第一步：只读确认仓库和版本（不创建分支、不 push）
+##### 4.1.3.1 只读确认仓库和版本（不创建分支、不 push）
 
     NXP 基线 fork（origin 是 fourworld fork）：
         ~/project/hub/linux-imx
@@ -2458,9 +2458,9 @@ MYIR 直接修改了官方 recipe 的副本：
         git -C ~/project/hub/myir-imx-linux show 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a
 
     官方 linux-imx_6.12.bb 只用于对照 SRCBRANCH/SRCREV，不要在 -learn
-    分支修改它；实际覆盖写到本节第五步的 meta-learn bbappend。
+    分支修改它；实际覆盖写到 4.1.3.5 的 meta-learn bbappend。
 
-第二步：真正开始改源码时，再创建本地 -learn 分支（此时不要 push）
+##### 4.1.3.2 真正开始改源码时，再创建本地 -learn 分支（此时不要 push）
 
         cd ~/project/hub/linux-imx
         git branch --show-current      # 期望 lf-6.12.y
@@ -2479,13 +2479,13 @@ MYIR 直接修改了官方 recipe 的副本：
               git -C ~/project/hub/linux-imx branch -D lf-6.12.y-learn
               git -C ~/project/hub/linux-imx push origin --delete lf-6.12.y-learn
 
-第三步：先复制 NXP 模板，再按改动表合入 MYIR 差异
+##### 4.1.3.3 复制 NXP 模板并合入 MYIR 差异
 
 不要把 MYIR 的整份 DTS/defconfig 直接复制后改名。hub/linux-imx 的
 lf-6.12.y 中已经有对应的 NXP 模板；先把模板复制到 learn 目标文件，
 再按下面的改动表和最小 diff 修改。
 
-A) 模板对应关系（NXP 模板 → learn 目标文件）
+###### 4.1.3.3.1 模板对应关系（NXP 模板 → learn 目标文件）
 
     learn 目标文件                                      NXP 模板（~/project/hub/linux-imx）
     --------------------------------------------------  ----------------------------------------------
@@ -2515,9 +2515,9 @@ A) 模板对应关系（NXP 模板 → learn 目标文件）
           最接近的 NXP 模板是上表里的 EVK/LVDS/parallel display 文件，
           复制后只合入 MYIR 的硬件差异，不能整份复制 MYIR DTS；
         - MYIR 的 myir/imx93.dtsi 与 NXP freescale/imx93.dtsi 只差
-          2 个温度阈值（见 C.4），不要整份复制。
+          2 个温度阈值（见 4.1.3.3.14），不要整份复制。
 
-B) 复制 NXP 模板到 learn 目标文件（先做这一步）
+###### 4.1.3.3.2 复制 NXP 模板到 learn 目标文件（先做这一步）
 
     cd ~/project/hub/linux-imx
     cp arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts \
@@ -2536,9 +2536,9 @@ B) 复制 NXP 模板到 learn 目标文件（先做这一步）
         - 不要把 myir/*.dts 整份 cp 到 freescale/ 后只改文件名；
         - MYIR 参考仓库保持只读，不在其中执行 git mv/删除操作。
 
-C) 按改动表把 MYIR 板级差异合入 NXP 模板
+###### 4.1.3.3.3 按改动表把 MYIR 板级差异合入 NXP 模板
 
-    C.1 基础 DTS：imx93-11x11-evk-learn.dts
+###### 4.1.3.3.4 基础 DTS：imx93-11x11-evk-learn.dts
 
         模板：arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts
         参考：~/project/hub/myir-imx-linux 中的
@@ -2546,12 +2546,12 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
               （MYIR 配方 SRCREV 6d0e8cd9ab1d64e7b8c9ac124c9dd0c233f9642a）
 
         不要直接把 MYIR 文件整份复制过来。按下面顺序做：
-            1) 先用 C.1.1 看懂 DTS 参数（尤其是 ethosu_mem）；
-            2) 按 C.1.2 改顶层 `/ { ... }` 里的内存/电源/音频/按键；
-            3) 按 C.1.3 改 `&xxx` 外设节点和 `&iomuxc`；
-            4) 按 C.1.4 用 diff 逐项核对。
+            1) 先用 4.1.3.3.5 看懂 DTS 参数（尤其是 ethosu_mem）；
+            2) 按 4.1.3.3.6 改顶层 `/ { ... }` 里的内存/电源/音频/按键；
+            3) 按 4.1.3.3.7 改 `&xxx` 外设节点和 `&iomuxc`；
+            4) 按 4.1.3.3.8 用 diff 逐项核对。
 
-        C.1.1 先看懂 DTS 参数（以 ethosu_mem 为例）
+###### 4.1.3.3.5 先看懂 DTS 参数（以 ethosu_mem 为例）
 
             NXP 模板原节点（第 42~46 行）：
                 ethosu_mem: ethosu_region@C0000000 {
@@ -2623,7 +2623,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                     引用 &iomuxc 里的引脚组；新增外设要同时添加对应 pinctrl，
                     删除外设要清理不再引用的 pinctrl。
 
-        C.1.2 顶层 `/ { ... }` 的具体修改
+###### 4.1.3.3.6 顶层 `/ { ... }` 的具体修改
 
             1) model（NXP 第 16 行）：
                 - model = "NXP i.MX93 11X11 EVK board";
@@ -2679,8 +2679,8 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                         MYIR 不用这个由 GPIO 控制的 VSD_3V3 稳压。
                         整块保持原注释/删除即可，块内属性不需要逐行修改。
-                        （&usdhc2 里引用它的属性在 C.1.3 第 4) 条单独处理；
-                        pinctrl 组改名在 C.1.3 第 5) 条单独处理。）
+                        （&usdhc2 里引用它的属性在 4.1.3.3.7 第 4) 条单独处理；
+                        pinctrl 组改名在 4.1.3.3.7 第 5) 条单独处理。）
 
                     B.2 reg_audio_pwr（172~180）：注释掉这两行即可
 
@@ -2818,13 +2818,13 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
 
                         说明：
                             - sound 替换被删除的 NXP sound-wm8962 节点；
-                            - sgtl5000 节点本身在 C.1.3 的 &lpi2c1 中添加；
+                            - sgtl5000 节点本身在 4.1.3.3.7 的 &lpi2c1 中添加；
                             - sound 引用的 cpu_dai/codec_dai label 必须与节点内
                               的 label 完全一致；
                             - 所有新节点放在顶层 `/ { ... }` 内，与
                               reg_vref_1v8、reg_audio_pwr 等节点同级。
 
-        C.1.3 `&xxx` 外设节点和 `&iomuxc` 的具体修改
+###### 4.1.3.3.7 `&xxx` 外设节点和 `&iomuxc` 的具体修改
 
             每一项只做一件事；行号是 NXP 模板行号。
 
@@ -3182,14 +3182,14 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                 9.4 其余 NXP 公共 pinctrl 组保持不动；检查上面保留的每个外设
                     所引用的 pinctrl 标签都存在。
 
-        C.1.4 用 diff 逐项核对（不要直接覆盖）
+###### 4.1.3.3.8 用 diff 逐项核对（不要直接覆盖）
 
             cd ~/project/hub/linux-imx
             git diff --no-index -- arch/arm64/boot/dts/freescale/imx93-11x11-evk.dts \
                 ~/project/hub/myir-imx-linux/arch/arm64/boot/dts/myir/myd-lmx9x-11x11.dts
 
             合入后确认：
-                - 同 C.1.1 一样，ethosu_mem 节点名 @B0000000、reg
+                - 同 4.1.3.3.5 一样，ethosu_mem 节点名 @B0000000、reg
                   <0x0 0xB0000000 0x0 0x08000000>、CMA size <0 0x08000000>
                   三处同步改到；
                 - reserved-memory 的 #address-cells/#size-cells 仍为 2/2；
@@ -3210,7 +3210,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                 - 后续编译 kernel 时由 dtc/BitBake 检查无 duplicate label/
                   unit-address 报错。
 
-    C.2 显示变体 DTS（lvds / hdmi / rgb）
+###### 4.1.3.3.9 显示变体 DTS（lvds / hdmi / rgb）
 
         三个变体都先 cp 对应的 NXP 模板，然后按下面步骤逐块修改。
         每个步骤只做一件事，删除和新增分开写。三个变体最终都
@@ -3218,7 +3218,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
         的 NXP 块可以删除，也可以像当前 learn 文件一样用 // 整块注释保留，
         以不生效为准。
 
-        C.2.1 LVDS：imx93-11x11-evk-learn-lvds.dts
+###### 4.1.3.3.10 LVDS：imx93-11x11-evk-learn-lvds.dts
 
             模板：arch/arm64/boot/dts/freescale/imx93-11x11-evk-boe-wxga-lvds-panel.dts
 
@@ -3313,7 +3313,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         >;
                     };
 
-        C.2.2 HDMI：imx93-11x11-evk-learn-hdmi.dts
+###### 4.1.3.3.11 HDMI：imx93-11x11-evk-learn-hdmi.dts
 
             模板：arch/arm64/boot/dts/freescale/imx93-11x11-evk-rm67199.dts
 
@@ -3414,7 +3414,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         >;
                     };
 
-        C.2.3 RGB：imx93-11x11-evk-learn-rgb.dts
+###### 4.1.3.3.12 RGB：imx93-11x11-evk-learn-rgb.dts
 
             模板：arch/arm64/boot/dts/freescale/imx93-9x9-qsb-ontat-wvga-panel.dts
 
@@ -3552,13 +3552,13 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
                         status = "disabled";
                     };
 
-    C.3 Kernel 原生配置修改（最小系统阶段）
+###### 4.1.3.3.13 Kernel 原生配置修改（最小系统阶段）
 
         模板：arch/arm64/configs/imx_v8_defconfig
         MYIR 参考：arch/arm64/configs/myd-lmx9x-11x11_defconfig（只读）
 
         本节目录只保留 NXP/内核原生配置的改动；MYIR 私有驱动需要的配置项
-        移到 4.1.5 对应外设驱动章节，不在 C.3 提前写入。
+        移到 4.1.5 对应外设驱动章节，不在 4.1.3.3.13 提前写入。
 
         最小系统阶段原则：
         1) 基础系统使用基础 DTB imx93-11x11-evk-learn.dtb；
@@ -3583,7 +3583,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
         说明：CONFIG_BLK_DEV_DM=m 已在 imx_v8_defconfig 第 269 行存在，
         不再在文件末尾重复追加。
 
-        已移出 C.3、在 4.1.5 对应章节追加的配置：
+        已移出 4.1.3.3.13、在 4.1.5 对应章节追加的配置：
             - CONFIG_DRM_LT9611=y                     -> 4.1.5.1 显示驱动
             - CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y   -> 4.1.5.1 显示/触摸
             - CONFIG_RTC_DRV_RX8025T=y                -> 4.1.5.2 RTC
@@ -3634,7 +3634,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
             +CONFIG_SLHC=m
             +CONFIG_TEE_CRYPTO=y
 
-    C.4 CPU 热保护温度阈值（在 board DTS 中覆盖）
+###### 4.1.3.3.14 CPU 热保护温度阈值（在 board DTS 中覆盖）
 
         MYIR 的 arch/arm64/boot/dts/myir/imx93.dtsi 与 NXP
         arch/arm64/boot/dts/freescale/imx93.dtsi 只差 CPU 热保护两个
@@ -3662,7 +3662,7 @@ C) 按改动表把 MYIR 板级差异合入 NXP 模板
             - 如果首次同步决定保持 NXP 默认 80000/90000，则不要加这两段
               覆盖，并在提交说明中记录该决定。
 
-D) Makefile 引用修改
+###### 4.1.3.3.15 Makefile 引用修改
 
     在 arch/arm64/boot/dts/freescale/Makefile 的已有
     imx93-11x11-evk.dtb 块（约第 482 行）附近增加 4 行：
@@ -3678,7 +3678,7 @@ D) Makefile 引用修改
         - MYIR 参考树里的 arch/arm64/boot/dts/myir/ 和
           myir/Makefile 是只读参考，不在 NXP fork 中创建/删除它们。
 
-第四步：检查 diff、commit；有实际提交后再 push
+##### 4.1.3.4 检查 diff、commit；有实际提交后再 push
 
         cd ~/project/hub/linux-imx
         git status --short
@@ -3689,10 +3689,10 @@ D) Makefile 引用修改
         git push -u origin lf-6.12.y-learn
         git rev-parse HEAD
 
-    把最后一条命令输出的 40 位提交号记录下来，第五步固定 SRCREV 要填它。
+    把最后一条命令输出的 40 位提交号记录下来，4.1.3.5 固定 SRCREV 要填它。
     再次强调：没有实际修改就不要 commit/push；不要推送空 -learn 分支。
 
-第五步：写 meta-learn 的 linux-imx_6.12.bbappend
+##### 4.1.3.5 写 meta-learn 的 linux-imx_6.12.bbappend
 
 新增文件：
     learn/sources/meta-imx/meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
@@ -3714,8 +3714,7 @@ D) Makefile 引用修改
 分开发阶段和稳定后两个版本；两个版本写入同一个 bbappend 文件，稳定后版本
 会覆盖开发阶段版本。
 
-A) 开发阶段创建命令（直接使用本地 hub/linux-imx 的 lf-6.12.y-learn 分支，
-   自动跟踪分支最新提交，修改源码后先在 hub/linux-imx 中 git commit）：
+###### 4.1.3.5.1 开发阶段创建命令（使用本地 hub/linux-imx 的 lf-6.12.y-learn 分支 + AUTOREV）
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-kernel/linux
@@ -3738,7 +3737,7 @@ A) 开发阶段创建命令（直接使用本地 hub/linux-imx 的 lf-6.12.y-lea
              bitbake -c clean linux-imx
        - 不要把带本地路径和 AUTOREV 的版本作为最终提交/发布。
 
-B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定 SRCREV）：
+###### 4.1.3.5.2 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定 SRCREV）
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-kernel/linux
@@ -3746,7 +3745,7 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
     # 稳定后：使用你自己 fork 的 kernel 源码和由 KERNEL_DEVICETREE_BASENAME 派生的 defconfig
     LINUX_IMX_SRC = "git://github.com/fourworld/linux-imx.git;protocol=https;branch=${SRCBRANCH}"
     SRCBRANCH = "lf-6.12.y-learn"
-    # 下面引号里必须填 4.1.3 第四步中 cd ~/project/hub/linux-imx && git rev-parse HEAD 的输出
+    # 下面引号里必须填 4.1.3.4 中 cd ~/project/hub/linux-imx && git rev-parse HEAD 的输出
     SRCREV = "<粘贴 kernel fork 的 40 位提交号>"
     IMX_KERNEL_CONFIG_AARCH64 = "${KERNEL_DEVICETREE_BASENAME}_defconfig"
 
@@ -3759,8 +3758,8 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
        官方 `SRC_URI = "${LINUX_IMX_SRC}"` 延迟展开，所以最终 SRC_URI 会
        变成你 fork 的地址；不需要在 append 里重复写 SRC_URI。
        如果你的 GitHub 账号/仓库名不是 fourworld/linux-imx，改这一行，
-       并保证与 4.1.3 第一步的 clone 地址一致。
-    2) SRCBRANCH/SRCREV：覆盖官方 lf-6.12.y/df24f... 为 4.1.3 第二/四步的
+       并保证与 4.1.3.1 的 clone 地址一致。
+    2) SRCBRANCH/SRCREV：覆盖官方 lf-6.12.y/df24f... 为 4.1.3.2/4.1.3.4 的
        lf-6.12.y-learn 分支和实际提交号。
        - 开发阶段：LINUX_IMX_SRC 指向本地 hub/linux-imx（protocol=file），
          SRCREV="${AUTOREV}" 自动跟随本地分支 HEAD；每次源码修改都必须在
@@ -3822,7 +3821,7 @@ meta-learn 是否在 BBLAYERS 中。
 #### 4.1.5 私有外设驱动移植（最小系统之后逐项进行）
 
     本节承接 4.1.3：基础/显示变体 DTS 已经写好并提交。最小系统阶段只使用
-    imx93-11x11-evk-learn.dtb 和 C.3 的原生配置；以下私有驱动按节逐项移植，
+    imx93-11x11-evk-learn.dtb 和 4.1.3.3.13 的原生配置；以下私有驱动按节逐项移植，
     每节对应一个功能、一个独立 commit，完成一项、验证一项，不要混在一个
     提交里。
 
@@ -3837,10 +3836,10 @@ meta-learn 是否在 BBLAYERS 中。
           learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
           对应基础 DTB/显示变体的 bring-up 验证为准。
 
-    4.1.5.1 显示驱动（默认 MYIR LT9611 方案，NXP lontium 作为备选）
+##### 4.1.5.1 显示驱动（默认 MYIR LT9611 方案，NXP lontium 作为备选）
 
         本节的源码和配置默认只服务显示变体；最小系统阶段不启用。
-        DTS 已在 4.1.3 C.2 写好：
+        DTS 已在 4.1.3.3.9 写好：
             imx93-11x11-evk-learn-hdmi.dts（compatible = "myir,lt9611"）
             imx93-11x11-evk-learn-lvds.dts（compatible = "myir,7-inch-lvds"）
             imx93-11x11-evk-learn-rgb.dts（compatible = "myirtft_panel_7inch"）
@@ -3893,7 +3892,7 @@ meta-learn 是否在 BBLAYERS 中。
 
         C. 触摸：到本节做 LVDS/RGB 触摸验证时再修改原生配置
 
-            C.3 阶段保持 NXP 默认 CONFIG_TOUCHSCREEN_EDT_FT5X06=m 不动；
+            4.1.3.3.13 阶段保持 NXP 默认 CONFIG_TOUCHSCREEN_EDT_FT5X06=m 不动；
             在本节改为 =y：
                 - defconfig 修改：
                       CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y
@@ -3909,7 +3908,7 @@ meta-learn 是否在 BBLAYERS 中。
             - 建议分开提交：LT9611 驱动、panel-simple 面板、触摸配置各一个
               commit，便于回退和定位。
 
-    4.1.5.2 RX-8025T RTC 驱动
+##### 4.1.5.2 RX-8025T RTC 驱动
 
         NXP 6.12 的 drivers/rtc/rtc-rx8025.c 只支持 RX-8025SA/NB（寄存器
         地址编号 << 4）；RX-8025T 使用 << 0，需要单独支持。
@@ -3931,7 +3930,7 @@ meta-learn 是否在 BBLAYERS 中。
               alarm；如以后需要 alarm，可考虑把 RX-8025T 型号/寄存器移位和
               DT compatible 合入现有 rtc-rx8025.c，避免长期保留两份驱动。
 
-        可选清理（不在 C.3 做）：
+        可选清理（不在 4.1.3.3.13 做）：
             - NXP RTC_DRV_* 列表保持原值不动；如确实需要关闭其中不用的
               原生 RTC 驱动，只在本节用逐行注释方式（例如
               # CONFIG_RTC_DRV_DS1307 is not set）处理，不做大段删除；
@@ -3944,7 +3943,7 @@ meta-learn 是否在 BBLAYERS 中。
             - dmesg 确认 rx8025t probe 成功；
             - 独立 commit。
 
-    4.1.5.3 RTL8733BU WiFi 驱动（按需）
+##### 4.1.5.3 RTL8733BU WiFi 驱动（按需）
 
         主线和 NXP 6.12 都没有 RTL8733BU 驱动；需要板载 WiFi 时再实施，
         最小系统阶段可以先不移植。
@@ -3961,7 +3960,7 @@ meta-learn 是否在 BBLAYERS 中。
               网络接口；不使用 WiFi 时本节可整体跳过；
             - 独立 commit。
 
-    4.1.5.4 可选：开机 Logo
+##### 4.1.5.4 可选：开机 Logo
 
         主线/NXP 只有标准 logo（CONFIG_LOGO=y 和
         drivers/video/logo/logo_linux_clut224.ppm），没有 MYIR 的
@@ -3982,7 +3981,7 @@ meta-learn 是否在 BBLAYERS 中。
               （默认不推荐；如果采用，必须同时写入对应 Kconfig 项和 PPM 文件）
             - 独立 commit，且不要影响 psplash 配方。
 
-    4.1.5.5 明确不接收的私有修改
+##### 4.1.5.5 明确不接收的私有修改
 
         以下 MYIR 修改对 i.MX93/LMX9X 不生效或没有实际代码，明确不进入
         -learn 内核：
@@ -3993,7 +3992,7 @@ meta-learn 是否在 BBLAYERS 中。
             - drivers/thermal/imx_thermal.c：LMX9X 使用
               CONFIG_IMX8MM_THERMAL/CONFIG_IMX91_THERMAL，没有启用
               CONFIG_IMX_THERMAL，该文件改动对 i.MX93 不生效；热保护阈值
-              按 C.4 在 board DTS 覆盖。
+              按 4.1.3.3.14 在 board DTS 覆盖。
             - drivers/tty/serial/fsl_lpuart.c 的 RS485 提交：实际只增加
               两个 include，没有功能代码；NXP fsl_lpuart 已有 LPUART RTS
               RS485 控制，因此不接收。RS485 若实测有问题需单独定位。
@@ -4055,7 +4054,7 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
 并按改动表合入差异 → commit → 有实际提交后才 push → 最后写 bbappends”的顺序执行。不要
 在还没修改源码时创建并推送空 -learn 分支。
 
-第一步：只读确认仓库和版本（不创建分支、不 push）
+##### 4.2.3.1 只读确认仓库和版本（不创建分支、不 push）
 
     NXP 基线 fork（origin 是 fourworld fork）：
         ~/project/hub/uboot-imx
@@ -4089,9 +4088,9 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
         git -C ~/project/hub/myir-imx-uboot show fa63cd5b1c5dd0e1a362842b22ddcc13a20cf1ee
 
     官方 u-boot-imx-common_2025.04.inc 只用于对照 SRCBRANCH/SRCREV，
-    不要在 -learn 分支修改它；实际覆盖写到本节第五步的 bbappends。
+    不要在 -learn 分支修改它；实际覆盖写到 4.2.3.8 的 bbappends。
 
-第二步：真正开始改源码时，再创建本地 -learn 分支（此时不要 push）
+##### 4.2.3.2 真正开始改源码时，再创建本地 -learn 分支（此时不要 push）
 
         cd ~/project/hub/uboot-imx
         git branch --show-current      # 期望 lf_v2025.04
@@ -4110,7 +4109,7 @@ ahab.cfg 内容一行：CONFIG_AHAB_BOOT=y
               git -C ~/project/hub/uboot-imx branch -D lf_v2025.04-learn
               git -C ~/project/hub/uboot-imx push origin --delete lf_v2025.04-learn
 
-第三步：先复制 NXP 模板，再按改动表合入 MYIR U-Boot 差异
+##### 4.2.3.3 模板对应关系（NXP 模板 → learn 目标文件）
 
 不要把 MYIR 的整份 defconfig/DTS/u-boot.dtsi 直接复制改名。
 hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
@@ -4127,7 +4126,7 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
     board/learn/imx93_evk_learn/、                          board/freescale/imx93_evk/、
     include/configs/imx93_evk_learn.h                        include/configs/imx93_evk.h（结构模板；
                                                         DDR timing/env/头文件及符号改名
-                                                        按 B.4 的精确命令和 diff 处理）
+                                                        按 4.2.3.5.4 的精确命令和 diff 处理）
 
     说明：
         - NXP 模板不含 MYIR 的板级硬件、DDR 时序和目标配置；不要把
@@ -4141,11 +4140,11 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
           board/learn/imx93_evk_learn/imx93_evk_learn.env；target/DDR 符号
           继续使用 TARGET_LMX9X_LEARN_11X11 和 LMX9X_LEARN_LPDDR4X_1G/2G；
         - 旧的 learn 目标文件 board/myir/myd_lmx9x/ 和
-          include/configs/myd_lmx9x.h 若存在于当前 fork 中，按 B.4 删除；
+          include/configs/myd_lmx9x.h 若存在于当前 fork 中，按 4.2.3.5.16 删除；
           NXP 的 board/freescale/imx93_evk/、include/configs/imx93_evk.h、
           board/myir/mys_6ulx/ 以及 MYIR 参考仓库都不动。
 
-A) 复制 NXP 模板到 learn 目标文件（先做这一步）
+##### 4.2.3.4 复制 NXP 模板到 learn 目标文件（先做这一步）
 
     cd ~/project/hub/uboot-imx
     cp configs/imx93_11x11_evk_defconfig \
@@ -4158,13 +4157,13 @@ A) 复制 NXP 模板到 learn 目标文件（先做这一步）
     注意：
         - 复制后在 learn 目标文件上修改，不改 NXP 原模板文件；
         - 不要把 myir/*.dts、myd-lmx9x configs 整份 cp 后只改文件名；
-        - 1g defconfig 在完成下面 B.1 的 2g 配置后再复制修改。
+        - 1g defconfig 在完成下面 4.2.3.5.1 的 2g 配置后再复制修改。
 
-B) 按改动表把 MYIR/learn 差异合入 NXP 模板
+##### 4.2.3.5 按改动表把 MYIR/learn 差异合入 NXP 模板
 
     开始前先确认四条：
         1) 只改 learn 目标文件，不改 NXP 原模板文件；
-        2) 目标文件由第三步 A) 从 NXP 模板复制得到，不能把 MYIR 的
+        2) 目标文件由 4.2.3.4 从 NXP 模板复制得到，不能把 MYIR 的
            defconfig/DTS/u-boot.dtsi 整份 cp 过来只改文件名；
         3) 最小系统阶段默认 DTB 使用基础 imx93-11x11-evk-learn.dtb，
            4.1.5 私有显示驱动完成后再切换到 -hdmi/-lvds/-rgb 变体；
@@ -4172,9 +4171,9 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
            include/configs/imx93_evk_learn.h、imx93_evk_learn.env；
            SYS_VENDOR="learn"、SYS_BOARD="imx93_evk_learn"、
            SYS_CONFIG_NAME="imx93_evk_learn"；target/DDR 符号继续使用
-           TARGET_LMX9X_LEARN_11X11 和 LMX9X_LEARN_LPDDR4X_1G/2G（见 B.4）。
+           TARGET_LMX9X_LEARN_11X11 和 LMX9X_LEARN_LPDDR4X_1G/2G（见 4.2.3.5.4）。
 
-    B.1 defconfig（模板：configs/imx93_11x11_evk_defconfig）
+###### 4.2.3.5.1 合入 2g defconfig（模板：configs/imx93_11x11_evk_defconfig）
 
         目标文件：configs/imx93_11x11_evk_learn_2g_defconfig
 
@@ -4275,7 +4274,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             -CONFIG_LMX9X_LEARN_LPDDR4X_2G=y
             +CONFIG_LMX9X_LEARN_LPDDR4X_1G=y
 
-    B.2 U-Boot DTS（模板：dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts）
+###### 4.2.3.5.2 合入 U-Boot DTS（模板：dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts）
 
         目标文件：
             dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
@@ -4825,7 +4824,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts \
                 dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
 
-    B.3 U-Boot u-boot.dtsi（模板：arch/arm/dts/imx93-11x11-evk-u-boot.dtsi）
+###### 4.2.3.5.3 合入 U-Boot u-boot.dtsi（模板：arch/arm/dts/imx93-11x11-evk-u-boot.dtsi）
 
         目标文件：
             arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
@@ -4961,7 +4960,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 arch/arm/dts/imx93-11x11-evk-u-boot.dtsi \
                 arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
 
-    B.4 板级代码、头文件和 target/DDR Kconfig
+###### 4.2.3.5.4 合入板级代码、头文件和 target/DDR Kconfig
 
         本轮严格按“目标路径 + cp NXP 模板 + 改动表 + 最小 unified diff”
         处理板级文件；板级命名统一为 learn：
@@ -4995,12 +4994,12 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             - ~/project/hub/myir-imx-uboot/：MYIR 参考仓库，只读；
             - arch/arm/mach-imx/imx9/Kconfig 中 NXP 原有 target。
 
-        0) 创建目标目录（只需执行一次）
+###### 4.2.3.5.5 创建目标目录（只需执行一次）
 
             cd ~/project/hub/uboot-imx
             mkdir -p board/learn/imx93_evk_learn
 
-        1) board/learn/imx93_evk_learn/Kconfig
+###### 4.2.3.5.6 board/learn/imx93_evk_learn/Kconfig
 
             目标路径：board/learn/imx93_evk_learn/Kconfig
             模板：board/freescale/imx93_evk/Kconfig
@@ -5083,7 +5082,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
              endif
 
-        2) board/learn/imx93_evk_learn/Makefile
+###### 4.2.3.5.7 board/learn/imx93_evk_learn/Makefile
 
             目标路径：board/learn/imx93_evk_learn/Makefile
             模板：board/freescale/imx93_evk/Makefile
@@ -5134,7 +5133,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
              endif
 
-        3) board/learn/imx93_evk_learn/imx93_evk_learn.c
+###### 4.2.3.5.8 board/learn/imx93_evk_learn/imx93_evk_learn.c
 
             目标路径：board/learn/imx93_evk_learn/imx93_evk_learn.c
             模板：board/freescale/imx93_evk/imx93_evk.c
@@ -5688,7 +5687,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              }
 
 
-        4) board/learn/imx93_evk_learn/imx93_evk_learn.env
+###### 4.2.3.5.9 board/learn/imx93_evk_learn/imx93_evk_learn.env
 
             目标路径：board/learn/imx93_evk_learn/imx93_evk_learn.env
             模板：board/freescale/imx93_evk/imx93_evk.env
@@ -5804,7 +5803,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              			run bootscript;
              		else
 
-        4.1 env 中各项改动的逐项说明（相对 NXP 模板）
+###### 4.2.3.5.10 env 中各项改动的逐项说明（相对 NXP 模板）
 
             当前实际 imx93_evk_learn.env 保留 NXP 的
             cntr_file=os_cntr_signed.bin（适合基础 DTB + secure-boot），
@@ -5935,7 +5934,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 默认安全启动关闭时 sec_boot=no，上述安全启动变量不参与
                 正常启动。
 
-        4.2 os_cntr_signed_hdmi.bin 在哪里、由谁生成
+###### 4.2.3.5.11 os_cntr_signed_hdmi.bin 在哪里、由谁生成
 
             它不是 U-Boot 源码树里的文件，也不需要手写或提交到 U-Boot；
             它是开启 secure-boot 后由 Yocto 构建 imx-boot 时生成的构建
@@ -5979,7 +5978,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                   基础 DTB 用 os_cntr_signed.bin，HDMI/LVDS/RGB 分别用
                   对应后缀文件；不要无条件把基础 DTB 配成 _hdmi。
 
-        5) board/learn/imx93_evk_learn/spl.c
+###### 4.2.3.5.12 board/learn/imx93_evk_learn/spl.c
 
             目标路径：board/learn/imx93_evk_learn/spl.c
             模板：board/freescale/imx93_evk/spl.c
@@ -5999,7 +5998,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
             最小 unified diff：无（原样复制）。
 
-        6) include/configs/imx93_evk_learn.h
+###### 4.2.3.5.13 include/configs/imx93_evk_learn.h
 
             目标路径：include/configs/imx93_evk_learn.h
             模板：include/configs/imx93_evk.h
@@ -6035,7 +6034,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              #include <linux/sizes.h>
              #include <linux/stringify.h>
 
-        7) board/learn/imx93_evk_learn/lpddr4x_timing_*.c
+###### 4.2.3.5.14 board/learn/imx93_evk_learn/lpddr4x_timing_*.c
 
             目标文件：
                 board/learn/imx93_evk_learn/lpddr4x_timing_1g.c
@@ -6070,7 +6069,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
             最小 unified diff：无（使用 MYIR 板卡数据，不是 NXP diff）。
 
-        8) arch/arm/mach-imx/imx9/Kconfig
+###### 4.2.3.5.15 arch/arm/mach-imx/imx9/Kconfig
 
             目标路径：arch/arm/mach-imx/imx9/Kconfig
             来源：NXP 原文件原地编辑（不复制到 imx9-learn 目录）
@@ -6120,7 +6119,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              endif
 
 
-        9) 清理旧方案的 learn 目标文件
+###### 4.2.3.5.16 清理旧方案的 learn 目标文件
 
             如果当前 fork 中仍有旧方案的 learn 目标文件，删除它们：
 
@@ -6131,7 +6130,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             注意：只删除我们 fork 里的旧 learn 目标文件，不删除
             board/myir/mys_6ulx/，也不修改 ~/project/hub/myir-imx-uboot/。
 
-        10) 核对文件内容与 SHA256
+###### 4.2.3.5.17 核对文件内容与 SHA256
 
             前 8 项中，diff 文件按最小 diff 修改后应得到以下哈希；4 个 timing
             文件直接使用 MYIR 数据（当前工作区 1g/1866mts_1g 保留/不含末尾空行
@@ -6167,7 +6166,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             其哈希为 5ba36a610626fe708e538bc49032c73775bce734e7812b8b963c63166eb927a0；
             功能相同。
 
-    C) 目标文件名和引用确认
+##### 4.2.3.6 目标文件名和引用确认
 
         目标文件名：
             configs/imx93_11x11_evk_learn_1g_defconfig
@@ -6201,7 +6200,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 board/learn/imx93_evk_learn/
                 include/configs/imx93_evk_learn.h
                 board/learn/imx93_evk_learn/imx93_evk_learn.env
-            旧 learn 目标文件（如存在，按 B.4 第 3 步删除）：
+            旧 learn 目标文件（如存在，按 4.2.3.5.16 删除）：
                 board/myir/myd_lmx9x/
                 include/configs/myd_lmx9x.h
             不要删除或修改：
@@ -6215,7 +6214,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             原因：meta 层的 UBOOT_CONFIG / UBOOT_DTB_NAME 只引用 defconfig 和
             dtb 文件名；上述命名是源码内部统一，不影响 meta 变量映射。
 
-第四步：检查 diff、commit；有实际提交后再 push
+##### 4.2.3.7 检查 diff、commit；有实际提交后再 push
 
         cd ~/project/hub/uboot-imx
         git status --short
@@ -6228,7 +6227,7 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 configs/imx93_11x11_evk_learn_2g_defconfig \
                 dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts \
                 arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
-        # 若当前 fork 还有旧方案文件，删除操作已由 B.4 第 3 步的 git rm 暂存
+        # 若当前 fork 还有旧方案文件，删除操作已由 4.2.3.5.16 的 git rm 暂存
         git diff --cached --stat
         git commit -m "learn: port MYIR U-Boot support for imx93_11x11_evk_learn"
         git log --oneline lf_v2025.04..HEAD      # 必须至少有一条实际提交
@@ -6236,31 +6235,29 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
         git rev-parse HEAD
 
     说明：
-        - git diff --check 必须无输出；若提示行尾空白或 EOF 空行，按 B.4 第 2)
-          步清理后再提交；
+        - git diff --check 必须无输出；若提示行尾空白或 EOF 空行，按对应文件小节说明处理后再提交；
         - 上面的 git add 只加入本次明确修改的文件，不要用 git add -A 把
           build-learn 或临时文件带进源码仓库；
         - 可以按 defconfig、board/DTS、注释清理拆成多个提交；只要
           lf_v2025.04..HEAD 非空且所有文件已提交即可；
-        - 把 git rev-parse HEAD 输出的 40 位提交号记录下来，第五步稳定版
+        - 把 git rev-parse HEAD 输出的 40 位提交号记录下来，4.2.3.8 稳定版
           两个 bbappend 的固定 SRCREV 都填它；没有实际修改不要 commit/push；
         - 暂不执行 git push 也可以先做开发阶段验证（4.2.4 A），但发布稳定版
          前必须 push 到 origin 并改用固定 SRCREV。
 
-第五步：写 meta-learn 的两个 bbappend 和 ahab.cfg
+##### 4.2.3.8 写 meta-learn 的两个 bbappend 和 ahab.cfg
 
 新增 3 个文件：
     meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend
     meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend
     meta-learn/recipes-bsp/u-boot/files/ahab.cfg
 
-下面两个 append 中的 URL、分支、SRCREV 必须与 4.2.3 第四步准备的 U-Boot fork
+下面两个 append 中的 URL、分支、SRCREV 必须与 4.2.3.7 准备的 U-Boot fork
 一致；分开发阶段和稳定后两个版本。稳定后 SRCREV 填 ~/project/hub/uboot-imx
 的 git rev-parse HEAD 输出；如果你的 fork 账号/仓库名不是 fourworld/uboot-imx，
 同时替换两处的 UBOOT_SRC。
 
-A) 开发阶段创建命令（直接使用本地 hub/uboot-imx 的 lf_v2025.04-learn 分支，
-   自动跟踪分支最新提交，修改源码后先在 hub/uboot-imx 中 git commit）：
+###### 4.2.3.8.1 开发阶段创建命令（使用本地 hub/uboot-imx 的 lf_v2025.04-learn 分支 + AUTOREV）
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/u-boot
@@ -6293,7 +6290,7 @@ A) 开发阶段创建命令（直接使用本地 hub/uboot-imx 的 lf_v2025.04-l
        - 两个 append 必须同时使用本地路径 + AUTOREV；不要把开发阶段版本作为
          最终提交/发布。
 
-B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定 SRCREV）：
+###### 4.2.3.8.2 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定 SRCREV）
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/u-boot
@@ -6302,7 +6299,7 @@ B) 稳定后创建命令（推到 fourworld fork 后，改用远端 URL + 固定
 
     UBOOT_SRC = "git://github.com/fourworld/uboot-imx.git;protocol=https"
     SRCBRANCH = "lf_v2025.04-learn"
-    # 填 4.2.3 第四步中 cd ~/project/hub/uboot-imx && git rev-parse HEAD 的输出
+    # 填 4.2.3.7 中 cd ~/project/hub/uboot-imx && git rev-parse HEAD 的输出
     SRCREV = "<粘贴 U-Boot fork 的 40 位提交号>"
 
     SRC_URI:append = "${@bb.utils.contains('DISTRO_FEATURES', 'secure-boot', ' file://ahab.cfg', '', d)}"
@@ -6347,7 +6344,7 @@ ahab.cfg 创建命令（末尾必须有换行）：
 #### 4.2.4 怎么验证
 
 
-A) 开发阶段验证（使用本地 hub/uboot-imx + AUTOREV）
+##### 4.2.4.1 开发阶段验证（使用本地 hub/uboot-imx + AUTOREV）
 
     cd ~/project/learn
     . setup-environment build-learn
@@ -6396,7 +6393,7 @@ A) 开发阶段验证（使用本地 hub/uboot-imx + AUTOREV）
         . setup-environment build-learn
         bitbake -c clean u-boot-imx u-boot-imx-tools
 
-B) 稳定阶段验证（推送到 fork 后，远端 URL + 固定 SRCREV）
+##### 4.2.4.2 稳定阶段验证（推送到 fork 后，远端 URL + 固定 SRCREV）
 
     cd ~/project/learn
     . setup-environment build-learn
@@ -6411,10 +6408,10 @@ B) 稳定阶段验证（推送到 fork 后，远端 URL + 固定 SRCREV）
         SRCREV="<等于 git -C ~/project/hub/uboot-imx rev-parse HEAD 的输出>"
         u-boot-imx 和 u-boot-imx-tools 的 SRC_URI 默认都包含
         branch=lf_v2025.04-learn，且都不含 ahab.cfg；
-        其余“安全启动条件测试”和“清理旧源码”命令与 A) 相同。
+        其余“安全启动条件测试”和“清理旧源码”命令与 4.2.4.1 相同。
 
     本节流程：只读检查仓库 → 真要改源码时才建本地 lf_v2025.04-learn（不 push）→
-    复制 NXP 模板并按 B.1~B.4 的精确改动/最小 diff 合入差异 →
+    复制 NXP 模板并按 4.2.3.5.1~4.2.3.5.4 的精确改动/最小 diff 合入差异 →
     git diff --check → commit → 有实际提交后才 push → 写两个 bbappend 和
     ahab.cfg → 按 A 或 B 验证 SRC_URI/SRCREV 与官方文件零修改。
 
@@ -9636,19 +9633,19 @@ recipe 创建命令（复制执行）：
 
 以删减 auto-wifi-learn 为例（其他 recipe 按 5.1 总表替换路径和名字）：
 
-    第一步：查找所有引用，确认会影响哪些文件
+##### 5.3.1 查找所有引用，确认会影响哪些文件
 
         cd ~/project/learn
         grep -RIn 'auto-wifi-learn\|learn-wifi-ap\|learn-hostapd' \
             sources/meta-imx/meta-learn
 
-    第二步：从镜像 recipe 去掉包名
+##### 5.3.2 从镜像 recipe 去掉包名
 
         编辑 core-image-learn.bb（以及 core-image-burn-learn.bb 如果有）：
         从 IMAGE_INSTALL 中删除 auto-wifi-learn；如果同时不需要 Wi-Fi
         工具，也删除 hostapd 等辅助包。
 
-    第三步：清理配套变量/依赖
+##### 5.3.3 清理配套变量/依赖
 
         - 删 ppp-quectel-learn 时同时去掉 ppp；
         - 删 optee-examples-learn 时清空或调整 core-image-learn 的 OPTEE_TEST；
@@ -9660,14 +9657,14 @@ recipe 创建命令（复制执行）：
         - 删 cst-signing-tools-learn 时确认 UBOOT_SIGN_ENABLE=0、
           machine conf 的 secure-boot 仍注释，且 imx-boot 不再依赖 cst。
 
-    第四步：删除 recipe/files（确认没有其他 recipe require 它）
+##### 5.3.4 删除 recipe/files（确认没有其他 recipe require 它）
 
         cd ~/project/learn/sources/meta-imx
         git rm -r meta-learn/recipes-connectivity/auto-wifi-learn
         # 其他 recipe 换成 5.1 总表对应的 recipes-* 路径；
         # 如果该 recipe 有配套的 service/config 在别处，也一并删除
 
-    第五步：验证
+##### 5.3.5 验证
 
         cd ~/project/learn
         . setup-environment build-learn
@@ -9683,7 +9680,7 @@ recipe 创建命令（复制执行）：
         rootfs 中不再出现对应脚本、服务或配置；
         没有遗留的 RDEPENDS/SRC_URI 引用。
 
-    第六步：提交并记录
+##### 5.3.6 提交并记录
 
         一次删减一个功能，单独 commit（例如
         "learn: drop auto-wifi-learn and related image packages"），
@@ -11094,7 +11091,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
           -learn 分支（git switch ... 或 git switch -c ... --track fourworld_dev/...），
           再提交并 git push -u fourworld_dev <分支>；避免在 detached HEAD 上直接改。
 
-### 30) 把含私钥的 learn-crts-key.tar.gz 提交/推送到公开 fork
+30) 把含私钥的 learn-crts-key.tar.gz 提交/推送到公开 fork
     检查：
         git -C ~/project/learn/sources/meta-imx ls-files | grep learn-crts-key
         git -C ~/project/learn/sources/meta-imx status --short | grep learn-crts-key
@@ -11178,7 +11175,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     .swu hardware-compatibility 旧 MACHINE              新 MACHINE（重新生成 .swu）
     Kernel DTS 目录 myir/                              Kernel DTS 目录 freescale/
     U-Boot dts 目录 myir/                              U-Boot dts 目录 freescale/
-    U-Boot board/myir/myd_lmx9x 与 myd_lmx9x 内部符号  U-Boot board/learn/imx93_evk_learn 与 imx93_evk_learn*（见 B.4）
+    U-Boot board/myir/myd_lmx9x 与 myd_lmx9x 内部符号  U-Boot board/learn/imx93_evk_learn 与 imx93_evk_learn*（见 4.2.3.5.4）
 
 ### A.2 recipe / package / 镜像
 
