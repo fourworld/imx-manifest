@@ -5807,6 +5807,182 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
              			run bootscript;
              		else
 
+        4.1 env 中各项改动的逐项说明（MYIR 相对 NXP 模板）
+
+            先说明当前状态：如果工作区还没有应用本 diff，则实际
+            imx93_evk_learn.env 仍是 NXP 模板原样（第 51 行仍是
+            cntr_file=os_cntr_signed.bin）。下面逐项解释 MYIR 改动，便于
+            判断哪些必须保留、哪些只服务于 A/B/SWUpdate/显示功能。
+
+            (1) cntr_file（NXP 第 51 行）
+
+                NXP:  cntr_file=os_cntr_signed.bin
+                MYIR: cntr_file=os_cntr_signed_hdmi.bin
+
+                作用：安全启动分支中 loadcntr 从启动分区加载的
+                Linux kernel+DTB AHAB 容器文件名：
+                    loadcntr=fatload mmc ${mmcdev}:${mmcpart}
+                                    ${cntr_addr} ${cntr_file}
+                cntr_file 只在 sec_boot=yes 时使用；安全启动关闭时
+                （默认关闭）启动走 loadimage -> loadfdt -> boot_os，
+                该变量不参与正常启动，也不会加载任何 os_cntr_signed*.bin。
+                MYIR 把它设为 _hdmi 是因为 MYIR 默认使用 HDMI DTB 变体；
+                learn 最小系统当前使用基础 DTB imx93-11x11-evk-learn.dtb，
+                如果以后开启 secure-boot 且仍用基础 DTB，应保持：
+                    cntr_file=os_cntr_signed.bin
+                等切换到 HDMI 变体时再改成 os_cntr_signed_hdmi.bin。
+                映射关系（由 imx-boot 签名脚本生成）：
+                    基础 DTB -> os_cntr_signed.bin
+                    HDMI     -> os_cntr_signed_hdmi.bin
+                    LVDS     -> os_cntr_signed_lvds.bin
+                    RGB      -> os_cntr_signed_rgb.bin
+
+            (2) loglevel=5（第 59 行后新增）
+
+                作用：通过 mmcargs 传给 Linux 内核的日志级别
+                    loglevel=5
+                必要性：不是启动必需项；属于调试/日志可读性配置，
+                与 MYIR 行为保持一致时可保留，不影响基础启动。
+
+            (3) fbcon=...（第 61 行后新增）
+
+                fbcon=font:VGA8x16,rotate:0,margin:0x000000,logo-pos:center,logo-count:1
+
+                作用：给 Linux framebuffer console 设置字体、旋转、边距、
+                logo 位置/数量；属于显示相关参数。最小无显示/基础 DTB
+                启动不需要；后续 4.1.5 显示功能完成后按所选屏幕保留/调整。
+
+            (4) mmcargs 修改（第 62 行）
+
+                NXP:
+                    mmcargs=setenv bootargs ${jh_clk} ${mcore_clk}
+                            console=${console} root=${mmcroot}
+                MYIR:
+                    mmcargs=setenv bootargs ${jh_clk} ${mcore_clk}
+                            console=${console} root=${mmcroot}
+                            loglevel=${loglevel} fbcon=${fbcon}
+                            cur_slot=${bootslot} U-Boot_ver=${u-boot_version}
+
+                作用：
+                    - 增加 loglevel/fbcon：把上面两个变量传给内核；
+                    - 增加 cur_slot=${bootslot}：告诉 rootfs/SWUpdate 当前
+                      A/B 槽（供运行时脚本读取）；
+                    - 增加 U-Boot_ver=${u-boot_version}：传给用户态，
+                      变量值由 board_late_init() 中的 env_set("u-boot_version")
+                      写入；
+                    - 原有 console/root/jh_clk/mcore_clk 仍是正常启动必需。
+                必要性：console/root 等原有部分必需；cur_slot、U-Boot_ver、
+                loglevel、fbcon 属于 MYIR 的槽位/显示/调试附加项。
+
+            (5) bootslot=dualA 及 A/B 槽变量
+
+                bootslot=dualA                默认根文件系统槽
+                adjustbootsourceA/B           按槽位设置 mmcpart/mmcroot
+                adjustbootsource              根据 bootslot 调用 A 或 B
+                altbootRollbackA/B            启动失败回滚槽位并 saveenv
+                altbootdual                   双槽回滚分支
+                以上用于 MYIR 的 A/B 双根文件系统启动。最小系统若只做
+                单分区启动，可以不引入；但 MYIR 的 bsp_bootcmd 会执行
+                run adjustbootsource，因此若保留 MYIR bsp_bootcmd，必须
+                同时保留 bootslot 和 adjustbootsourceA/B。
+
+            (6) u-boot_version=null
+
+                作用：环境变量的初始占位值；U-Boot 运行时 board_late_init()
+                会把 u-boot_version 重新设置为
+                    PLAIN_VERSION"("U_BOOT_DATE"-"U_BOOT_TIME")
+                供 mmcargs/swuargs 中的 U-Boot_ver 使用。保留它是为了让
+                mmcargs 的变量引用始终有定义。
+
+            (7) usb_port=1、post_opt=saveenv、altbootusb/altbootsingle
+
+                作用：USB fastboot rescue、失败回滚后保存环境、单槽
+                rescue/normal 模式的分支。属于恢复/救援功能，最小系统
+                正常启动不需要；若保留 altbootcmd 应一起保留它们。
+
+            (8) swuargs、loadswuimage、loadswufdt、loadswuramdisk、swuboot
+
+                作用：MYIR SWUpdate 恢复模式从 eMMC 固定偏移加载并启动
+                ramdisk：
+                    Image   mmc read 偏移 0x4000 长度 0x15000
+                    DTB     mmc read 偏移 0x19000 长度 0x200
+                    ramdisk mmc read 偏移 0x1B000 长度 0x21000
+                并设置 swuargs 后 booti。
+                必要性：仅在使用 MYIR SWUpdate/rescue 启动流程时需要，
+                普通 cmdline 启动不需要；若不用，可连同 bsp_bootcmd 中
+                singlerescue 分支一起删减。
+
+            (9) bsp_bootcmd 修改（第 105~108 行）
+
+                作用：
+                    - singlerescue 时直接 run swuboot；
+                    - 启动 mmc 前 run adjustbootsource 选择 A/B 槽；
+                    - 把 mmc dev ${mmcdev} 与 if mmc rescan 合并为一行。
+                NXP 原有功能仍保留：优先 loadbootscript，否则按 sec_boot
+                选择 loadcntr（安全启动）或 loadimage（普通启动），再进
+                mmcboot/netboot。
+
+            (10) 保留的 NXP 基础启动必需项
+
+                defconfig 中：
+                    CONFIG_BOOTCOMMAND="run sr_ir_v2_cmd;bootflow scan -lb; run bsp_bootcmd"
+                因此以下部分不能随意删：
+                    sr_ir_v2_cmd 及 nodes（fdt rm 节点列表）
+                    fdtfile=CONFIG_DEFAULT_FDT_FILE
+                    image=Image
+                    mmcdev/mmcpart/mmcroot/mmcargs/console/boot_targets
+                    loadimage/loadfdt/mmcboot/boot_os/bsp_bootcmd
+                    地址类变量 fdt_addr_r/fdt_addr/loadaddr/bootm_size 等
+                安全启动分支还需：
+                    sec_boot=yes/no（由 CONFIG_AHAB_BOOT 决定）
+                    cntr_addr/cntr_file/loadcntr/auth_os
+                默认安全启动关闭时 sec_boot=no，上述安全启动变量不参与
+                正常启动。
+
+        4.2 os_cntr_signed_hdmi.bin 在哪里、由谁生成
+
+            它不是 U-Boot 源码树里的文件，也不需要手写或提交到 U-Boot；
+            它是开启 secure-boot 后由 Yocto 构建 imx-boot 时生成的构建
+            产物。按本文 4.12.3：
+
+                生成配方：meta-learn/recipes-bsp/imx-mkimage/
+                          imx-boot_1.0.bbappend
+                实际参考：meta-myir-bsp/recipes-bsp/imx-mkimage/
+                          imx-boot_1.0.bb
+
+            流程：
+                1) machine conf 的 KERNEL_DEVICETREE 列出：
+                    imx93-11x11-evk-learn.dtb
+                    imx93-11x11-evk-learn-hdmi.dtb
+                    imx93-11x11-evk-learn-lvds.dtb
+                    imx93-11x11-evk-learn-rgb.dtb
+                2) 当 DISTRO_FEATURES 含 secure-boot 时：
+                    UBOOT_SIGN_ENABLE=1
+                    KERNEL_CONTAINER_TARGETS=1
+                3) imx-boot 的 do_compile:append() 遍历 KERNEL_DEVICETREE：
+                    - 对基础 dtb：
+                        make ... flash_kernel -> flash_os.bin
+                        cst -i csf_linux_img.txt -> os_cntr_signed.bin
+                    - 对 -hdmi.dtb：
+                        make ... flash_kernel -> flash_os_hdmi.bin
+                        cst -i csf_linux_hdmi_img.txt ->
+                            os_cntr_signed_hdmi.bin
+                    - -lvds.dtb / -rgb.dtb 同理生成各自后缀文件。
+                4) do_deploy:append() 把 os_cntr_signed*.bin 安装到：
+                    learn/build-learn/tmp/deploy/images/
+                        imx93-11x11-lpddr4x-evk-learn/
+                5) machine conf 的 SECURE_BOOT_FILES 包含这 4 个文件；
+                    只有 DISTRO_FEATURES 含 secure-boot 时，才把
+                    SECURE_BOOT_FILES 追加到 IMAGE_BOOT_FILES，最终进入
+                    启动分区；默认未开启 secure-boot 时不会生成/部署它们。
+
+            结论：
+                - 默认安全启动关闭：os_cntr_signed*.bin 不存在也不使用；
+                  env 中 sec_boot=no，走 Image + imx93-11x11-evk-learn.dtb；
+                - 开启 secure-boot 后，按实际 DTB 变体选择 cntr_file：
+                  基础 DTB 用 os_cntr_signed.bin，HDMI/LVDS/RGB 分别用
+                  对应后缀文件；不要无条件把基础 DTB 配成 _hdmi。
+
         5) board/learn/imx93_evk_learn/spl.c
 
             目标路径：board/learn/imx93_evk_learn/spl.c
