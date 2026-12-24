@@ -5058,12 +5058,13 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
                 - 默认 env 文件由 SYS_BOARD 自动决定为
                   board/learn/imx93_evk_learn/imx93_evk_learn.env，
                   不需要设置 ENV_SOURCE_FILE；
-                - 用 LMX9X_LEARN_LPDDR4X_1G/2G choice 替换 NXP 的
-                  IMX93_EVK_LPDDR4X 配置。
+                - 将 NXP 原有的 IMX93_EVK_LPDDR4X 配置块用 # 注释保留，
+                  再新增 LMX9X_LEARN_LPDDR4X_1G/2G choice（注释与删除
+                  对 Kconfig 等价，保留注释便于对照 NXP 原文件）。
 
             --- board/freescale/imx93_evk/Kconfig
             +++ board/learn/imx93_evk_learn/Kconfig
-            @@ -1,19 +1,26 @@
+            @@ -1,19 +1,35 @@
             -if TARGET_IMX93_11X11_EVK || TARGET_IMX93_14X14_EVK
             +if TARGET_LMX9X_LEARN_11X11
 
@@ -5082,19 +5083,28 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             -config IMX93_EVK_LPDDR4X
             -	bool "Using LPDDR4X Timing and PMIC voltage"
             -	default y
+            -	select IMX9_LPDDR4X
+            +#config IMX93_EVK_LPDDR4X
+            +#	bool "Using LPDDR4X Timing and PMIC voltage"
+            +#	default y
+            +#	select IMX9_LPDDR4X
+            +#	help
+            +#	  Select the LPDDR4X timing and 0.6V VDDQ
+            +
             +choice
             +	prompt "DDR Size Configuration"
             +	default LMX9X_LEARN_LPDDR4X_1G
             +
-            +config LMX9X_LEARN_LPDDR4X_1G
-            +	bool "LPDDR4 1GB"
-            +	select IMX9_LPDDR4X
+            +	config LMX9X_LEARN_LPDDR4X_1G
+            +		bool "LPDDR4 1GB"
+            +		select IMX9_LPDDR4X
             +
-            +config LMX9X_LEARN_LPDDR4X_2G
-            +	bool "LPDDR4 2GB"
-             	select IMX9_LPDDR4X
-            -	help
+            +	config LMX9X_LEARN_LPDDR4X_2G
+            +		bool "LPDDR4 2GB"
+            +		select IMX9_LPDDR4X
+             	help
             -	  Select the LPDDR4X timing and 0.6V VDDQ
+            +		Select the LPDDR4X timing and 0.6V VDDQ
             +
             +endchoice
 
@@ -5104,12 +5114,13 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
             改动：
                 - obj-y 的对象名改为 imx93_evk_learn.o；
-                - 删除 NXP 的 ECC/IMX93_EVK_LPDDR4X 分支；
+                - 将 NXP 的 ECC/IMX93_EVK_LPDDR4X 分支用 # 注释保留
+                  （注释与删除对 Makefile 等价，保留注释便于对照）；
                 - 按 LMX9X_LEARN_LPDDR4X_1G/2G 选择两组 timing 文件。
 
             --- board/freescale/imx93_evk/Makefile
             +++ board/learn/imx93_evk_learn/Makefile
-            @@ -4,13 +4,11 @@
+            @@ -4,13 +4,15 @@
              # SPDX-License-Identifier:      GPL-2.0+
              #
 
@@ -5123,7 +5134,11 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
             -else
             -obj-$(CONFIG_IMX93_EVK_LPDDR4X) += lpddr4x_timing.o lpddr4x_timing_1866mts.o
             -endif
-            +
+            +# ifdef CONFIG_IMX9_DRAM_INLINE_ECC
+            +# obj-$(CONFIG_IMX93_EVK_LPDDR4X) += lpddr4x_timing_ecc.o lpddr4x_timing_1866mts_ecc.o
+            +# else
+            +# obj-$(CONFIG_IMX93_EVK_LPDDR4X) += lpddr4x_timing.o lpddr4x_timing_1866mts.o
+            +# endif
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
              endif
@@ -5629,12 +5644,12 @@ B) 按改动表把 MYIR/learn 差异合入 NXP 模板
 
             期望值：
 
-                1624d176d9d6246c514bfe63558b0de0a1f8b564b71fa21ee0764fd03294ba1e  board/learn/imx93_evk_learn/Kconfig
+                5ff485ca694ea95d624a14feb62131fce92a55eb1f413e5123a266f8737c8710  board/learn/imx93_evk_learn/Kconfig
                 24fae6971f1bb32989e9c170ec7276f43368954927a6999c4fdcb3023cbb64d2  board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_1g.c
                 594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_2g.c
                 58d93d71d742224123b9d79b49d428a7fced5e2c203ea372133b7e3c53758259  board/learn/imx93_evk_learn/lpddr4x_timing_1g.c
                 7aec5c3503bcc334a1f96ec7a84cce5edc308640f10419432efee3274c5d13d5  board/learn/imx93_evk_learn/lpddr4x_timing_2g.c
-                53f155c9a4cd595674519bb278a75f02fcfc33126dfb9e4d074d8d9dd1ae9a5c  board/learn/imx93_evk_learn/Makefile
+                a33890e51c3d17846473abf09c45ff69706369eddabd3e0e80d3d21410c71674  board/learn/imx93_evk_learn/Makefile
                 1e1b1584c49f8068745a550207dc2f03f893a8316de2ddb59267a944c340c75a  board/learn/imx93_evk_learn/imx93_evk_learn.c
                 8cd4e440442a443349286cc32495760709c2ce5c7cd70feac45d4d6c0dc1371e  board/learn/imx93_evk_learn/imx93_evk_learn.env
                 37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/learn/imx93_evk_learn/spl.c
