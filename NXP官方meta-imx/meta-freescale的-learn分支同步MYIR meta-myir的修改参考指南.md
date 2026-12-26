@@ -8420,6 +8420,11 @@ cst-signing-tools-learn 在 4.10、optee-examples-learn 在 4.9、镜像在第�
 每个 recipe 的“模板/参考来源”都是 MYIR 的对应 recipe（只读参考，不改），
 再按本文规则重命名 PN、文件名、安装路径和运行时文件名。
 
+当前阶段按“无屏、非安全启动最小系统”推进时，本章相关默认选择为：
+systemd-config-learn 默认只安装 watchdog/NTP（触摸屏规则默认不启用）；
+cst-signing-tools-learn（4.10）和 imx-boot 安全启动签名（4.12）默认跳过，
+需要生成签名镜像时再补。
+
 每个私有 recipe 都要遵守：
     1) 放在 meta-learn 下对应的 recipes-* 分类目录；
     2) 目录内使用 files/ 存放源文件，FILESEXTRAPATHS:prepend := "${THISDIR}/files:"；
@@ -8445,8 +8450,9 @@ uboot-env-learn           /etc/fw_env.config、U-Boot env   用 libubootenv/   �
 board-info-learn          hwrevision、sw-versions、         SWUpdate/A-B OTA  去掉后 /etc/hwrevision、
                           分区信息、SWUpdate 启动脚本       时必需             /etc/sw-versions 和运行时配置失效；
                                                                              同步删镜像包和 SWUpdate 依赖
-systemd-config-learn      watchdog/NTP/touchscreen         建议保留，可按     去掉后看门狗、NTP、touchscreen0
-                          systemd/udev 配置                文件裁剪           受影响；可只保留需要的 drop-in
+systemd-config-learn      watchdog/NTP systemd drop-in；   建议保留，可按     默认只安装 watchdog/NTP；去掉后看门狗、
+                          触摸屏 udev 规则可选              需裁剪             NTP 受影响；触摸屏规则默认不创建，
+                                                                             无屏不受影响；需要时设 LEARN_TOUCHSCREEN=1
 autorun-script-learn      示例开机自动执行脚本/服务          可选              不用就删服务和脚本以及镜像包
 auto-wifi-learn           Wi-Fi AP/STA 脚本和配置           有 Wi-Fi 才保留   删时同时清理 hostapd、相关脚本/
                                                                              配置和镜像包
@@ -8469,13 +8475,15 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
                                                                              不做烧录镜像可删 6.2/6.3 相关
                                                                              文件和镜像包
 
-按默认建议分成三类：
+按默认建议分成以下几类：
 
     基础/按需保留：
         uboot-env-learn、board-info-learn、systemd-config-learn
+        （默认只安装 watchdog/NTP，不启用触摸屏规则）
     功能启用：
-        auto-wifi-learn、ppp-quectel-learn、optee-examples-learn、
-        cst-signing-tools-learn、swupdate 配置
+        auto-wifi-learn、ppp-quectel-learn、optee-examples-learn、swupdate 配置
+    默认跳过（后续安全启动再补）：
+        cst-signing-tools-learn（4.10）、imx-boot 安全启动签名（4.12）
     可选示例/测试/工具：
         autorun-script-learn、lvgl-demo-learn、myir-test-function-learn、
         myir-tools-learn
@@ -9629,8 +9637,9 @@ recipe 创建命令（复制执行）：
     imx-boot_1.0.bbappend（4.12）在 UBOOT_SIGN_ENABLE=1 时依赖本 recipe；
     默认 machine conf 中 secure-boot 关闭时不会调用 cst。
 是否必需：
-    默认构建不需要，未启用安全启动时可直接跳过 4.10；需要生成签名镜像
-    或执行 4.12 安全启动回归测试时才加入。
+    默认构建不需要，未启用安全启动时 4.10 和 4.12 都可整体跳过；需要
+    生成签名镜像或执行 4.12 安全启动回归测试时，先补本节 recipe，再补
+    4.12 的 imx-boot 签名 append。
 删减影响：
     跳过/删除后无法执行 4.12 的安全启动签名；必须保持
     UBOOT_SIGN_ENABLE=0 且不要启用 secure-boot。4.12 的 append 在默认
@@ -9719,20 +9728,20 @@ recipe 创建命令（复制执行）：
        - board-info-learn：learn-swupdate.sh 改 #!/bin/bash 并加 RDEPENDS bash；
          learn-swupdate.service 改 Type=oneshot、Before=swupdate.service；
          recipe 去掉重复 S 赋值；
-       - cst-signing-tools-learn：S = ${UNPACKDIR}/crts-key，部署时从
-         ${UNPACKDIR}/*.txt 读取；部署目录 cst-signing-learn；
+       - cst-signing-tools-learn（仅未跳过 4.10 时）：S = ${UNPACKDIR}/crts-key，
+         部署时从 ${UNPACKDIR}/*.txt 读取；部署目录 cst-signing-learn；
        - u-boot-imx-tools：新增 append 与 u-boot-imx 同源；
        - swupdate：用 learn-swupdate.cfg/learn-swu_public.pem 新文件名 +
          do_install:append 覆盖固定路径；
        - busybox：用 simple-learn.script + do_install:append 覆盖 50default；
-       - imx-boot：do_compile:append 后置签名，用 KERNEL_DEVICETREE_BASENAME
-         推 suffix，cst 缺失 bbfatal。
+       - imx-boot（仅未跳过 4.12 时）：do_compile:append 后置签名，用
+         KERNEL_DEVICETREE_BASENAME 推 suffix，cst 缺失 bbfatal。
     5) 留作后续单独提交的问题（不影响首次同步构建）：
        - ppp-quectel-learn LICENSE 声明与 LICENSE 文本统一；
        - autorun-script-learn LICENSE 声明与许可文件统一；
        - auto-wifi-learn COPYING 文本与 MIT 声明统一；
-       - board-info-learn/cst-signing-tools-learn/myir-tools-learn 的
-         licenses/GPL-2 文本内容合规整理；
+       - board-info-learn/myir-tools-learn 以及（未跳过 4.10 时）
+         cst-signing-tools-learn 的 licenses/GPL-2 文本内容合规整理；
        - learn-swupdate.sh 中 URL/版本号参数化；
        - fac-burn-learn 脚本 faild 拼写、双分区 check_rootfs 比较完善；
        - myir-tools-learn 大音频裁剪；
@@ -9845,7 +9854,10 @@ recipe 创建命令（复制执行）：
         本章负责的 8 个私有 recipe：auto-wifi-learn、ppp-quectel-learn、
         autorun-script-learn、board-info-learn、lvgl-demo-learn、
         myir-test-function-learn、myir-tools-learn、uboot-env-learn；
-        cst/optee recipe 在第 4 章、fac-burn 在第 6 章、swupdate 配置在第 4 章。
+        systemd-config-learn 在第 4.8（默认只 watchdog/NTP，触摸屏规则可选），
+        optee recipe 在第 4.9，cst recipe 在第 4.10（默认跳过），fac-burn 在
+        第 6 章，swupdate 配置在第 4.11，imx-boot 签名 append 在第 4.12
+        （默认跳过）。
 
     本章验证：
         cd ~/project/learn
