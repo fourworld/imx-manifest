@@ -524,6 +524,12 @@ recipe/bbappend/layer 会看不懂。
     改名必须同步 recipe 的 install 路径、脚本内部引用和 service 的
     ExecStart；完整表见附录 A。不要再使用 myir_/myir- 前缀的新文件名。
 
+    注意：上面是安装到 rootfs 的运行时文件名规则。recipe 的 files/ 目录
+    保存构建输入文件，文件名不需要额外加 -learn，沿用 MYIR 原文件名即可；
+    只有 MYIR 原名自带 myir_/myir- 前缀时才在复制到 files/ 时改为
+    learn_/learn-（例如 myir_hostapd.conf -> learn_hostapd.conf、
+    myir_audio_play -> learn_audio_play）；安装时再按上面的规则改目标名。
+
 5) bbappend 文件名例外（必须理解）
 
     bbappend 必须匹配官方 recipe 名，不能写成 xxx-learn.bbappend：
@@ -582,7 +588,7 @@ recipe/bbappend/layer 会看不懂。
             board-info/
                 board-info-learn.bb
                 files/
-                    learn-board-part-info.conf
+                    board_part_info.conf
                     learn-swupdate.service
                     learn-swupdate.sh
                     sw-versions
@@ -590,8 +596,8 @@ recipe/bbappend/layer 会看不懂。
             autorun-script/
                 autorun-script-learn.bb
                 files/
-                    learn-autorun.service
-                    learn-autorun.sh
+                    autorun.service
+                    autorun.sh
                     licenses/GPL-2
 
         recipes-bsp/
@@ -654,9 +660,9 @@ recipe/bbappend/layer 会看不懂。
             ppp-quectel/
                 ppp-quectel-learn.bb
                 files/
-                    learn-quectel-dial
-                    learn-quectel-chat-connect
-                    learn-quectel-chat-disconnect
+                    quectel-dial
+                    quectel-chat-connect
+                    quectel-chat-disconnect
                     LICENSE
 
         recipes-devtools/
@@ -8522,9 +8528,10 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
 本节这些私有 recipe 都没有官方对应 recipe，不能像第 4 章那样先复制官方
 模板。每个小节都按实际执行顺序从上到下排列，照顺序执行即可：
 
-    操作步骤 1：复制 MYIR 文件并改名
+    操作步骤 1：复制 MYIR 文件
         先看“来源（只读）”“新文件”，再执行 mkdir -p / cp / chmod，
-        把 MYIR 的 files/ 复制到 meta-learn 对应目录并改成 learn-* 名字。
+        把 MYIR 的 files/ 复制到 meta-learn 对应目录；文件名沿用 MYIR 原名，
+        只有 MYIR 原名自带 myir_/myir- 前缀时才改为 learn_/learn-。
     → 操作步骤 2：修改复制后的文件内容
         紧接在复制命令下方，按改动表和最小 unified diff 修改刚复制出来的
         文件（路径、服务名、ExecStart、Makefile 目标名等），不需要往上看。
@@ -8533,6 +8540,11 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
         保留必要 SRC_URI/do_install/FILES/SYSTEMD 并补 S = "${UNPACKDIR}/${BP}"。
     → 操作步骤 4：验证
         执行 bitbake -e / bitbake 命令并核对期望结果。
+
+files/ 内的源文件名规则：从 MYIR 复制到 files/ 时不需要额外加 -learn，
+沿用 MYIR 原名；只有 MYIR 原名自带 myir_/myir- 前缀时才改为 learn_/learn-
+（如 myir_hostapd.conf -> learn_hostapd.conf、myir_audio_play ->
+learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn 规则改。
 
 没有“操作步骤 2”的小节表示复制后内容不需要修改：
     - 5.2.8 uboot-env-learn 的 fw_env.config 从 MYIR 原文件复制后只改文件名，
@@ -8703,27 +8715,27 @@ ifup_wifi_ap 最小 unified diff：
 
 新文件：
     meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel-learn.bb
-    meta-learn/recipes-connectivity/ppp-quectel/files/learn-quectel-dial
-    meta-learn/recipes-connectivity/ppp-quectel/files/learn-quectel-chat-connect
-    meta-learn/recipes-connectivity/ppp-quectel/files/learn-quectel-chat-disconnect
+    meta-learn/recipes-connectivity/ppp-quectel/files/quectel-dial
+    meta-learn/recipes-connectivity/ppp-quectel/files/quectel-chat-connect
+    meta-learn/recipes-connectivity/ppp-quectel/files/quectel-chat-disconnect
     meta-learn/recipes-connectivity/ppp-quectel/files/LICENSE
 
-操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
+操作步骤 1：复制 MYIR 文件（files/ 内保持原文件名；在 ~/project/learn 执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/files
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/files
     dst=sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/files
-    cp "$src/quectel-dial" "$dst/learn-quectel-dial"
-    cp "$src/quectel-chat-connect" "$dst/learn-quectel-chat-connect"
-    cp "$src/quectel-chat-disconnect" "$dst/learn-quectel-chat-disconnect"
+    cp "$src/quectel-dial" "$dst/quectel-dial"
+    cp "$src/quectel-chat-connect" "$dst/quectel-chat-connect"
+    cp "$src/quectel-chat-disconnect" "$dst/quectel-chat-disconnect"
     cp "$src/LICENSE" "$dst/LICENSE"
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 ppp-quectel/files/ 原文件）：
 
     文件                          行号  操作   原文 -> 修改后
     ----------------------------- ----- ------ ---------------------------------------
-    learn-quectel-dial            1     修改   # /etc/ppp/peers/quectel-dial
+    quectel-dial                  1     修改   # /etc/ppp/peers/quectel-dial
                                               -> # /etc/ppp/peers/learn-quectel-dial
                                   2     修改   # Usage:root>pppd call quectel-pppd
                                               -> # Usage:root>pppd call learn-quectel-dial
@@ -8733,16 +8745,16 @@ ifup_wifi_ap 最小 unified diff：
                                               -> disconnect '... /etc/ppp/chatscripts/learn-quectel-chat-disconnect'
                                   25    修改   /var/log/quectel-dial.log
                                               -> /var/log/learn-quectel-dial.log
-    learn-quectel-chat-connect    1     修改   # /etc/ppp/peers/quectel-chat-connect
+    quectel-chat-connect          1     修改   # /etc/ppp/peers/quectel-chat-connect
                                               -> # /etc/ppp/chatscripts/learn-quectel-chat-connect
-    learn-quectel-chat-disconnect 1     修改   # /etc/ppp/peers/quectel-chat-disconnect
+    quectel-chat-disconnect       1     修改   # /etc/ppp/peers/quectel-chat-disconnect
                                               -> # /etc/ppp/chatscripts/learn-quectel-chat-disconnect
     LICENSE                       -     不变   内容不变
 
 三个脚本的最小 unified diff：
 
     --- quectel-dial
-    +++ learn-quectel-dial
+    +++ quectel-dial
     @@ -1,4 +1,4 @@
     -# /etc/ppp/peers/quectel-dial
     -# Usage:root>pppd call quectel-pppd
@@ -8770,7 +8782,7 @@ ifup_wifi_ap 最小 unified diff：
      # If you want to use the HSDPA link as your gateway
 
     --- quectel-chat-connect
-    +++ learn-quectel-chat-connect
+    +++ quectel-chat-connect
     @@ -1,3 +1,3 @@
     -# /etc/ppp/peers/quectel-chat-connect
     +# /etc/ppp/chatscripts/learn-quectel-chat-connect
@@ -8778,7 +8790,7 @@ ifup_wifi_ap 最小 unified diff：
      ABORT "NO CARRIER"
 
     --- quectel-chat-disconnect
-    +++ learn-quectel-chat-disconnect
+    +++ quectel-chat-disconnect
     @@ -1,3 +1,3 @@
     -# /etc/ppp/peers/quectel-chat-disconnect
     +# /etc/ppp/chatscripts/learn-quectel-chat-disconnect
@@ -8800,9 +8812,9 @@ ifup_wifi_ap 最小 unified diff：
 
     SRC_URI = " \
         file://LICENSE;subdir=${BP} \
-        file://learn-quectel-dial;subdir=${BP} \
-        file://learn-quectel-chat-connect;subdir=${BP} \
-        file://learn-quectel-chat-disconnect;subdir=${BP} \
+        file://quectel-dial;subdir=${BP} \
+        file://quectel-chat-connect;subdir=${BP} \
+        file://quectel-chat-disconnect;subdir=${BP} \
     "
 
     S = "${UNPACKDIR}/${BP}"
@@ -8811,12 +8823,12 @@ ifup_wifi_ap 最小 unified diff：
         install -d ${D}${sysconfdir}/ppp/chatscripts
         install -d ${D}${sysconfdir}/ppp/peers
 
-        install -m 0755 ${S}/learn-quectel-dial \
-            ${D}${sysconfdir}/ppp/peers/
-        install -m 0755 ${S}/learn-quectel-chat-connect \
-            ${D}${sysconfdir}/ppp/chatscripts/
-        install -m 0755 ${S}/learn-quectel-chat-disconnect \
-            ${D}${sysconfdir}/ppp/chatscripts/
+        install -m 0755 ${S}/quectel-dial \
+            ${D}${sysconfdir}/ppp/peers/learn-quectel-dial
+        install -m 0755 ${S}/quectel-chat-connect \
+            ${D}${sysconfdir}/ppp/chatscripts/learn-quectel-chat-connect
+        install -m 0755 ${S}/quectel-chat-disconnect \
+            ${D}${sysconfdir}/ppp/chatscripts/learn-quectel-chat-disconnect
     }
 
     FILES:${PN} += "${sysconfdir}/ppp"
@@ -8864,36 +8876,37 @@ dial 文件里的 connect/disconnect 指向新文件名。
 
 新文件：
     meta-learn/recipes-core/autorun-script/autorun-script-learn.bb
-    meta-learn/recipes-core/autorun-script/files/learn-autorun.service
-    meta-learn/recipes-core/autorun-script/files/learn-autorun.sh
+    meta-learn/recipes-core/autorun-script/files/autorun.service
+    meta-learn/recipes-core/autorun-script/files/autorun.sh
     meta-learn/recipes-core/autorun-script/files/licenses/GPL-2
 
-操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
+操作步骤 1：复制 MYIR 文件（files/ 内保持原文件名；在 ~/project/learn 执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script/files/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/files
     dst=sources/meta-imx/meta-learn/recipes-core/autorun-script/files
-    cp "$src/autorun.service" "$dst/learn-autorun.service"
-    cp "$src/autorun.sh" "$dst/learn-autorun.sh"
+    cp "$src/autorun.service" "$dst/autorun.service"
+    cp "$src/autorun.sh" "$dst/autorun.sh"
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
-    chmod 0755 "$dst/learn-autorun.sh"
+    chmod 0755 "$dst/autorun.sh"
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 autorun-script/files/ 原文件）：
 
     文件                  行号  操作   原文 -> 修改后
     --------------------- ----- ------ ----------------------------------------------
-    learn-autorun.service 7     修改   ExecStart=/usr/bin/autorun.sh
+    autorun.service       7     修改   ExecStart=/usr/bin/autorun.sh
                                       -> ExecStart=/usr/bin/learn-autorun.sh
                                       （After=psplash-quit.service、Type=oneshot、
                                         WantedBy=multi-user.target 不变）
-    learn-autorun.sh      -     不变   内容不变（只改名；脚本仅 export 两行并 echo）
+    autorun.sh            -     不变   内容不变（仅 export 两行并 echo；安装时改名为
+                                        /usr/bin/learn-autorun.sh）
     licenses/GPL-2        -     不变   内容不变（当前是 LICENSE = "GPL-2.0-only" 一行）
 
-learn-autorun.service 最小 unified diff：
+autorun.service 最小 unified diff：
 
     --- autorun.service
-    +++ learn-autorun.service
+    +++ autorun.service
     @@ -5,5 +5,5 @@
      [Service]
      Type=oneshot
@@ -8913,8 +8926,8 @@ learn-autorun.service 最小 unified diff：
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
     SRC_URI = " \
-        file://learn-autorun.service;subdir=${BP} \
-        file://learn-autorun.sh;subdir=${BP} \
+        file://autorun.service;subdir=${BP} \
+        file://autorun.sh;subdir=${BP} \
         file://licenses/GPL-2;subdir=${BP} \
     "
 
@@ -8928,9 +8941,9 @@ learn-autorun.service 最小 unified diff：
         install -d ${D}${systemd_system_unitdir}
         install -d ${D}${bindir}
 
-        install -m 0644 ${S}/learn-autorun.service \
-            ${D}${systemd_system_unitdir}/
-        install -m 0755 ${S}/learn-autorun.sh ${D}${bindir}/
+        install -m 0644 ${S}/autorun.service \
+            ${D}${systemd_system_unitdir}/learn-autorun.service
+        install -m 0755 ${S}/autorun.sh ${D}${bindir}/learn-autorun.sh
     }
 
     FILES:${PN} += " \
@@ -8943,7 +8956,8 @@ learn-autorun.service 最小 unified diff：
     LEARN_EOF
 
 说明：
-    - 占位脚本只 echo 一行；需要自动运行命令时在 learn-autorun.sh 里追加；
+    - 占位脚本只 echo 一行；需要自动运行命令时在 files/autorun.sh 里追加
+      （安装后为 /usr/bin/learn-autorun.sh）；
     - MYIR 原 recipe 声明 GPL-2.0-or-later，而许可文件内容是
       “LICENSE = "GPL-2.0-only"”；首次同步保持原样，后续单独修正。
 
@@ -9008,7 +9022,7 @@ MYIR 文档依据（为什么这些文件存在）：
 
 新文件：
     meta-learn/recipes-core/board-info/board-info-learn.bb
-    meta-learn/recipes-core/board-info/files/learn-board-part-info.conf
+    meta-learn/recipes-core/board-info/files/board_part_info.conf
     meta-learn/recipes-core/board-info/files/learn-swupdate.service
     meta-learn/recipes-core/board-info/files/learn-swupdate.sh
     meta-learn/recipes-core/board-info/files/sw-versions
@@ -9020,7 +9034,7 @@ MYIR 文档依据（为什么这些文件存在）：
     mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info/files/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/board-info/board-info
     dst=sources/meta-imx/meta-learn/recipes-core/board-info/files
-    cp "$src/board_part_info.conf" "$dst/learn-board-part-info.conf"
+    cp "$src/board_part_info.conf" "$dst/board_part_info.conf"
     cp "$src/sw-versions" "$dst/sw-versions"
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
     cp "$src/myir-swupdate.sh" "$dst/learn-swupdate.sh"
@@ -9042,7 +9056,7 @@ MYIR 文档依据（为什么这些文件存在）：
     LEARN_EOF
 
 操作步骤 2：修改复制后的文件内容（并与 learn-swupdate.service 对照）：
-    1) board_part_info.conf -> learn-board-part-info.conf（内容不变）：
+    1) board_part_info.conf（源文件名保持；安装为 /etc/learn-board-part-info.conf，内容不变）：
            EMMC_DEV=2
            SD_DEV=1
            ROOTFS_A_PART=2
@@ -9146,7 +9160,7 @@ MYIR 文档依据（为什么这些文件存在）：
         file://licenses/GPL-2;subdir=${BP} \
         file://learn-swupdate.service;subdir=${BP} \
         file://learn-swupdate.sh;subdir=${BP} \
-        file://learn-board-part-info.conf;subdir=${BP} \
+        file://board_part_info.conf;subdir=${BP} \
         file://sw-versions;subdir=${BP} \
     "
 
@@ -9161,7 +9175,8 @@ MYIR 文档依据（为什么这些文件存在）：
         install -m 0755 ${S}/learn-swupdate.sh ${D}${sysconfdir}/
         install -m 0644 ${S}/sw-versions ${D}${sysconfdir}/sw-versions
         echo "${MACHINE} ${HW_MAJOR}.${HW_MINOR}" > ${D}${sysconfdir}/hwrevision
-        install -m 0644 ${S}/learn-board-part-info.conf ${D}${sysconfdir}/
+        install -m 0644 ${S}/board_part_info.conf \
+            ${D}${sysconfdir}/learn-board-part-info.conf
     }
 
     SYSTEMD_PACKAGES = "${PN}"
