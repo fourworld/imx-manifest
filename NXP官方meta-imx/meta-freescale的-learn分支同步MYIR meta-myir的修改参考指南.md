@@ -579,7 +579,7 @@ recipe/bbappend/layer 会看不懂。
                     simple-learn.script
             packagegroups/
                 packagegroup-core-tools-testapps.bbappend
-            board-info-learn/
+            board-info/
                 board-info-learn.bb
                 files/
                     learn-board-part-info.conf
@@ -587,7 +587,7 @@ recipe/bbappend/layer 会看不懂。
                     learn-swupdate.sh
                     sw-versions
                     licenses/GPL-2
-            autorun-script-learn/
+            autorun-script/
                 autorun-script-learn.bb
                 files/
                     learn-autorun.service
@@ -597,7 +597,7 @@ recipe/bbappend/layer 会看不懂。
         recipes-bsp/
             libubootenv/
                 libubootenv_%.bbappend
-            uboot-env-learn/
+            uboot-env/
                 uboot-env-learn.bb
                 files/
                     fw_env.config.imx93-11x11-lpddr4x-evk-learn
@@ -651,7 +651,7 @@ recipe/bbappend/layer 会看不懂。
                     learn-hostapd.conf
                     learn-udhcpd.conf
                     COPYING
-            ppp-quectel-learn/
+            ppp-quectel/
                 ppp-quectel-learn.bb
                 files/
                     learn-quectel-dial
@@ -660,7 +660,7 @@ recipe/bbappend/layer 会看不懂。
                     LICENSE
 
         recipes-devtools/
-            myir-test-function-learn/
+            myir-test-function/
                 myir-test-function-learn_1.0.bb
                 files/
                     Makefile
@@ -668,11 +668,11 @@ recipe/bbappend/layer 会看不懂。
                     watchdog.c
 
         recipes-graphics/
-            lvgl-demo-learn/
+            lvgl-demo/
                 lvgl-demo-learn_1.0.bb
 
         recipes-support/
-            myir-tools-learn/
+            myir-tools/
                 myir-tools-learn.bb
                 files/
                     imx93-11x11-lpddr4x-evk-learn/
@@ -2192,7 +2192,7 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
         fw_env.config.myd-lmx9x-11x11                fw_env.config.imx93-11x11-lpddr4x-evk-learn
         burn_emmc_myd-lmx9x-11x11.sh                 burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
         burn_emmc_myd-lmx9x-11x11_dual.sh            burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
-        myir-tools/files/myd-lmx9x-11x11/            myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/
+        myir-tools/files/myd-lmx9x-11x11/            myir-tools/files/imx93-11x11-lpddr4x-evk-learn/
         /etc/hwrevision: myd-lmx9x-11x11 1.0         /etc/hwrevision: imx93-11x11-lpddr4x-evk-learn 1.0
         .swu 的 hardware-compatibility 旧 MACHINE     新 MACHINE（重新生成 .swu）
         /root/burn_emmc.sh                           /root/fac-burn-learn.sh
@@ -8496,14 +8496,14 @@ meta-myir-bsp/recipes-myir/ 或                 （包名）                    
 meta-myir-bsp/recipes-bsp/）
 ---------------------------------------------  --------------------------  ---------------------------------------------
 auto-wifi                                      auto-wifi-learn             recipes-connectivity/auto-wifi/
-ppp-quectel                                    ppp-quectel-learn           recipes-connectivity/ppp-quectel-learn/
-autorun-script                                 autorun-script-learn        recipes-core/autorun-script-learn/
-board-info                                     board-info-learn            recipes-core/board-info-learn/
+ppp-quectel                                    ppp-quectel-learn           recipes-connectivity/ppp-quectel/
+autorun-script                                 autorun-script-learn        recipes-core/autorun-script/
+board-info                                     board-info-learn            recipes-core/board-info/
 myir-fac-burn                                  fac-burn-learn              recipes-bsp/fac-burn-learn/
-myir-lvgl                                      lvgl-demo-learn             recipes-graphics/lvgl-demo-learn/
-myir-test-function                             myir-test-function-learn    recipes-devtools/myir-test-function-learn/
-myir-tools                                     myir-tools-learn            recipes-support/myir-tools-learn/
-uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env-learn/
+myir-lvgl                                      lvgl-demo-learn             recipes-graphics/lvgl-demo/
+myir-test-function                             myir-test-function-learn    recipes-devtools/myir-test-function/
+myir-tools                                     myir-tools-learn            recipes-support/myir-tools/
+uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env/
 cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools-learn/
 optee-examples (4.8.0, dynamic-layers)         optee-examples-learn        recipes-security/optee/
 systemd 配置（官方 systemd append 改造而来）   systemd-config-learn         recipes-core/systemd/
@@ -8700,18 +8700,18 @@ ifup_wifi_ap 最小 unified diff：
 官方对应：无（MYIR 私有 Quectel PPP 拨号脚本/配置，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-connectivity/ppp-quectel-learn/ppp-quectel-learn.bb
-    meta-learn/recipes-connectivity/ppp-quectel-learn/files/learn-quectel-dial
-    meta-learn/recipes-connectivity/ppp-quectel-learn/files/learn-quectel-chat-connect
-    meta-learn/recipes-connectivity/ppp-quectel-learn/files/learn-quectel-chat-disconnect
-    meta-learn/recipes-connectivity/ppp-quectel-learn/files/LICENSE
+    meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel-learn.bb
+    meta-learn/recipes-connectivity/ppp-quectel/files/learn-quectel-dial
+    meta-learn/recipes-connectivity/ppp-quectel/files/learn-quectel-chat-connect
+    meta-learn/recipes-connectivity/ppp-quectel/files/learn-quectel-chat-disconnect
+    meta-learn/recipes-connectivity/ppp-quectel/files/LICENSE
 
 操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
+    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/files
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/files
-    dst=sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/files
     cp "$src/quectel-dial" "$dst/learn-quectel-dial"
     cp "$src/quectel-chat-connect" "$dst/learn-quectel-chat-connect"
     cp "$src/quectel-chat-disconnect" "$dst/learn-quectel-chat-disconnect"
@@ -8786,8 +8786,8 @@ ifup_wifi_ap 最小 unified diff：
 操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn
-    cat > sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/ppp-quectel-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel
+    cat > sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel-learn.bb <<'LEARN_EOF'
     SUMMARY = "PPP config file for Quectel EC20"
     LICENSE = "MIT"
     LIC_FILES_CHKSUM = "file://LICENSE;md5=012014e923710289dc42fed1dfa3a267"
@@ -8861,17 +8861,17 @@ dial 文件里的 connect/disconnect 指向新文件名。
 官方对应：无（MYIR 私有开机自动执行服务/示例脚本，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-core/autorun-script-learn/autorun-script-learn.bb
-    meta-learn/recipes-core/autorun-script-learn/files/learn-autorun.service
-    meta-learn/recipes-core/autorun-script-learn/files/learn-autorun.sh
-    meta-learn/recipes-core/autorun-script-learn/files/licenses/GPL-2
+    meta-learn/recipes-core/autorun-script/autorun-script-learn.bb
+    meta-learn/recipes-core/autorun-script/files/learn-autorun.service
+    meta-learn/recipes-core/autorun-script/files/learn-autorun.sh
+    meta-learn/recipes-core/autorun-script/files/licenses/GPL-2
 
 操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files/licenses
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script/files/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/files
-    dst=sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-core/autorun-script/files
     cp "$src/autorun.service" "$dst/learn-autorun.service"
     cp "$src/autorun.sh" "$dst/learn-autorun.sh"
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
@@ -8901,8 +8901,8 @@ learn-autorun.service 最小 unified diff：
 操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script-learn
-    cat > sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/autorun-script-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script
+    cat > sources/meta-imx/meta-learn/recipes-core/autorun-script/autorun-script-learn.bb <<'LEARN_EOF'
     SUMMARY = "auto run scripts"
     DESCRIPTION = "sometimes we need scripts auto run with system boot up"
     LICENSE = "GPL-2.0-or-later"
@@ -9005,19 +9005,19 @@ MYIR 文档依据（为什么这些文件存在）：
           99-learn-swupdate.conf 已经生成。
 
 新文件：
-    meta-learn/recipes-core/board-info-learn/board-info-learn.bb
-    meta-learn/recipes-core/board-info-learn/files/learn-board-part-info.conf
-    meta-learn/recipes-core/board-info-learn/files/learn-swupdate.service
-    meta-learn/recipes-core/board-info-learn/files/learn-swupdate.sh
-    meta-learn/recipes-core/board-info-learn/files/sw-versions
-    meta-learn/recipes-core/board-info-learn/files/licenses/GPL-2
+    meta-learn/recipes-core/board-info/board-info-learn.bb
+    meta-learn/recipes-core/board-info/files/learn-board-part-info.conf
+    meta-learn/recipes-core/board-info/files/learn-swupdate.service
+    meta-learn/recipes-core/board-info/files/learn-swupdate.sh
+    meta-learn/recipes-core/board-info/files/sw-versions
+    meta-learn/recipes-core/board-info/files/licenses/GPL-2
 
 操作步骤 1：复制 MYIR 文件并改名，并创建 learn-swupdate.service（在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info-learn/files/licenses
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info/files/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/board-info/board-info
-    dst=sources/meta-imx/meta-learn/recipes-core/board-info-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-core/board-info/files
     cp "$src/board_part_info.conf" "$dst/learn-board-part-info.conf"
     cp "$src/sw-versions" "$dst/sw-versions"
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
@@ -9126,8 +9126,8 @@ MYIR 文档依据（为什么这些文件存在）：
 操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info-learn
-    cat > sources/meta-imx/meta-learn/recipes-core/board-info-learn/board-info-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info
+    cat > sources/meta-imx/meta-learn/recipes-core/board-info/board-info-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn board info and SWUpdate launcher"
     DESCRIPTION = "Installs hwrevision, sw-versions, board partition info and SWUpdate launcher service"
     LICENSE = "GPL-2.0-only"
@@ -9218,13 +9218,13 @@ MYIR 文档依据（为什么这些文件存在）：
 官方对应：无（源码来自 MYIR 的 github 仓库）。
 
 新文件：
-    meta-learn/recipes-graphics/lvgl-demo-learn/lvgl-demo-learn_1.0.bb
+    meta-learn/recipes-graphics/lvgl-demo/lvgl-demo-learn_1.0.bb
 
 操作步骤 1：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo-learn
-    cat > sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo-learn/lvgl-demo-learn_1.0.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo
+    cat > sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo/lvgl-demo-learn_1.0.bb <<'LEARN_EOF'
     DESCRIPTION = "MEasyLVGL GUI Library"
     LICENSE = "CLOSED"
 
@@ -9301,17 +9301,17 @@ MYIR 文档依据（为什么这些文件存在）：
 官方对应：无（MYIR 板级串口/看门狗测试工具，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-devtools/myir-test-function-learn/myir-test-function-learn_1.0.bb
-    meta-learn/recipes-devtools/myir-test-function-learn/files/Makefile
-    meta-learn/recipes-devtools/myir-test-function-learn/files/uart_test.c
-    meta-learn/recipes-devtools/myir-test-function-learn/files/watchdog.c
+    meta-learn/recipes-devtools/myir-test-function/myir-test-function-learn_1.0.bb
+    meta-learn/recipes-devtools/myir-test-function/files/Makefile
+    meta-learn/recipes-devtools/myir-test-function/files/uart_test.c
+    meta-learn/recipes-devtools/myir-test-function/files/watchdog.c
 
 操作步骤 1：复制 MYIR 文件（在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
+    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function/files
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/files
-    dst=sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-devtools/myir-test-function/files
     cp "$src/Makefile" "$src/uart_test.c" "$src/watchdog.c" "$dst/"
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 myir-test-function/files/Makefile）：
@@ -9355,8 +9355,8 @@ MYIR 文档依据（为什么这些文件存在）：
 操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn
-    cat > sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/myir-test-function-learn_1.0.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function
+    cat > sources/meta-imx/meta-learn/recipes-devtools/myir-test-function/myir-test-function-learn_1.0.bb <<'LEARN_EOF'
     SUMMARY = "UART and Watchdog test applications for learn boards"
     DESCRIPTION = "Simple UART and watchdog test programs for RS232/RS485 and watchdog testing"
     LICENSE = "MIT"
@@ -9429,8 +9429,8 @@ MYIR 文档依据（为什么这些文件存在）：
 官方对应：无（MYIR 私有测试脚本/音视频示例，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-support/myir-tools-learn/myir-tools-learn.bb
-    meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/
+    meta-learn/recipes-support/myir-tools/myir-tools-learn.bb
+    meta-learn/recipes-support/myir-tools/files/imx93-11x11-lpddr4x-evk-learn/
         etc/learn_test/learn_audio_play
         etc/learn_test/learn_camera_capture
         etc/learn_test/learn_camera_preview
@@ -9441,11 +9441,11 @@ MYIR 文档依据（为什么这些文件存在）：
 操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/etc/learn_test \
-             sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/usr/share/learn/Music \
-             sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/licenses
+    mkdir -p sources/meta-imx/meta-learn/recipes-support/myir-tools/files/imx93-11x11-lpddr4x-evk-learn/etc/learn_test \
+             sources/meta-imx/meta-learn/recipes-support/myir-tools/files/imx93-11x11-lpddr4x-evk-learn/usr/share/learn/Music \
+             sources/meta-imx/meta-learn/recipes-support/myir-tools/files/imx93-11x11-lpddr4x-evk-learn/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-tools/files/myd-lmx9x-11x11
-    dst=sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn
+    dst=sources/meta-imx/meta-learn/recipes-support/myir-tools/files/imx93-11x11-lpddr4x-evk-learn
     cp "$src/etc/myir_test/myir_audio_play" "$dst/etc/learn_test/learn_audio_play"
     cp "$src/etc/myir_test/myir_camera_capture" "$dst/etc/learn_test/learn_camera_capture"
     cp "$src/etc/myir_test/myir_camera_preview" "$dst/etc/learn_test/learn_camera_preview"
@@ -9485,8 +9485,8 @@ MYIR 文档依据（为什么这些文件存在）：
 操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-support/myir-tools-learn
-    cat > sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/myir-tools-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-support/myir-tools
+    cat > sources/meta-imx/meta-learn/recipes-support/myir-tools/myir-tools-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn audio and camera test utilities"
     DESCRIPTION = "Learn audio/camera test scripts and sample media files"
     LICENSE = "GPL-2.0-only"
@@ -9574,8 +9574,8 @@ learn_camera_preview、/usr/share/learn/Music/song.mp3、song.wav。
 /etc/fw_env.config）。
 
 新文件：
-    meta-learn/recipes-bsp/uboot-env-learn/uboot-env-learn.bb
-    meta-learn/recipes-bsp/uboot-env-learn/files/
+    meta-learn/recipes-bsp/uboot-env/uboot-env-learn.bb
+    meta-learn/recipes-bsp/uboot-env/files/
         fw_env.config.imx93-11x11-lpddr4x-evk-learn
 
 fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一致）：
@@ -9586,9 +9586,9 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 操作步骤 1：从 MYIR 复制并改名（在 ~/project/learn 执行；原文件字段间空白保持不变）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env/files
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/files
-    dst=sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-bsp/uboot-env/files
     cp "$src/fw_env.config.myd-lmx9x-11x11" \
        "$dst/fw_env.config.imx93-11x11-lpddr4x-evk-learn"
     chmod 0644 "$dst/fw_env.config.imx93-11x11-lpddr4x-evk-learn"
@@ -9596,8 +9596,8 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 操作步骤 2：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn
-    cat > sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/uboot-env-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env
+    cat > sources/meta-imx/meta-learn/recipes-bsp/uboot-env/uboot-env-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn U-Boot environment configuration"
     DESCRIPTION = "Installs /etc/fw_env.config for the learn machine"
     LICENSE = "MIT"
@@ -9884,11 +9884,11 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 
     提交：
         cd ~/project/learn/sources/meta-imx
-        git add meta-learn/recipes-connectivity meta-learn/recipes-core/autorun-script-learn \
-                meta-learn/recipes-core/board-info-learn \
+        git add meta-learn/recipes-connectivity meta-learn/recipes-core/autorun-script \
+                meta-learn/recipes-core/board-info \
                 meta-learn/recipes-graphics meta-learn/recipes-devtools \
-                meta-learn/recipes-support/myir-tools-learn \
-                meta-learn/recipes-bsp/uboot-env-learn
+                meta-learn/recipes-support/myir-tools \
+                meta-learn/recipes-bsp/uboot-env
         git commit -m "learn: add learn-specific private recipes"
         # 如按 5.3 裁剪过，commit message 写明删减内容，并单独提交；
         # known 遗留问题（license 文本、URL 参数化、脚本拼写等）见 5.2.11，
@@ -11046,7 +11046,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 8) MACHINE 改名后残留旧名字
     检查并替换的位置：
         fw_env.config.${MACHINE} 实际文件名
-        myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/
+        myir-tools/files/imx93-11x11-lpddr4x-evk-learn/
         burn_emmc_imx93-11x11-lpddr4x-evk-learn*.sh
         /etc/hwrevision 内容（recipe 自动用 ${MACHINE} 生成）
         .swu 的 hardware-compatibility 字段
@@ -11312,7 +11312,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     myd-lmx9x-11x11_1g_defconfig                       imx93_11x11_evk_learn_1g_defconfig
     myd-lmx9x-11x11_2g_defconfig                       imx93_11x11_evk_learn_2g_defconfig
     fw_env.config.myd-lmx9x-11x11                      fw_env.config.imx93-11x11-lpddr4x-evk-learn
-    myir-tools/files/myd-lmx9x-11x11/                  myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/
+    myir-tools/files/myd-lmx9x-11x11/                  myir-tools/files/imx93-11x11-lpddr4x-evk-learn/
     burn_emmc_myd-lmx9x-11x11.sh                       burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
     burn_emmc_myd-lmx9x-11x11_dual.sh                  burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
     /etc/hwrevision: myd-lmx9x-11x11 1.0               /etc/hwrevision: imx93-11x11-lpddr4x-evk-learn 1.0
@@ -11456,14 +11456,14 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     （MYIR burn 镜像参考 core-image）                meta-learn/recipes-fsl/images/core-image-burn-learn.bb
     （无官方对应）                                  meta-learn/recipes-bsp/cst-signing-tools-learn/...
                                                     meta-learn/recipes-bsp/fac-burn-learn/...
-                                                    meta-learn/recipes-core/board-info-learn/...
-                                                    meta-learn/recipes-core/autorun-script-learn/...
+                                                    meta-learn/recipes-core/board-info/...
+                                                    meta-learn/recipes-core/autorun-script/...
                                                     meta-learn/recipes-connectivity/auto-wifi/...
-                                                    meta-learn/recipes-connectivity/ppp-quectel-learn/...
-                                                    meta-learn/recipes-devtools/myir-test-function-learn/...
-                                                    meta-learn/recipes-graphics/lvgl-demo-learn/...
-                                                    meta-learn/recipes-support/myir-tools-learn/...
-                                                    meta-learn/recipes-bsp/uboot-env-learn/...
+                                                    meta-learn/recipes-connectivity/ppp-quectel/...
+                                                    meta-learn/recipes-devtools/myir-test-function/...
+                                                    meta-learn/recipes-graphics/lvgl-demo/...
+                                                    meta-learn/recipes-support/myir-tools/...
+                                                    meta-learn/recipes-bsp/uboot-env/...
 
     * 注：linux-imx 为 6.12.bb、u-boot common 为 2025.04.inc 是当前基线；
       升版本时更新 bbappend 文件名/通配符。u-boot-imx-tools 与 u-boot-imx
