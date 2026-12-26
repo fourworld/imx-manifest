@@ -510,8 +510,8 @@ recipe/bbappend/layer 会看不懂。
     运行时自定义文件名（MYIR 自己起名的文件/命令）一律按以下规则改名，
     不使用“也可以保留原名”的写法；例外是本身没有 myir 前缀的通用接口名
     ifup_wifi_ap / ifup_wifi_sta，保持原名：
-        myir_hostapd.conf      -> learn-hostapd.conf
-        myir_udhcpd.conf       -> learn-udhcpd.conf
+        myir_hostapd.conf      -> learn_hostapd.conf
+        myir_udhcpd.conf       -> learn_udhcpd.conf
         quectel-dial           -> learn-quectel-dial
         quectel-chat-connect   -> learn-quectel-chat-connect
         quectel-chat-disconnect -> learn-quectel-chat-disconnect
@@ -648,8 +648,8 @@ recipe/bbappend/layer 会看不懂。
                 files/
                     ifup_wifi_ap
                     ifup_wifi_sta
-                    learn-hostapd.conf
-                    learn-udhcpd.conf
+                    learn_hostapd.conf
+                    learn_udhcpd.conf
                     COPYING
             ppp-quectel/
                 ppp-quectel-learn.bb
@@ -8570,8 +8570,8 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
     meta-learn/recipes-connectivity/auto-wifi/auto-wifi-learn.bb
     meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_ap
     meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_sta
-    meta-learn/recipes-connectivity/auto-wifi/files/learn-hostapd.conf
-    meta-learn/recipes-connectivity/auto-wifi/files/learn-udhcpd.conf
+    meta-learn/recipes-connectivity/auto-wifi/files/learn_hostapd.conf
+    meta-learn/recipes-connectivity/auto-wifi/files/learn_udhcpd.conf
     meta-learn/recipes-connectivity/auto-wifi/files/COPYING
 
 操作步骤 1：复制 MYIR 文件（ifup_wifi_ap/ifup_wifi_sta 保持原名，其余改名；在 ~/project/learn 执行）：
@@ -8582,24 +8582,25 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
     dst=sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/files
     cp "$src/ifup_wifi_ap" "$dst/ifup_wifi_ap"
     cp "$src/ifup_wifi_sta" "$dst/ifup_wifi_sta"
-    cp "$src/myir_hostapd.conf" "$dst/learn-hostapd.conf"
-    cp "$src/myir_udhcpd.conf" "$dst/learn-udhcpd.conf"
+    cp "$src/myir_hostapd.conf" "$dst/learn_hostapd.conf"
+    cp "$src/myir_udhcpd.conf" "$dst/learn_udhcpd.conf"
     cp "$src/COPYING" "$dst/COPYING"
     chmod 0755 "$dst/ifup_wifi_ap" "$dst/ifup_wifi_sta"
+    chmod 0644 "$dst/COPYING" "$dst/learn_hostapd.conf" "$dst/learn_udhcpd.conf"
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 auto-wifi/files/ifup_wifi_ap）：
 
     文件               行号  操作   原文 -> 修改后
     ------------------ ----- ------ ----------------------------------------------
     ifup_wifi_ap       6     修改   DHCP_FILE=/etc/myir_udhcpd.conf
-                                   -> DHCP_FILE=/etc/learn-udhcpd.conf
+                                   -> DHCP_FILE=/etc/learn_udhcpd.conf
                        7     修改   HOSTAPD_FILE=/etc/myir_hostapd.conf
-                                   -> HOSTAPD_FILE=/etc/learn-hostapd.conf
+                                   -> HOSTAPD_FILE=/etc/learn_hostapd.conf
                                    （其余 killall、rfkill phy0、ifconfig、iptables、
                                      udhcpd、hostapd 逻辑不变）
     ifup_wifi_sta      不变   内容不变（保持原名，不修改）
-    learn-hostapd.conf 不变   内容不变（只改名）
-    learn-udhcpd.conf  不变   内容不变（只改名）
+    learn_hostapd.conf 不变   内容不变（只改名）
+    learn_udhcpd.conf  不变   内容不变（只改名）
     COPYING            不变   内容不变
 
 ifup_wifi_ap 最小 unified diff：
@@ -8611,8 +8612,8 @@ ifup_wifi_ap 最小 unified diff：
      WLAN_IP=192.168.10.1
     -DHCP_FILE=/etc/myir_udhcpd.conf
     -HOSTAPD_FILE=/etc/myir_hostapd.conf
-    +DHCP_FILE=/etc/learn-udhcpd.conf
-    +HOSTAPD_FILE=/etc/learn-hostapd.conf
+    +DHCP_FILE=/etc/learn_udhcpd.conf
+    +HOSTAPD_FILE=/etc/learn_hostapd.conf
 
 
 
@@ -8631,8 +8632,8 @@ ifup_wifi_ap 最小 unified diff：
     SRC_URI = " \
         file://ifup_wifi_ap;subdir=${BP} \
         file://ifup_wifi_sta;subdir=${BP} \
-        file://learn-hostapd.conf;subdir=${BP} \
-        file://learn-udhcpd.conf;subdir=${BP} \
+        file://learn_hostapd.conf;subdir=${BP} \
+        file://learn_udhcpd.conf;subdir=${BP} \
         file://COPYING;subdir=${BP} \
     "
 
@@ -8646,15 +8647,15 @@ ifup_wifi_ap 最小 unified diff：
 
         install -m 0755 ${S}/ifup_wifi_ap ${D}${bindir}/
         install -m 0755 ${S}/ifup_wifi_sta ${D}${bindir}/
-        install -m 0644 ${S}/learn-hostapd.conf ${D}${sysconfdir}/
-        install -m 0644 ${S}/learn-udhcpd.conf ${D}${sysconfdir}/
+        install -m 0644 ${S}/learn_hostapd.conf ${D}${sysconfdir}/
+        install -m 0644 ${S}/learn_udhcpd.conf ${D}${sysconfdir}/
     }
 
     FILES:${PN} += " \
         ${bindir}/ifup_wifi_ap \
         ${bindir}/ifup_wifi_sta \
-        ${sysconfdir}/learn-hostapd.conf \
-        ${sysconfdir}/learn-udhcpd.conf \
+        ${sysconfdir}/learn_hostapd.conf \
+        ${sysconfdir}/learn_udhcpd.conf \
     "
     LEARN_EOF
 
@@ -8675,7 +8676,7 @@ ifup_wifi_ap 最小 unified diff：
     find tmp/work/*/auto-wifi-learn/*/image -type f
 
 期望：image 下安装的是 /usr/bin/ifup_wifi_ap、/usr/bin/ifup_wifi_sta（保持
-原名）、/etc/learn-hostapd.conf、/etc/learn-udhcpd.conf，没有 myir_* 路径。
+原名）、/etc/learn_hostapd.conf、/etc/learn_udhcpd.conf，没有 myir_* 路径。
 
     本节流程：复制 MYIR auto-wifi（ifup_wifi_* 保持原名，配置改 learn 名）→ 改配置路径 → 写 recipe → 构建验证。
 
@@ -9709,8 +9710,8 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     3) 运行时自定义文件名（MYIR -> learn）统一如下，改动 recipe 时必须
        同时改安装路径和脚本内部引用（/usr/bin/ifup_wifi_ap、
        /usr/bin/ifup_wifi_sta 本身无 myir 前缀，保持原名）：
-           /etc/myir_hostapd.conf       -> /etc/learn-hostapd.conf
-           /etc/myir_udhcpd.conf        -> /etc/learn-udhcpd.conf
+           /etc/myir_hostapd.conf       -> /etc/learn_hostapd.conf
+           /etc/myir_udhcpd.conf        -> /etc/learn_udhcpd.conf
            /etc/ppp/peers/quectel-dial  -> /etc/ppp/peers/learn-quectel-dial
            /etc/ppp/chatscripts/quectel-chat-* -> learn-quectel-chat-*
            /usr/bin/autorun.sh          -> /usr/bin/learn-autorun.sh
@@ -9776,7 +9777,7 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 ##### 5.3.1 查找所有引用，确认会影响哪些文件
 
         cd ~/project/learn
-        grep -RIn 'auto-wifi-learn\|ifup_wifi_ap\|ifup_wifi_sta\|learn-hostapd' \
+        grep -RIn 'auto-wifi-learn\|ifup_wifi_ap\|ifup_wifi_sta\|learn_hostapd' \
             sources/meta-imx/meta-learn
 
 ##### 5.3.2 从镜像 recipe 去掉包名
@@ -10718,7 +10719,7 @@ fac-burn-learn.service 创建命令：
     ls "$ROOTFS/usr/bin/ifup_wifi_ap" "$ROOTFS/usr/bin/ifup_wifi_sta" \
        "$ROOTFS/usr/bin/learn-autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
        "$ROOTFS/usr/bin/learn_uart_test" "$ROOTFS/usr/bin/learn_watchdog_test" \
-       "$ROOTFS/etc/learn-hostapd.conf" "$ROOTFS/etc/learn-udhcpd.conf" \
+       "$ROOTFS/etc/learn_hostapd.conf" "$ROOTFS/etc/learn_udhcpd.conf" \
        "$ROOTFS/etc/ppp/peers/learn-quectel-dial" \
        "$ROOTFS/etc/learn_test/learn_audio_play" \
        "$ROOTFS/usr/share/learn/Music/song.mp3"
@@ -11356,7 +11357,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     /etc/myir_test/                                 /etc/learn_test/
     myir_audio_play / myir_camera_*                  learn_audio_play / learn_camera_*
     /usr/share/myir/Music/                          /usr/share/learn/Music/
-    myir_hostapd.conf / myir_udhcpd.conf            /etc/learn-hostapd.conf /etc/learn-udhcpd.conf
+    myir_hostapd.conf / myir_udhcpd.conf            /etc/learn_hostapd.conf /etc/learn_udhcpd.conf
     ifup_wifi_ap / ifup_wifi_sta                    保持原名（/usr/bin/ifup_wifi_ap、ifup_wifi_sta）
     quectel-dial / quectel-chat-connect/-disconnect /etc/ppp/peers/learn-quectel-dial、
                                                     /etc/ppp/chatscripts/learn-quectel-chat-*
