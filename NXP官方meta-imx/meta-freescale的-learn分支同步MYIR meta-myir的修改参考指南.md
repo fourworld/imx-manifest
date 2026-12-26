@@ -6793,6 +6793,20 @@ unpack 后的 mount.sh 中 grep 到函数定义和 ACTION=add 调用；构建成
 ### 4.6 psplash_git.bbappend、logo 和背景 patch
 
 
+本节是**可选的屏幕显示美化配置**，只有在系统需要屏幕输出并希望在启动阶段显示
+自定义启动 logo/黑色背景时才需要执行（通常与 4.1.5 显示驱动配合使用）。
+
+如果当前阶段没有使用屏幕显示，或者先做无界面最小系统，可以整体跳过本节：
+
+    - 不创建 meta-learn/recipes-core/psplash/psplash_git.bbappend；
+    - 不创建 learn_logo.png 和背景 patch；
+    - 不做 4.6.4 的 psplash 配置验证。
+
+跳过本节不会影响 kernel、U-Boot、网络、存储、systemd 或基础 rootfs 启动。
+官方 imx-image-core 镜像本身仍包含 splash 特性；跳过本节只是保持官方/默认
+psplash 行为，不修改 logo 和背景色。后续需要屏幕显示时，再按本节补上即可。
+
+
 #### 4.6.1 官方怎么做
 
 
