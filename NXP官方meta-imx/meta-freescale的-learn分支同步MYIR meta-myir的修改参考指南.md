@@ -7752,7 +7752,8 @@ bbappend 创建命令（复制执行）：
 
 各文件做法（每条命令都先 cd ~/project/learn，再使用相对路径）。
 
-    1) defconfig（以官方 meta-swupdate-imx 模板为基准，复制后追加 5 行）：
+    1) defconfig（以官方 meta-swupdate-imx 模板为基准，复制后追加 6 行：
+       1 个空行 + 5 行配置）：
 
        目标路径：
            sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig
@@ -7769,7 +7770,8 @@ bbappend 创建命令（复制执行）：
 
            位置            操作       内容
            --------------- ---------- ------------------------------------------------
-           第 96 行之后    添加 5 行  在 CONFIG_UCFWHANDLER 之后追加：
+           第 96 行之后    添加 6 行  在 CONFIG_UCFWHANDLER 之后先加 1 个空行，
+                                       再追加以下 5 行：
                                        #CONFIG_SIGALG_GPG is not set
                                        #CONFIG_SSL_IMPL_GPGME is not set
                                        CONFIG_SIGALG_RAWRSA=y
@@ -7780,10 +7782,11 @@ bbappend 创建命令（复制执行）：
 
            --- sources/meta-swupdate-imx/recipes-support/swupdate/swupdate/defconfig
            +++ sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig
-           @@ -94,3 +94,8 @@
+           @@ -94,3 +94,9 @@
             CONFIG_BOOTLOADERHANDLER=y
             # CONFIG_SSBLSWITCH is not set
             # CONFIG_UCFWHANDLER is not set
+           +
            +#CONFIG_SIGALG_GPG is not set
            +#CONFIG_SSL_IMPL_GPGME is not set
            +CONFIG_SIGALG_RAWRSA=y
@@ -7836,6 +7839,9 @@ bbappend 创建命令（复制执行）：
        cd ~/project/learn
        cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/swupdate/swupdate/swu_public.pem \
           sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
+       chmod 0644 sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/learn-swu_public.pem
+       说明：cp -p 会保留 MYIR 原文件的 0755 权限；公钥是普通文本，chmod
+       0644 去掉可执行位，避免 git 记录成 100755。
        学习用测试公钥；量产换自己的公钥，私钥不进仓库。
 
 覆盖机制（与 MYIR 的差别）：
@@ -7868,7 +7874,7 @@ bbappend 创建命令（复制执行）：
     build/.config 包含 CONFIG_SIGALG_RAWRSA=y、CONFIG_DOWNLOAD_SSL=y 等；
     meta-swupdate-imx 的 append 依然在 show-appends 中出现并生效。
 
-    本节流程：按官方模板复制 defconfig 并追加 5 行 → 复制 cfg/公钥并改为 learn 文件名 → 用 do_install:append 覆盖固定契约路径 → 验证 swupdate 配置。
+    本节流程：按官方模板复制 defconfig 并追加 1 个空行和 5 行配置 → 复制 cfg/公钥并改为 learn 文件名（公钥 chmod 0644）→ 用 do_install:append 覆盖固定契约路径 → 验证 swupdate 配置。
 
 
 ### 4.12 imx-boot_1.0.bbappend 与安全启动签名
