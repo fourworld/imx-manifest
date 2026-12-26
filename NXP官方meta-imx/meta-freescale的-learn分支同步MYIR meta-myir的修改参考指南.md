@@ -175,8 +175,9 @@
          a. 4.1 Kernel：只读检查 → 真要改源码时才建本地 -learn 分支（不 push）
             → 复制 NXP 模板并按改动表合入差异 → commit → 有实际提交后才 push → 写 bbappend；
          b. 4.2 U-Boot：同样流程；
-         c. 4.3~4.13：其余官方 recipe 增量（4.9 optee、4.10 CST、
-            4.11 SWUpdate、4.12 imx-boot 签名等）；
+         c. 4.3~4.13：其余官方 recipe 增量（4.9 optee、4.11 SWUpdate、
+            4.12 imx-boot 签名等；4.10 CST 与 4.12 安全启动按需启用，
+            默认非安全启动最小系统可跳过 4.10）；
          d. 第 5 章：按 5.1 总表决定保留/删减，再创建私有 recipe；
          e. 第 6 章：创建核心镜像、烧录镜像和 factory burn，完成完整构建。
     4) 第 7 章：零修改验收、全量验证、官方升级/rebase、最终提交顺序。
@@ -615,7 +616,7 @@ recipe/bbappend/layer 会看不懂。
                     csf_linux_hdmi_img.txt
                     csf_linux_lvds_img.txt
                     csf_linux_rgb_img.txt
-            cst-signing-tools-learn/
+            cst-signing-tools-learn/            （可选，默认跳过）
                 cst-signing-tools-learn.bb
                 files/
                     learn-crts-key.tar.gz
@@ -7385,6 +7386,31 @@ optee-examples-learn；PN=optee-examples-learn；构建成功。
 ### 4.10 cst-signing-tools-learn.bb 与签名材料
 
 
+本节是**可选的安全启动签名配置**，只在需要生成 AHAB 签名镜像、或执行 4.12
+安全启动回归测试时才需要（4.12 默认关闭时不会调用 CST）。
+
+如果当前阶段先做无屏、非安全启动的最小系统，可以整体跳过本节：
+
+    - 不创建 meta-learn/recipes-bsp/cst-signing-tools-learn/；
+    - 不复制 learn-crts-key.tar.gz、csf_*.txt、Release_Notes.txt 等材料；
+    - 不需要在 sources/meta-imx/.git/info/exclude 中添加 learn-crts-key.tar.gz；
+    - 不做 4.10.3 的 recipe 解析/unpack/cst --version 验证。
+
+跳过本节不会影响 kernel、U-Boot、rootfs、网络、存储、systemd 或基础启动：
+machine conf 中 secure-boot 行默认注释，UBOOT_SIGN_ENABLE=0、
+KERNEL_CONTAINER_TARGETS=0 时，imx-boot_1.0.bbappend 的 cst 依赖和签名
+逻辑都不会触发，非签名构建不需要 CST。
+
+注意：
+    - 不要只跳过 4.10 却开启 secure-boot；一旦 UBOOT_SIGN_ENABLE=1，
+      imx-boot 会依赖 cst-signing-tools-learn:do_deploy 并检查 cst，
+      缺少本节的 recipe/材料会导致构建失败；
+    - 后续需要 signed-flash.bin、os_cntr_signed*.bin 或执行 4.12 安全启动
+      回归测试时，先按本节补齐再开启 secure-boot；
+    - learn-crts-key.tar.gz 内含私钥和 key_pass.txt，跳过本节也能避免把
+      私钥材料带入工作区或误提交到仓库。
+
+
 #### 4.10.1 官方和 MYIR 怎么做
 
 
@@ -7848,6 +7874,14 @@ bbappend 创建命令（复制执行）：
 ### 4.12 imx-boot_1.0.bbappend 与安全启动签名
 
 
+本节的安全启动签名逻辑默认关闭：UBOOT_SIGN_ENABLE=0 时 do_compile:append
+直接返回、do_deploy:append 不部署签名容器，也不依赖 cst-signing-tools-learn。
+如果按 4.10 跳过了 CST 材料，仍可保留本节的 append 作为默认不执行的签名
+准备，但不要开启 secure-boot，也不要执行 4.12.4 的安全启动回归测试；需要
+启用签名或做回归测试时，先补齐 4.10。若当前阶段完全不做安全启动，也可把
+本节与 4.10 一并后置。
+
+
 #### 4.12.1 官方怎么做
 
 
@@ -8171,7 +8205,9 @@ bbappend 创建命令（复制执行）：
     4) cst 缺失直接 bbfatal：避免 secure-boot 打开时悄悄产出未签名镜像。
     5) 默认关闭：machine conf 中 secure-boot 行保持注释，UBOOT_SIGN_ENABLE=0
        时 do_compile:append 立即 return，不依赖 cst；do_deploy:append 也不
-       安装 os_cntr_signed*.bin。
+       安装 os_cntr_signed*.bin。若按 4.10 跳过 cst-signing-tools-learn，
+       只要不开启 secure-boot，本节 append 仍可保留且不会触发 cst 依赖；
+       执行 4.12.4 安全启动回归测试前必须先补齐 4.10。
     6) 签名私钥只在 DEPLOY_DIR_IMAGE/cst-signing-learn 用于构建机签名，
        不会被打包进 rootfs；learn-crts-key.tar.gz 含私钥，绝不能推到公开
        远端，量产必须换自己的 PKI（量产另章说明）。
@@ -8182,20 +8218,21 @@ bbappend 创建命令（复制执行）：
 #### 4.12.4 怎么验证
 
 
-默认关闭状态：
+默认关闭状态（不需要先完成 4.10）：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
-    bitbake cst-signing-tools-learn
     bitbake imx-boot
-    ls -ld tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/
+    ls -ld tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/ 2>&1
     ls tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin 2>&1
 
 期望：UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0；
-cst-signing-learn 目录存在（包含 keys/ crts/ linux64/ csf_*.txt）；
-os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
+跳过 4.10 时 cst-signing-learn 目录不存在，但不影响 bitbake imx-boot 和
+非签名启动镜像；若已按 4.10 创建 recipe，则该目录存在（包含
+keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不存在
+（因为未签名的默认构建不部署）。
 
-安全启动回归测试（测试完必须恢复）：
+安全启动回归测试（测试完必须恢复；需先完成 4.10）：
     该测试只改 local.conf 和构建产物，不修改开发板 fuse/OTP；不要执行
     任何 fuse/OTP 烧写命令。
     1) 在 build-learn/conf/local.conf 临时加入：
@@ -8244,8 +8281,10 @@ os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
         → 4.3 libubootenv → 4.4 packagegroup
         → 4.5 udev-extraconf/mount.sh → 4.6 psplash
         → 4.7 busybox → 4.8 systemd-config-learn
-        → 4.9 optee-examples-learn → 4.10 cst-signing-tools-learn
-        → 4.11 swupdate 配置 → 4.12 imx-boot 安全启动签名
+        → 4.9 optee-examples-learn
+        → 4.10 cst-signing-tools-learn（可选，非安全启动可跳过）
+        → 4.11 swupdate 配置
+        → 4.12 imx-boot 安全启动签名（默认关闭，回归测试需先完成 4.10）
         → 4.13 patch 约定。
         对应原阶段 2/3、阶段 4 中的 optee/CST、阶段 6 的配置部分、
         阶段 7 安全启动签名；镜像完整构建放到第 6 章。
@@ -8268,7 +8307,7 @@ os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
         imx93-11x11-evk-learn_defconfig；libubootenv 含
         -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env；packagegroup 不含 connman*。
 
-        2) 系统集成、optee、CST（4.5~4.10）：
+        2) 系统集成、optee（4.5~4.9）：
         bitbake-layers show-appends | grep -E 'udev-extraconf|psplash|busybox'
         bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
         bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
@@ -8276,10 +8315,15 @@ os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
         bitbake -e systemd-config-learn | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
         bitbake -c unpack -f udev-extraconf
         grep -n 'should_ignore_mmcblk0_partition' tmp/work/*/udev-extraconf/*/sources-unpack/mount.sh
-        bitbake busybox psplash udev-extraconf systemd-config-learn optee-examples-learn cst-signing-tools-learn
+        bitbake busybox psplash udev-extraconf systemd-config-learn optee-examples-learn
+        期望：show-appends 同时列出官方与 meta-learn append；脚本/logo 生效。
+
+        2.1) CST（4.10，可选）：
+        仅当未跳过 4.10 时执行：
+        bitbake cst-signing-tools-learn
         tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
-        期望：show-appends 同时列出官方与 meta-learn append；脚本/logo 生效；
-        cst --version 输出 Code Signing Tool Version: 4.0.1。
+        期望：cst --version 输出 Code Signing Tool Version: 4.0.1。
+        跳过 4.10 时不执行本项。
 
         3) SWUpdate 配置（4.11）：
         bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
@@ -8292,11 +8336,11 @@ os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
         期望：defconfig diff 为空；build/.config 含上述 CONFIG 项。
 
         4) imx-boot 签名（4.12）：
-        默认关闭验证：
+        默认关闭验证（不需要 4.10）：
         bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
         bitbake imx-boot
         期望：UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0；无 os_cntr_signed*.bin。
-        安全启动回归测试（测试完必须恢复）：
+        安全启动回归测试（测试完必须恢复；需先完成 4.10）：
         只改 build-learn/conf/local.conf 和构建产物，不修改开发板 fuse/OTP；
         不要执行任何 fuse/OTP 烧写命令。
         临时加 DISTRO_FEATURES:append = " secure-boot"，cleansstate 相关 recipe 后
@@ -8315,17 +8359,20 @@ os_cntr_signed*.bin 不存在（因为未签名的默认构建不部署）。
         git add meta-learn/recipes-core/systemd meta-learn/recipes-core/udev \
                 meta-learn/recipes-core/psplash meta-learn/recipes-core/busybox
         git commit -m "learn: add system integration config (systemd/udev/psplash/busybox)"
-        git add meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb \
-                meta-learn/recipes-bsp/cst-signing-tools-learn/files/*.txt \
-                meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses/GPL-2 \
-                meta-learn/recipes-security
-        git commit -m "learn: add cst signing tools and optee examples learn recipes"
+        git add meta-learn/recipes-security
+        git commit -m "learn: add optee examples learn recipe"
+        # 可选：只有未跳过 4.10 时才提交 CST recipe/材料（私钥 tar 不能提交/推送）：
+        # git add meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb \
+        #         meta-learn/recipes-bsp/cst-signing-tools-learn/files/*.txt \
+        #         meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses/GPL-2
+        # git commit -m "learn: add cst signing tools recipe"
         git add meta-learn/recipes-support/swupdate
         git commit -m "learn: add SWUpdate config override and runtime files"
         git add meta-learn/recipes-bsp/imx-mkimage
         git commit -m "learn: add imx-boot signing append with KERNEL_DEVICETREE_BASENAME suffix"
         # 每次 commit 后 git push -u fourworld_dev walnascar-6.12.49-2.2.0-learn；
-        # learn-crts-key.tar.gz 必须先按 4.10.2 用 .git/info/exclude 忽略，不能提交/推送。
+        # 可选：未跳过 4.10 时，learn-crts-key.tar.gz 必须先按 4.10.2 用
+        # .git/info/exclude 忽略，不能提交/推送。
 
     下一章：
         第 5 章按 5.1 总表决定私有 recipe 的保留/删减，再创建私有 recipe。
@@ -8373,10 +8420,11 @@ lvgl-demo-learn           LVGL 示例程序                     可选          
 myir-test-function-learn  uart_test/watchdog_test 测试工具   可选/调试用       量产最小镜像可删
 myir-tools-learn          MYIR 测试脚本、音视频示例          可选              含大音频文件，可按文件裁剪；
                                                                              可删镜像包和 recipe
-cst-signing-tools-learn   CST 4.0.1、密钥/证书、CSF         仅安全启动签名    默认 secure-boot 关闭，不签名可删；
-                          签名材料                          时保留           删前确认 UBOOT_SIGN_ENABLE=0 且
-                                                                             imx-boot 不引用 cst；含私钥，
-                                                                             不能进公开仓库
+cst-signing-tools-learn   CST 4.0.1、密钥/证书、CSF         可选/默认跳过     仅安全启动签名时保留；默认
+                          签名材料                                          secure-boot 关闭，非签名最小系统
+                                                                             直接跳过 4.10；启用签名前补齐，
+                                                                             保持 UBOOT_SIGN_ENABLE=0 时不
+                                                                             引用 cst；含私钥，不能进公开仓库
 optee-examples-learn      OP-TEE 示例程序                   仅 OP-TEE 示例    删时把 core-image-learn 的
                                                             或测试时保留      OPTEE_TEST/相关包去掉；注意
                                                                              meta-arm 层依赖
@@ -9536,7 +9584,7 @@ recipe 创建命令（复制执行）：
     本节流程：按 MACHINE 复制 fw_env.config → 写 uboot-env-learn recipe → 验证 /etc/fw_env.config 偏移。
 
 
-#### 5.2.9 cst-signing-tools-learn
+#### 5.2.9 cst-signing-tools-learn（可选，默认跳过）
 
 
 作用/应用场景：
@@ -9546,15 +9594,18 @@ recipe 创建命令（复制执行）：
     imx-boot_1.0.bbappend（4.12）在 UBOOT_SIGN_ENABLE=1 时依赖本 recipe；
     默认 machine conf 中 secure-boot 关闭时不会调用 cst。
 是否必需：
-    默认构建不需要；需要生成签名镜像时才加入。
+    默认构建不需要，未启用安全启动时可直接跳过 4.10；需要生成签名镜像
+    或执行 4.12 安全启动回归测试时才加入。
 删减影响：
-    删除后无法执行 4.12 的安全启动签名；必须保持 UBOOT_SIGN_ENABLE=0
-    且不要启用 secure-boot。recipe 内含私钥材料，不能推到公开仓库；
-    学习流程不执行任何 fuse/OTP 烧写。详细内容见 4.10。
+    跳过/删除后无法执行 4.12 的安全启动签名；必须保持
+    UBOOT_SIGN_ENABLE=0 且不要启用 secure-boot。4.12 的 append 在默认
+    关闭时仍可保留（不触发 cst 依赖和签名逻辑），也可与 4.10 一并不做。
+    recipe 内含私钥材料，不能推到公开仓库；学习流程不执行任何 fuse/OTP
+    烧写。详细内容见 4.10。
 
 见 4.10（recipe 完整内容、文件复制、部署目录 cst-signing-learn、安全提醒）。
 
-    本节流程：按 4.10 创建 CST/密钥/CSF recipe 并部署到 cst-signing-learn；学习流程只构建，不烧写 fuse/OTP。
+    本节流程：默认跳过；需要安全启动签名时按 4.10 创建 CST/密钥/CSF recipe 并部署到 cst-signing-learn；学习流程只构建，不烧写 fuse/OTP。
 
 
 #### 5.2.10 optee-examples-learn
@@ -11169,8 +11220,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] swupdate defconfig 覆盖和 /etc/swupdate.cfg、/etc/swu_public.pem 已核对
     [ ] imx-boot 签名 append 默认关闭；开启测试可生成 4 个 os_cntr_signed*.bin；
         cst 缺失会 bbfatal
-    [ ] cst-signing-tools-learn 部署到 cst-signing-learn，S=UNPACKDIR/crts-key；
-        learn-crts-key.tar.gz 已用 .git/info/exclude 忽略，未进入 git 提交
+    [ ] （可选，仅安全启动；跳过 4.10 时不检查）cst-signing-tools-learn 部署到
+        cst-signing-learn，S=UNPACKDIR/crts-key；启用时 learn-crts-key.tar.gz
+        已用 .git/info/exclude 忽略，未进入 git 提交
     [ ] 私有 recipe 全部按 -learn 命名，files/ 布局和安装路径一致
     [ ] core-image-learn / core-image-burn-learn 成功构建
     [ ] IMAGE_BASENAME 与部署产物为 core-image-learn / core-image-burn-learn
