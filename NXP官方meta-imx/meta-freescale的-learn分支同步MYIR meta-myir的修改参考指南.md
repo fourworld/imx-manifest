@@ -8520,6 +8520,34 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
 ### 5.2 各私有 recipe 的官方模板/MYIR 来源与完整内容
 
 
+本节这些私有 recipe 都没有官方对应 recipe，不能像第 4 章那样先复制官方
+模板；统一采用“只读参考 MYIR recipe → 复制 MYIR files/ 中的文件到
+meta-learn 并改名为 learn-* → 按改动表修改 → 新建精简 *-learn.bb”的流程：
+
+    1) 看每节“来源（只读）”和“官方对应：无”，确认 MYIR 原 recipe 与
+       files/ 目录中需要复制的文件；
+    2) 执行每节“操作命令（先 cd 到 ~/project/learn，再复制/改名）”：
+       mkdir -p 目标目录，cp MYIR 文件到 meta-learn 对应目录，并按规则
+       改名（如 myir_audio_play -> learn_audio_play、autorun.service ->
+       learn-autorun.service）；
+    3) 按每节“文件改名与内容修改”或最小 unified diff 修改脚本/配置中的
+       路径、服务名、ExecStart 等；复制后设置脚本 chmod 0755；
+    4) 不要直接复制 MYIR 的 .bb 当成品：按每节 recipe 创建命令（cat
+       heredoc）新建 *-learn.bb，只保留必要 SRC_URI/do_install/FILES/
+       SYSTEMD 配置，并补 S = "${UNPACKDIR}/${BP}"；
+    5) 执行每节“验证”命令。
+
+例外说明：
+    - 5.2.4 board-info-learn 的 learn-swupdate.service 在 MYIR service
+      基础上改了 Description/Type/Before，内容变化较大，按该节命令用
+      heredoc 创建，其余文件仍从 MYIR 复制并改名；
+    - 5.2.5 lvgl-demo-learn 源码由 SRC_URI 从 MYIR GitHub 仓库拉取，不需要
+      复制本地文件，只创建 recipe；
+    - 5.2.8 uboot-env-learn 的 fw_env.config 从 MYIR 原文件复制后只改文件名；
+    - 5.2.9 cst-signing-tools-learn、5.2.10 optee-examples-learn 的完整
+      文件在 4.10、4.9 已给出，这里不重复操作步骤。
+
+
 #### 5.2.1 auto-wifi-learn
 
 
@@ -9571,14 +9599,15 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     /dev/mmcblk0 0x700000 0x4000
     /dev/mmcblk0 0x704000 0x4000
 
-操作命令：
+操作命令（从 MYIR 复制后只改文件名；原文件字段间空白保持不变即可）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files
-    cat > sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files/fw_env.config.imx93-11x11-lpddr4x-evk-learn <<'EOF'
-    /dev/mmcblk0 0x700000 0x4000
-    /dev/mmcblk0 0x704000 0x4000
-    EOF
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-bsp/uboot-env/files
+    dst=sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files
+    cp "$src/fw_env.config.myd-lmx9x-11x11" \
+       "$dst/fw_env.config.imx93-11x11-lpddr4x-evk-learn"
+    chmod 0644 "$dst/fw_env.config.imx93-11x11-lpddr4x-evk-learn"
     # 下面的创建命令会生成 uboot-env-learn.bb
 
 recipe 创建命令（复制执行）：
