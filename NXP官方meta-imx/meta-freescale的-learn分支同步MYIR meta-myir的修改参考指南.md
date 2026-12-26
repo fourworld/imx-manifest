@@ -9043,7 +9043,12 @@ MYIR 文档依据（为什么这些文件存在）：
                         （脚本用了 [[ =~ ]] bash 语法；同时 recipe 增加 RDEPENDS bash）
            57    修改   cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
                         -> cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
+           58    修改   SWUPDATE_ARGS URL：
+                        http://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu
+                        -> http://192.168.10.2/core-image-learn-imx93-11x11-lpddr4x-evk-learn.rootfs.swu
+                        （-e stable,dualA_to_dualB 不变）
            64    修改   同上（另一处分支）
+           65    修改   SWUPDATE_ARGS URL 同上（-e stable,dualB_to_dualA 不变）
            74    修改   cat /etc/swupdate/conf.d/99-myir-swupdate.conf
                         -> cat /etc/swupdate/conf.d/99-learn-swupdate.conf
 
@@ -9057,23 +9062,26 @@ MYIR 文档依据（为什么这些文件存在）：
             . /etc/board_part_info.conf
             echo EMMC_DEV ${EMMC_DEV}
             echo SD_DEV ${SD_DEV}
-           @@ -54,14 +54,14 @@
+           @@ -54,15 +54,15 @@
                     case "$part_num" in
                     ${ROOTFS_A_PART})
                             echo "rootfs A part"
            -                cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
+           -SWUPDATE_ARGS="-v -d -uhttp://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu -e stable,dualA_to_dualB"
            +                cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
-            SWUPDATE_ARGS="-v -d -uhttp://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu -e stable,dualA_to_dualB"
+           +SWUPDATE_ARGS="-v -d -uhttp://192.168.10.2/core-image-learn-imx93-11x11-lpddr4x-evk-learn.rootfs.swu -e stable,dualA_to_dualB"
             SWUPDATE_WEBSERVER_ARGS=""
             EOF
                     ;;
                     ${ROOTFS_B_PART})
                             echo "rootfs B part"
            -                cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
+           -SWUPDATE_ARGS="-v -d -uhttp://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu -e stable,dualB_to_dualA"
            +                cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
-            SWUPDATE_ARGS="-v -d -uhttp://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu -e stable,dualB_to_dualA"
+           +SWUPDATE_ARGS="-v -d -uhttp://192.168.10.2/core-image-learn-imx93-11x11-lpddr4x-evk-learn.rootfs.swu -e stable,dualB_to_dualA"
             SWUPDATE_WEBSERVER_ARGS=""
             EOF
+                    ;;
            @@ -71,7 +71,7 @@
                             exit 1
                     esac
@@ -9084,11 +9092,12 @@ MYIR 文档依据（为什么这些文件存在）：
 
 
 
-       SWUPDATE_ARGS 中的 URL 和 -e 模式保持 MYIR 原文
-       （http://192.168.40.241/myir_1.0_..._sign.swu）：
-       这是站点/版本数据，首次同步不改；实际 OTA 测试前改成你的服务器
-       与 .swu 文件名。注意 .swu 的 hardware-compatibility 要与新
-       MACHINE（/etc/hwrevision 内容）一致。
+       SWUPDATE_ARGS 的 URL 修改为本地 OTA 服务器和实际编译镜像名：
+       http://192.168.10.2/core-image-learn-imx93-11x11-lpddr4x-evk-learn.rootfs.swu
+       （Yocto SWUpdate 镜像的稳定链接名；实际时间戳文件由该链接指向），
+       -e 模式保持 dualA_to_dualB / dualB_to_dualA 不变。
+       实际 OTA 测试前按你的服务器/IP 和 .swu 文件名调整；注意 .swu 的
+       hardware-compatibility 要与新 MACHINE（/etc/hwrevision 内容）一致。
        其余函数（check_root_part_cmdline、check_need_replace_env、
        function_on_different_part）保持不变。
        （diff 中 TAB 缩进按 8 个空格展示；修改时只替换上表列出的字符串，
