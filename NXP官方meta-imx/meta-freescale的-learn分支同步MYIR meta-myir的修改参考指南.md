@@ -512,9 +512,8 @@ recipe/bbappend/layer 会看不懂。
     ifup_wifi_ap / ifup_wifi_sta，保持原名：
         myir_hostapd.conf      -> learn_hostapd.conf
         myir_udhcpd.conf       -> learn_udhcpd.conf
-        quectel-dial           -> learn-quectel-dial
-        quectel-chat-connect   -> learn-quectel-chat-connect
-        quectel-chat-disconnect -> learn-quectel-chat-disconnect
+        quectel-dial / quectel-chat-connect / quectel-chat-disconnect
+                               -> 保持原名（无 myir 前缀，运行时也用原名）
         myir_audio_play        -> learn_audio_play
         myir_camera_capture    -> learn_camera_capture
         myir_camera_preview    -> learn_camera_preview
@@ -8704,7 +8703,7 @@ ifup_wifi_ap 最小 unified diff：
 是否必需：
     可选，仅使用 Quectel 4G 模块时需要。
 删减影响：
-    删除后没有 learn-quectel-dial/chat 脚本；需从 core-image-learn 去掉
+    删除后没有 quectel-dial/chat 脚本；需从 core-image-learn 去掉
     ppp-quectel-learn，并视需要去掉 ppp 包；避免保留无用的 ppp 配置。
 
 来源（只读）：
@@ -8731,67 +8730,34 @@ ifup_wifi_ap 最小 unified diff：
     cp "$src/quectel-chat-disconnect" "$dst/quectel-chat-disconnect"
     cp "$src/LICENSE" "$dst/LICENSE"
 
-操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 ppp-quectel/files/ 原文件）：
+操作步骤 2：修改复制后的文件内容（仅修正注释中的路径/用法，不加 learn）：
 
-    文件                          行号  操作   原文 -> 修改后
-    ----------------------------- ----- ------ ---------------------------------------
-    quectel-dial                  1     修改   # /etc/ppp/peers/quectel-dial
-                                              -> # /etc/ppp/peers/learn-quectel-dial
-                                  2     修改   # Usage:root>pppd call quectel-pppd
-                                              -> # Usage:root>pppd call learn-quectel-dial
-                                  11    修改   connect '... /etc/ppp/chatscripts/quectel-chat-connect'
-                                              -> connect '... /etc/ppp/chatscripts/learn-quectel-chat-connect'
-                                  14    修改   disconnect '... /etc/ppp/chatscripts/quectel-chat-disconnect'
-                                              -> disconnect '... /etc/ppp/chatscripts/learn-quectel-chat-disconnect'
-                                  25    修改   /var/log/quectel-dial.log
-                                              -> /var/log/learn-quectel-dial.log
-    quectel-chat-connect          1     修改   # /etc/ppp/peers/quectel-chat-connect
-                                              -> # /etc/ppp/chatscripts/learn-quectel-chat-connect
-    quectel-chat-disconnect       1     修改   # /etc/ppp/peers/quectel-chat-disconnect
-                                              -> # /etc/ppp/chatscripts/learn-quectel-chat-disconnect
-    LICENSE                       -     不变   内容不变
+    文件                  行号  操作   原文 -> 修改后
+    --------------------- ----- ------ ---------------------------------------------
+    quectel-dial          2     修改   # Usage:root>pppd call quectel-pppd
+                                      -> # Usage:root>pppd call quectel-dial
+    quectel-chat-connect  1     修改   # /etc/ppp/peers/quectel-chat-connect
+                                      -> # /etc/ppp/chatscripts/quectel-chat-connect
+    quectel-chat-disconnect 1   修改   # /etc/ppp/peers/quectel-chat-disconnect
+                                      -> # /etc/ppp/chatscripts/quectel-chat-disconnect
+    LICENSE               -     不变   内容不变
 
 三个脚本的最小 unified diff：
 
     --- quectel-dial
     +++ quectel-dial
     @@ -1,5 +1,5 @@
-    -# /etc/ppp/peers/quectel-dial
+     # /etc/ppp/peers/quectel-dial
     -# Usage:root>pppd call quectel-pppd
-    +# /etc/ppp/peers/learn-quectel-dial
-    +# Usage:root>pppd call learn-quectel-dial
+    +# Usage:root>pppd call quectel-dial
      #Modem path, like /dev/ttyUSB3,/dev/ttyACM0, depend on your module, default path is /dev/ttyUSB3
      /dev/ttyUSB3 115200
-
-    @@ -8,10 +8,10 @@
-     user "card" password "card"
-
-     # The chat script, customize your APN in this file
-    -connect 'chat -s -v -f /etc/ppp/chatscripts/quectel-chat-connect'
-    +connect 'chat -s -v -f /etc/ppp/chatscripts/learn-quectel-chat-connect'
-
-     # The close script
-    -disconnect 'chat -s -v -f /etc/ppp/chatscripts/quectel-chat-disconnect'
-    +disconnect 'chat -s -v -f /etc/ppp/chatscripts/learn-quectel-chat-disconnect'
-
-     # Hide password in debug messages
-     hide-password
-
-    @@ -22,7 +22,7 @@
-     # Debug info from pppd
-     debug
-     logfile
-    -/var/log/quectel-dial.log
-    +/var/log/learn-quectel-dial.log
-
-     # If you want to use the HSDPA link as your gateway
-     defaultroute
 
     --- quectel-chat-connect
     +++ quectel-chat-connect
     @@ -1,4 +1,4 @@
     -# /etc/ppp/peers/quectel-chat-connect
-    +# /etc/ppp/chatscripts/learn-quectel-chat-connect
+    +# /etc/ppp/chatscripts/quectel-chat-connect
      ABORT "BUSY"
      ABORT "NO CARRIER"
      ABORT "NO DIALTONE"
@@ -8800,7 +8766,7 @@ ifup_wifi_ap 最小 unified diff：
     +++ quectel-chat-disconnect
     @@ -1,4 +1,4 @@
     -# /etc/ppp/peers/quectel-chat-disconnect
-    +# /etc/ppp/chatscripts/learn-quectel-chat-disconnect
+    +# /etc/ppp/chatscripts/quectel-chat-disconnect
      ABORT "ERROR"
      ABORT "NO DIALTONE"
      SAY "\nSending break to the modem\n"
@@ -8832,11 +8798,11 @@ ifup_wifi_ap 最小 unified diff：
         install -d ${D}${sysconfdir}/ppp/peers
 
         install -m 0755 ${S}/quectel-dial \
-            ${D}${sysconfdir}/ppp/peers/learn-quectel-dial
+            ${D}${sysconfdir}/ppp/peers/
         install -m 0755 ${S}/quectel-chat-connect \
-            ${D}${sysconfdir}/ppp/chatscripts/learn-quectel-chat-connect
+            ${D}${sysconfdir}/ppp/chatscripts/
         install -m 0755 ${S}/quectel-chat-disconnect \
-            ${D}${sysconfdir}/ppp/chatscripts/learn-quectel-chat-disconnect
+            ${D}${sysconfdir}/ppp/chatscripts/
     }
 
     FILES:${PN} += "${sysconfdir}/ppp"
@@ -8846,7 +8812,7 @@ ifup_wifi_ap 最小 unified diff：
     - MYIR 的 LICENSE 文本写的是 “This package is provided under the LGPLv2
       license.”，但 recipe 声明 LICENSE = "MIT"；首次同步保持原样，
       合规修正（LICENSE 与文本统一）作为后续单独提交；
-    - 使用方式变成：pppd call learn-quectel-dial。
+    - 使用方式：pppd call quectel-dial（保持 MYIR 原名）。
 
 操作步骤 4：验证：
     cd ~/project/learn
@@ -8855,11 +8821,11 @@ ifup_wifi_ap 最小 unified diff：
     bitbake ppp-quectel-learn
     find tmp/work/*/ppp-quectel-learn/*/image/etc/ppp -type f
 
-期望：/etc/ppp/peers/learn-quectel-dial、/etc/ppp/chatscripts/
-learn-quectel-chat-connect、/etc/ppp/chatscripts/learn-quectel-chat-disconnect；
-dial 文件里的 connect/disconnect 指向新文件名。
+期望：/etc/ppp/peers/quectel-dial、/etc/ppp/chatscripts/quectel-chat-connect、
+/etc/ppp/chatscripts/quectel-chat-disconnect；dial 文件里的 connect/disconnect
+指向原名。
 
-    本节流程：复制 MYIR ppp-quectel → 改 dial/chat 路径 → 写 recipe（RDEPENDS ppp）→ 构建验证。
+    本节流程：复制 MYIR ppp-quectel → 修正 chat 脚本注释路径 → 写 recipe（RDEPENDS ppp）→ 构建验证。
 
 
 #### 5.2.3 autorun-script-learn
@@ -9751,8 +9717,8 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
        /usr/bin/ifup_wifi_sta 本身无 myir 前缀，保持原名）：
            /etc/myir_hostapd.conf       -> /etc/learn_hostapd.conf
            /etc/myir_udhcpd.conf        -> /etc/learn_udhcpd.conf
-           /etc/ppp/peers/quectel-dial  -> /etc/ppp/peers/learn-quectel-dial
-           /etc/ppp/chatscripts/quectel-chat-* -> learn-quectel-chat-*
+           /etc/ppp/peers/quectel-dial 保持原名
+           /etc/ppp/chatscripts/quectel-chat-* 保持原名
            /usr/bin/autorun.sh          -> /usr/bin/learn-autorun.sh
            autorun.service              -> learn-autorun.service
            /etc/myir-swupdate.sh        -> /etc/learn-swupdate.sh
@@ -10759,7 +10725,7 @@ fac-burn-learn.service 创建命令：
        "$ROOTFS/usr/bin/learn-autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
        "$ROOTFS/usr/bin/learn_uart_test" "$ROOTFS/usr/bin/learn_watchdog_test" \
        "$ROOTFS/etc/learn_hostapd.conf" "$ROOTFS/etc/learn_udhcpd.conf" \
-       "$ROOTFS/etc/ppp/peers/learn-quectel-dial" \
+       "$ROOTFS/etc/ppp/peers/quectel-dial" \
        "$ROOTFS/etc/learn_test/learn_audio_play" \
        "$ROOTFS/usr/share/learn/Music/song.mp3"
 
@@ -11398,8 +11364,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     /usr/share/myir/Music/                          /usr/share/learn/Music/
     myir_hostapd.conf / myir_udhcpd.conf            /etc/learn_hostapd.conf /etc/learn_udhcpd.conf
     ifup_wifi_ap / ifup_wifi_sta                    保持原名（/usr/bin/ifup_wifi_ap、ifup_wifi_sta）
-    quectel-dial / quectel-chat-connect/-disconnect /etc/ppp/peers/learn-quectel-dial、
-                                                    /etc/ppp/chatscripts/learn-quectel-chat-*
+    quectel-dial / quectel-chat-connect/-disconnect 保持原名（/etc/ppp/peers/quectel-dial、
+                                                    /etc/ppp/chatscripts/quectel-chat-*）
     fac-burn-emmc.service                           fac-burn-learn.service
     /root/burn_emmc.sh                              /root/fac-burn-learn.sh
     myir_lvgl / /usr/share/myir/lv_demos            /usr/bin/learn_lvgl、/usr/share/learn/lv_demos
@@ -11543,7 +11509,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     #    ifup_wifi_ap/ifup_wifi_sta 保留原名（无 myir 前缀），不算残留；
     #    除这些外不应有输出。
     grep -RIn --exclude-dir=.git \
-        -E 'myd-lmx9x-11x11|myir-image-(emmc|burn)|myir-fac-burn|myir-lvgl|myir-swupdate|/etc/myir_|(^|[^a-z-])quectel-dial|myir_audio_play|myir_camera_|myir_lvgl|/usr/share/myir' \
+        -E 'myd-lmx9x-11x11|myir-image-(emmc|burn)|myir-fac-burn|myir-lvgl|myir-swupdate|/etc/myir_|myir_audio_play|myir_camera_|myir_lvgl|/usr/share/myir' \
         ~/project/learn/sources/meta-imx/meta-learn \
         ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh \
         ~/project/learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
