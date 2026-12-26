@@ -8587,7 +8587,6 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
     cp "$src/myir_udhcpd.conf" "$dst/learn-udhcpd.conf"
     cp "$src/COPYING" "$dst/COPYING"
     chmod 0755 "$dst/learn-wifi-ap" "$dst/learn-wifi-sta"
-    # 复制/修改完成后按后面的 recipe 步骤生成 auto-wifi-learn.bb
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 auto-wifi/files/ifup_wifi_ap）：
 
@@ -8718,7 +8717,6 @@ learn-wifi-ap 最小 unified diff：
     cp "$src/quectel-chat-connect" "$dst/learn-quectel-chat-connect"
     cp "$src/quectel-chat-disconnect" "$dst/learn-quectel-chat-disconnect"
     cp "$src/LICENSE" "$dst/LICENSE"
-    # 复制/修改完成后按后面的 recipe 步骤生成 ppp-quectel-learn.bb
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 ppp-quectel/files/ 原文件）：
 
@@ -8879,7 +8877,6 @@ dial 文件里的 connect/disconnect 指向新文件名。
     cp "$src/autorun.sh" "$dst/learn-autorun.sh"
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
     chmod 0755 "$dst/learn-autorun.sh"
-    # 复制/修改完成后按后面的 recipe 步骤生成 autorun-script-learn.bb
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 autorun-script/files/ 原文件）：
 
@@ -9042,7 +9039,6 @@ MYIR 文档依据（为什么这些文件存在）：
     [Install]
     WantedBy=multi-user.target
     LEARN_EOF
-    # 复制/修改完成后按后面的 recipe 步骤生成 board-info-learn.bb
 
 操作步骤 2：修改复制后的文件内容（并与 learn-swupdate.service 对照）：
     1) board_part_info.conf -> learn-board-part-info.conf（内容不变）：
@@ -9318,7 +9314,6 @@ MYIR 文档依据（为什么这些文件存在）：
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/files
     dst=sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
     cp "$src/Makefile" "$src/uart_test.c" "$src/watchdog.c" "$dst/"
-    # 复制/修改完成后按后面的 recipe 步骤生成 myir-test-function-learn.bb
 
 操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 myir-test-function/files/Makefile）：
 
@@ -9459,7 +9454,6 @@ MYIR 文档依据（为什么这些文件存在）：
     cp "$src/usr/share/myir/song.wav" "$dst/usr/share/learn/Music/song.wav"
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
     chmod 0755 "$dst/etc/learn_test/learn_audio_play" "$dst/etc/learn_test/learn_camera_capture" "$dst/etc/learn_test/learn_camera_preview"
-    # 复制/修改完成后按后面的 recipe 步骤生成 myir-tools-learn.bb
 
 操作步骤 2：修改复制后的文件内容：
     1) 目录 files/myd-lmx9x-11x11/ 改名为
@@ -9599,7 +9593,6 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     cp "$src/fw_env.config.myd-lmx9x-11x11" \
        "$dst/fw_env.config.imx93-11x11-lpddr4x-evk-learn"
     chmod 0644 "$dst/fw_env.config.imx93-11x11-lpddr4x-evk-learn"
-    # 下面的创建命令会生成 uboot-env-learn.bb
 
 操作步骤 2：创建 recipe（复制执行）：
 
