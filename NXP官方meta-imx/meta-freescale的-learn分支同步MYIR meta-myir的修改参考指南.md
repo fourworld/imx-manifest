@@ -643,7 +643,7 @@ recipe/bbappend/layer 会看不懂。
                     （只有将来需要 kernel source patch 时才建此目录）
 
         recipes-connectivity/
-            auto-wifi-learn/
+            auto-wifi/
                 auto-wifi-learn.bb
                 files/
                     ifup_wifi_ap
@@ -8495,7 +8495,7 @@ MYIR 原 recipe（只读参考路径均在               新 recipe / PN        
 meta-myir-bsp/recipes-myir/ 或                 （包名）                    （PN = 文件名前缀）
 meta-myir-bsp/recipes-bsp/）
 ---------------------------------------------  --------------------------  ---------------------------------------------
-auto-wifi                                      auto-wifi-learn             recipes-connectivity/auto-wifi-learn/
+auto-wifi                                      auto-wifi-learn             recipes-connectivity/auto-wifi/
 ppp-quectel                                    ppp-quectel-learn           recipes-connectivity/ppp-quectel-learn/
 autorun-script                                 autorun-script-learn        recipes-core/autorun-script-learn/
 board-info                                     board-info-learn            recipes-core/board-info-learn/
@@ -8567,19 +8567,19 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
 官方对应：无（纯 MYIR 私有脚本/配置）。
 
 新文件：
-    meta-learn/recipes-connectivity/auto-wifi-learn/auto-wifi-learn.bb
-    meta-learn/recipes-connectivity/auto-wifi-learn/files/ifup_wifi_ap
-    meta-learn/recipes-connectivity/auto-wifi-learn/files/ifup_wifi_sta
-    meta-learn/recipes-connectivity/auto-wifi-learn/files/learn-hostapd.conf
-    meta-learn/recipes-connectivity/auto-wifi-learn/files/learn-udhcpd.conf
-    meta-learn/recipes-connectivity/auto-wifi-learn/files/COPYING
+    meta-learn/recipes-connectivity/auto-wifi/auto-wifi-learn.bb
+    meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_ap
+    meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_sta
+    meta-learn/recipes-connectivity/auto-wifi/files/learn-hostapd.conf
+    meta-learn/recipes-connectivity/auto-wifi/files/learn-udhcpd.conf
+    meta-learn/recipes-connectivity/auto-wifi/files/COPYING
 
 操作步骤 1：复制 MYIR 文件（ifup_wifi_ap/ifup_wifi_sta 保持原名，其余改名；在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
+    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/files
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/files
-    dst=sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/files
     cp "$src/ifup_wifi_ap" "$dst/ifup_wifi_ap"
     cp "$src/ifup_wifi_sta" "$dst/ifup_wifi_sta"
     cp "$src/myir_hostapd.conf" "$dst/learn-hostapd.conf"
@@ -8619,8 +8619,8 @@ ifup_wifi_ap 最小 unified diff：
 操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn
-    cat > sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/auto-wifi-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi
+    cat > sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/auto-wifi-learn.bb <<'LEARN_EOF'
     SUMMARY = "Auto wifi ap and sta"
     DESCRIPTION = "Script to connect wifi sta and ap for learn boards"
     LICENSE = "MIT"
@@ -9800,7 +9800,7 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 ##### 5.3.4 删除 recipe/files（确认没有其他 recipe require 它）
 
         cd ~/project/learn/sources/meta-imx
-        git rm -r meta-learn/recipes-connectivity/auto-wifi-learn
+        git rm -r meta-learn/recipes-connectivity/auto-wifi
         # 其他 recipe 换成 5.1 总表对应的 recipes-* 路径；
         # 如果该 recipe 有配套的 service/config 在别处，也一并删除
 
@@ -11458,7 +11458,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
                                                     meta-learn/recipes-bsp/fac-burn-learn/...
                                                     meta-learn/recipes-core/board-info-learn/...
                                                     meta-learn/recipes-core/autorun-script-learn/...
-                                                    meta-learn/recipes-connectivity/auto-wifi-learn/...
+                                                    meta-learn/recipes-connectivity/auto-wifi/...
                                                     meta-learn/recipes-connectivity/ppp-quectel-learn/...
                                                     meta-learn/recipes-devtools/myir-test-function-learn/...
                                                     meta-learn/recipes-graphics/lvgl-demo-learn/...
