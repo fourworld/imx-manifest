@@ -8755,14 +8755,16 @@ ifup_wifi_ap 最小 unified diff：
 
     --- quectel-dial
     +++ quectel-dial
-    @@ -1,4 +1,4 @@
+    @@ -1,5 +1,5 @@
     -# /etc/ppp/peers/quectel-dial
     -# Usage:root>pppd call quectel-pppd
     +# /etc/ppp/peers/learn-quectel-dial
     +# Usage:root>pppd call learn-quectel-dial
      #Modem path, like /dev/ttyUSB3,/dev/ttyACM0, depend on your module, default path is /dev/ttyUSB3
      /dev/ttyUSB3 115200
-    @@ -9,8 +9,8 @@
+
+    @@ -8,10 +8,10 @@
+     user "card" password "card"
 
      # The chat script, customize your APN in this file
     -connect 'chat -s -v -f /etc/ppp/chatscripts/quectel-chat-connect'
@@ -8773,29 +8775,35 @@ ifup_wifi_ap 最小 unified diff：
     +disconnect 'chat -s -v -f /etc/ppp/chatscripts/learn-quectel-chat-disconnect'
 
      # Hide password in debug messages
-    @@ -23,5 +23,5 @@
+     hide-password
+
+    @@ -22,7 +22,7 @@
+     # Debug info from pppd
      debug
      logfile
     -/var/log/quectel-dial.log
     +/var/log/learn-quectel-dial.log
 
      # If you want to use the HSDPA link as your gateway
+     defaultroute
 
     --- quectel-chat-connect
     +++ quectel-chat-connect
-    @@ -1,3 +1,3 @@
+    @@ -1,4 +1,4 @@
     -# /etc/ppp/peers/quectel-chat-connect
     +# /etc/ppp/chatscripts/learn-quectel-chat-connect
      ABORT "BUSY"
      ABORT "NO CARRIER"
+     ABORT "NO DIALTONE"
 
     --- quectel-chat-disconnect
     +++ quectel-chat-disconnect
-    @@ -1,3 +1,3 @@
+    @@ -1,4 +1,4 @@
     -# /etc/ppp/peers/quectel-chat-disconnect
     +# /etc/ppp/chatscripts/learn-quectel-chat-disconnect
      ABORT "ERROR"
      ABORT "NO DIALTONE"
+     SAY "\nSending break to the modem\n"
 
 操作步骤 3：创建 recipe（复制执行）：
 
@@ -8907,11 +8915,15 @@ autorun.service 最小 unified diff：
 
     --- autorun.service
     +++ autorun.service
-    @@ -5,5 +5,5 @@
+    @@ -4,7 +4,7 @@
+
      [Service]
      Type=oneshot
     -ExecStart=/usr/bin/autorun.sh
     +ExecStart=/usr/bin/learn-autorun.sh
+
+
+     [Install]
 
 操作步骤 3：创建 recipe（复制执行）：
 
@@ -9099,32 +9111,40 @@ MYIR 文档依据（为什么这些文件存在）：
 
            --- myir-swupdate.sh
            +++ learn-swupdate.sh
-           @@ -1,4 +1,4 @@
-            #!/bin/sh
+           @@ -1,5 +1,5 @@
+           -#!/bin/sh
            -. /etc/board_part_info.conf
+           +#!/bin/bash
            +. /etc/learn-board-part-info.conf
             echo EMMC_DEV ${EMMC_DEV}
             echo SD_DEV ${SD_DEV}
-           @@ -55,5 +55,5 @@
+            echo ROOTFS_A_PART=${ROOTFS_A_PART}
+           @@ -54,14 +54,14 @@
+                    case "$part_num" in
                     ${ROOTFS_A_PART})
-                        echo "rootfs A part"
-           -            cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
-           +            cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
+                            echo "rootfs A part"
+           -                cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
+           +                cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
             SWUPDATE_ARGS="-v -d -uhttp://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu -e stable,dualA_to_dualB"
             SWUPDATE_WEBSERVER_ARGS=""
-           @@ -62,5 +62,5 @@
+            EOF
+                    ;;
                     ${ROOTFS_B_PART})
                             echo "rootfs B part"
-           -            cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
-           +            cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
+           -                cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
+           +                cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
             SWUPDATE_ARGS="-v -d -uhttp://192.168.40.241/myir_1.0_LF_v6.12.49_2.1.0_singlecopy_emmc_image_20260415_sign.swu -e stable,dualB_to_dualA"
             SWUPDATE_WEBSERVER_ARGS=""
-           @@ -72,5 +72,5 @@
+            EOF
+           @@ -71,7 +71,7 @@
+                            exit 1
                     esac
 
-           -    cat /etc/swupdate/conf.d/99-myir-swupdate.conf
-           +    cat /etc/swupdate/conf.d/99-learn-swupdate.conf
+           -        cat /etc/swupdate/conf.d/99-myir-swupdate.conf
+           +        cat /etc/swupdate/conf.d/99-learn-swupdate.conf
             }
+
+
 
        SWUPDATE_ARGS 中的 URL 和 -e 模式保持 MYIR 原文
        （http://192.168.40.241/myir_1.0_..._sign.swu）：
@@ -9348,7 +9368,8 @@ MYIR 文档依据（为什么这些文件存在）：
 
         --- Makefile
         +++ Makefile
-        @@ -2,12 +2,12 @@
+        @@ -1,14 +1,14 @@
+         CC ?= gcc
          CFLAGS += -I.
 
         -TARGETS = watchdog_test uart_test
@@ -9481,7 +9502,8 @@ MYIR 文档依据（为什么这些文件存在）：
        learn_audio_play 最小 unified diff：
            --- myir_audio_play
            +++ learn_audio_play
-           @@ -7,8 +7,8 @@
+           @@ -6,10 +6,10 @@
+
             case $choice in
                 1)
            -        gst-play-1.0 /usr/share/myir/Music/song.mp3
@@ -9492,6 +9514,7 @@ MYIR 文档依据（为什么这些文件存在）：
            +        gst-play-1.0 /usr/share/learn/Music/song.wav
                     ;;
                 *)
+                    echo "Invalid choice."
     3) etc/myir_test/myir_camera_capture -> etc/learn_test/learn_camera_capture
        内容不变（没有 myir 路径）。
     4) etc/myir_test/myir_camera_preview -> etc/learn_test/learn_camera_preview
