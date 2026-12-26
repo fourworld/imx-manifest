@@ -7146,6 +7146,25 @@ simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加
 ### 4.8 systemd-config-learn.bb（独立配方，不改 systemd_%.bbappend）
 
 
+本节 recipe 同时包含三部分配置：看门狗 drop-in、NTP drop-in、触摸屏 udev
+规则。其中 `99-learn-touchscreen.rules` 仅用于触摸屏设备：它为匹配
+`ID_INPUT_TOUCHSCREEN=1` 的输入设备创建固定符号链接
+`/dev/input/touchscreen0`，供触摸应用/tslib/LVGL 等使用，不负责加载触摸驱动。
+
+如果系统不使用屏幕或没有触摸屏，可以跳过触摸屏规则部分：
+
+    - 不创建 meta-learn/recipes-core/systemd/files/99-learn-touchscreen.rules；
+    - 同时从 systemd-config-learn.bb 的 SRC_URI、do_install() 和 FILES:${PN}
+      中删除 99-learn-touchscreen.rules 对应的三处引用；
+    - 只保留 10-learn-watchdog.conf 和 10-learn-ntp.conf（看门狗和 NTP
+      仍按本节配置）；
+    - 4.8.3 中检查 99-learn-touchscreen.rules 和 /dev/input/touchscreen0
+      的步骤跳过即可。
+
+注意不要只删除文件却保留 recipe 里的引用，否则 BitBake 会因找不到
+file://99-learn-touchscreen.rules 而失败。
+
+
 #### 4.8.1 官方和 MYIR 怎么做
 
 
