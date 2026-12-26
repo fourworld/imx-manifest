@@ -7341,7 +7341,7 @@ MYIR 在动态层新增了：
     行号  操作  内容
     ----  ----  ---------------------------------------------------------------
     2 后  添加  COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
-    3     修改  # v4.4.0 -> # v4.8.0
+    3     保留  # v4.4.0（SRCREV 与 meta-arm 4.4.0 相同，不改注释）
     4     不变  SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
 
 最小 unified diff：
@@ -7352,8 +7352,7 @@ MYIR 在动态层新增了：
      require recipes-security/optee/optee-examples.inc
 
     +COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
-    -# v4.4.0
-    +# v4.8.0
+     # v4.4.0
      SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
 
 说明：
