@@ -7082,7 +7082,8 @@ simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加
 
     位置            操作        内容
     --------------- ----------- ------------------------------------------------
-    第 59 行之后    添加 11 行  在 metric=10 之后增加按接口设置 metric 的 case：
+    第 59 行之后    添加 12 行  在 metric=10 之后先加注释，再增加按接口设置 metric 的 case：
+                                    # 按接口配置默认优先级
                                     case "$interface" in
                                         eth*)  metric=10 ;;
                                         wlan0) metric=20 ;;
@@ -7094,10 +7095,11 @@ simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加
 
     --- sources/poky/meta/recipes-core/busybox/files/simple.script
     +++ sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
-    @@ -57,6 +57,17 @@
+    @@ -57,6 +57,18 @@
                         fi
 
                         metric=10
+    +                   # 按接口配置默认优先级
     +                   case "$interface" in
     +                       eth*)
     +                           metric=10
