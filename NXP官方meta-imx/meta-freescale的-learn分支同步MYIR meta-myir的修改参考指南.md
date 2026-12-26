@@ -491,7 +491,7 @@ recipe/bbappend/layer 会看不懂。
         myir-swupdate.service           learn-swupdate.service
         myir-swupdate.sh                learn-swupdate.sh
         99-myir-swupdate.conf           99-learn-swupdate.conf
-        board_part_info.conf            learn-board-part-info.conf
+        board_part_info.conf            保持原名（无 myir 前缀）
         swupdate cfg/pem/defconfig      见第 4.11 节
 
     固定契约文件名例外（不要随意改，否则要和 SWUpdate/官方接口同步改）：
@@ -518,8 +518,7 @@ recipe/bbappend/layer 会看不懂。
         myir_camera_capture    -> learn_camera_capture
         myir_camera_preview    -> learn_camera_preview
         myir_lvgl              -> learn_lvgl
-        uart_test              -> learn_uart_test
-        watchdog_test          -> learn_watchdog_test
+        uart_test / watchdog_test -> 保持原名（无 myir 前缀，运行时也用原名）
     改名必须同步 recipe 的 install 路径、脚本内部引用和 service 的
     ExecStart；完整表见附录 A。不要再使用 myir_/myir- 前缀的新文件名。
 
@@ -8839,7 +8838,7 @@ ifup_wifi_ap 最小 unified diff：
 是否必需：
     可选；不是系统启动必需组件。
 删减影响：
-    删除后不会安装 learn-autorun.service/learn-autorun.sh；从
+    删除后不会安装 autorun.service/autorun.sh；从
     core-image-learn 的 IMAGE_INSTALL 去掉 autorun-script-learn 即可。
 
 来源（只读）：
@@ -8865,33 +8864,10 @@ ifup_wifi_ap 最小 unified diff：
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
     chmod 0755 "$dst/autorun.sh"
 
-操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 autorun-script/files/ 原文件）：
+MYIR 源文件不需要修改：autorun.service 的 ExecStart 已是
+/usr/bin/autorun.sh，autorun.sh 内容不变；直接按原名安装。
 
-    文件                  行号  操作   原文 -> 修改后
-    --------------------- ----- ------ ----------------------------------------------
-    autorun.service       7     修改   ExecStart=/usr/bin/autorun.sh
-                                      -> ExecStart=/usr/bin/learn-autorun.sh
-                                      （After=psplash-quit.service、Type=oneshot、
-                                        WantedBy=multi-user.target 不变）
-    autorun.sh            -     不变   内容不变（仅 export 两行并 echo；安装时改名为
-                                        /usr/bin/learn-autorun.sh）
-    licenses/GPL-2        -     不变   内容不变（当前是 LICENSE = "GPL-2.0-only" 一行）
-
-autorun.service 最小 unified diff：
-
-    --- autorun.service
-    +++ autorun.service
-    @@ -4,7 +4,7 @@
-
-     [Service]
-     Type=oneshot
-    -ExecStart=/usr/bin/autorun.sh
-    +ExecStart=/usr/bin/learn-autorun.sh
-
-
-     [Install]
-
-操作步骤 3：创建 recipe（复制执行）：
+操作步骤 2：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script
@@ -8920,44 +8896,44 @@ autorun.service 最小 unified diff：
         install -d ${D}${bindir}
 
         install -m 0644 ${S}/autorun.service \
-            ${D}${systemd_system_unitdir}/learn-autorun.service
-        install -m 0755 ${S}/autorun.sh ${D}${bindir}/learn-autorun.sh
+            ${D}${systemd_system_unitdir}/autorun.service
+        install -m 0755 ${S}/autorun.sh ${D}${bindir}/autorun.sh
     }
 
     FILES:${PN} += " \
-        ${systemd_system_unitdir}/learn-autorun.service \
+        ${systemd_system_unitdir}/autorun.service \
     "
 
     SYSTEMD_PACKAGES = "${PN}"
-    SYSTEMD_SERVICE:${PN} = "learn-autorun.service"
+    SYSTEMD_SERVICE:${PN} = "autorun.service"
     SYSTEMD_AUTO_ENABLE = "enable"
     LEARN_EOF
 
 说明：
     - 占位脚本只 echo 一行；需要自动运行命令时在 files/autorun.sh 里追加
-      （安装后为 /usr/bin/learn-autorun.sh）；
+      （安装后为 /usr/bin/autorun.sh）；
     - MYIR 原 recipe 声明 GPL-2.0-or-later，而许可文件内容是
       “LICENSE = "GPL-2.0-only"”；首次同步保持原样，后续单独修正。
 
-操作步骤 4：验证：
+操作步骤 3：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e autorun-script-learn | grep -E '^PN=|^SYSTEMD_SERVICE'
     bitbake autorun-script-learn
     find tmp/work/*/autorun-script-learn/*/image -type f
 
-期望：/lib/systemd/system/learn-autorun.service（或 usr/lib/systemd/system，
-取决于 systemd_unitdir）、/usr/bin/learn-autorun.sh；service ExecStart 指向
-/usr/bin/learn-autorun.sh。
+期望：/lib/systemd/system/autorun.service（或 usr/lib/systemd/system，
+取决于 systemd_unitdir）、/usr/bin/autorun.sh；service ExecStart 指向
+/usr/bin/autorun.sh。
 
-    本节流程：复制 MYIR autorun 服务/脚本 → 改 ExecStart/文件名 → 写 recipe → 验证 service 安装。
+    本节流程：复制 MYIR autorun 服务/脚本（保持原名）→ 写 recipe → 验证 service 安装。
 
 
 #### 5.2.4 board-info-learn
 
 
 作用/应用场景：
-    安装 /etc/hwrevision、/etc/sw-versions、/etc/learn-board-part-info.conf
+    安装 /etc/hwrevision、/etc/sw-versions、/etc/board_part_info.conf
     和 /etc/learn-swupdate.sh（开机生成 SWUpdate conf.d 配置）；用于
     SWUpdate 硬件/版本校验和 A/B 启动槽切换。
 依赖：
@@ -9034,7 +9010,7 @@ MYIR 文档依据（为什么这些文件存在）：
     LEARN_EOF
 
 操作步骤 2：修改复制后的文件内容（并与 learn-swupdate.service 对照）：
-    1) board_part_info.conf（源文件名保持；安装为 /etc/learn-board-part-info.conf，内容不变）：
+    1) board_part_info.conf（源文件和安装名均保持 /etc/board_part_info.conf，内容不变）：
            EMMC_DEV=2
            SD_DEV=1
            ROOTFS_A_PART=2
@@ -9065,8 +9041,6 @@ MYIR 文档依据（为什么这些文件存在）：
            ----- ------ ---------------------------------------------------------
            1     修改   #!/bin/sh -> #!/bin/bash
                         （脚本用了 [[ =~ ]] bash 语法；同时 recipe 增加 RDEPENDS bash）
-           2     修改   . /etc/board_part_info.conf
-                        -> . /etc/learn-board-part-info.conf
            57    修改   cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
                         -> cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
            64    修改   同上（另一处分支）
@@ -9077,14 +9051,12 @@ MYIR 文档依据（为什么这些文件存在）：
 
            --- myir-swupdate.sh
            +++ learn-swupdate.sh
-           @@ -1,5 +1,5 @@
+           @@ -1,4 +1,4 @@
            -#!/bin/sh
-           -. /etc/board_part_info.conf
            +#!/bin/bash
-           +. /etc/learn-board-part-info.conf
+            . /etc/board_part_info.conf
             echo EMMC_DEV ${EMMC_DEV}
             echo SD_DEV ${SD_DEV}
-            echo ROOTFS_A_PART=${ROOTFS_A_PART}
            @@ -54,14 +54,14 @@
                     case "$part_num" in
                     ${ROOTFS_A_PART})
@@ -9162,7 +9134,7 @@ MYIR 文档依据（为什么这些文件存在）：
         install -m 0644 ${S}/sw-versions ${D}${sysconfdir}/sw-versions
         echo "${MACHINE} ${HW_MAJOR}.${HW_MINOR}" > ${D}${sysconfdir}/hwrevision
         install -m 0644 ${S}/board_part_info.conf \
-            ${D}${sysconfdir}/learn-board-part-info.conf
+            ${D}${sysconfdir}/board_part_info.conf
     }
 
     SYSTEMD_PACKAGES = "${PN}"
@@ -9179,7 +9151,7 @@ MYIR 文档依据（为什么这些文件存在）：
     /etc/swupdate.cfg
     /etc/swu_public.pem
     /etc/swupdate/conf.d/   （运行时 learn-swupdate.sh 生成 99-learn-swupdate.conf）
-    /etc/learn-board-part-info.conf 是 MYIR 私有的新文件名（按规则改 learn）
+    /etc/board_part_info.conf 保持 MYIR 原名（无 myir 前缀）
     /etc/learn-swupdate.sh 是 MYIR 私有脚本的新路径（按规则改 learn）
 
 操作步骤 4：验证：
@@ -9190,13 +9162,13 @@ MYIR 文档依据（为什么这些文件存在）：
     find tmp/work/*/board-info-learn/*/image -type f
     cat tmp/work/*/board-info-learn/*/image/etc/hwrevision
     cat tmp/work/*/board-info-learn/*/image/etc/sw-versions
-    cat tmp/work/*/board-info-learn/*/image/etc/learn-board-part-info.conf
+    cat tmp/work/*/board-info-learn/*/image/etc/board_part_info.conf
     grep -n 'learn-swupdate\|99-learn' tmp/work/*/board-info-learn/*/image/etc/learn-swupdate.sh
 
 期望：
     image 中有 /etc/hwrevision（内容 imx93-11x11-lpddr4x-evk-learn 1.0）、
-    /etc/sw-versions、/etc/learn-board-part-info.conf、/etc/learn-swupdate.sh；
-    service 为 learn-swupdate.service；脚本中 . /etc/learn-board-part-info.conf
+    /etc/sw-versions、/etc/board_part_info.conf、/etc/learn-swupdate.sh；
+    service 为 learn-swupdate.service；脚本中 . /etc/board_part_info.conf
     且输出路径 99-learn-swupdate.conf。
 
     本节流程：复制 MYIR board-info 脚本/配置 → 改名并修正 swupdate 服务 → 写 recipe 安装 hwrevision/sw-versions/分区信息 → 验证。
@@ -9287,14 +9259,14 @@ MYIR 文档依据（为什么这些文件存在）：
 
 
 作用/应用场景：
-    编译 learn_uart_test、learn_watchdog_test 测试工具，用于串口和
+    编译 uart_test、watchdog_test 测试工具，用于串口和
     看门狗功能验证。
 依赖：
     C 编译器/原生构建环境；设备端直接运行测试二进制。
 是否必需：
     可选，调试/验收工具；量产最小镜像可去掉。
 删减影响：
-    删除后 /usr/bin/learn_uart_test、learn_watchdog_test 不可用；
+    删除后 /usr/bin/uart_test、watchdog_test 不可用；
     从 core-image-learn 的 IMAGE_INSTALL 去掉该包并删除 recipe。
 
 来源（只读）：
@@ -9317,46 +9289,10 @@ MYIR 文档依据（为什么这些文件存在）：
     dst=sources/meta-imx/meta-learn/recipes-devtools/myir-test-function/files
     cp "$src/Makefile" "$src/uart_test.c" "$src/watchdog.c" "$dst/"
 
-操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 myir-test-function/files/Makefile）：
+MYIR 源文件不需要修改：Makefile 目标名和 uart_test.c/watchdog.c
+直接使用原名。
 
-    文件        行号  操作   原文 -> 修改后
-    ----------- ----- ------ -------------------------------------------------------
-    Makefile    4     修改   TARGETS = watchdog_test uart_test
-                              -> TARGETS = learn_watchdog_test learn_uart_test
-                8     修改   watchdog_test: watchdog.o
-                              -> learn_watchdog_test: watchdog.o
-                11    修改   uart_test: uart_test.o
-                              -> learn_uart_test: uart_test.o
-    uart_test.c -     不变   内容不变（C 源码里没有 myir 命名）
-    watchdog.c  -     不变   内容不变（C 源码里没有 myir 命名）
-
-    Makefile 的最小 unified diff（保留 Makefile 命令行前面的 TAB，不要用空格！）：
-
-        --- Makefile
-        +++ Makefile
-        @@ -1,14 +1,14 @@
-         CC ?= gcc
-         CFLAGS += -I.
-
-        -TARGETS = watchdog_test uart_test
-        +TARGETS = learn_watchdog_test learn_uart_test
-
-         all: $(TARGETS)
-
-        -watchdog_test: watchdog.o
-        +learn_watchdog_test: watchdog.o
-                $(CC) -o $@ $^ $(LDFLAGS)
-
-        -uart_test: uart_test.o
-        +learn_uart_test: uart_test.o
-                $(CC) -o $@ $^ $(LDFLAGS)
-
-         %.o: %.c
-
-    （diff 中 TAB 缩进按 8 个空格展示；编辑 Makefile 时命令行前必须保留
-    真正的 TAB，否则 make 会报 missing separator。）
-
-操作步骤 3：创建 recipe（复制执行）：
+操作步骤 2：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function
@@ -9384,29 +9320,29 @@ MYIR 文档依据（为什么这些文件存在）：
 
     do_install() {
         install -d ${D}${bindir}
-        install -m 0755 ${S}/learn_uart_test ${D}${bindir}/learn_uart_test
-        install -m 0755 ${S}/learn_watchdog_test ${D}${bindir}/learn_watchdog_test
+        install -m 0755 ${S}/uart_test ${D}${bindir}/uart_test
+        install -m 0755 ${S}/watchdog_test ${D}${bindir}/watchdog_test
     }
 
     FILES:${PN} += " \
-        ${bindir}/learn_uart_test \
-        ${bindir}/learn_watchdog_test \
+        ${bindir}/uart_test \
+        ${bindir}/watchdog_test \
     "
     LEARN_EOF
 
-说明：可执行文件名按规则改为 learn_uart_test / learn_watchdog_test；
-测试命令名同步变化。
+说明：可执行文件名保持 MYIR 原名 uart_test / watchdog_test；
+Makefile 不需要修改。
 
-操作步骤 4：验证：
+操作步骤 3：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e myir-test-function-learn | grep -E '^PN=|^SRC_URI='
     bitbake myir-test-function-learn
     find tmp/work/*/myir-test-function-learn/*/image -type f
 
-期望：/usr/bin/learn_uart_test、/usr/bin/learn_watchdog_test 存在。
+期望：/usr/bin/uart_test、/usr/bin/watchdog_test 存在。
 
-    本节流程：复制 MYIR uart/watchdog 测试源码 → 改 Makefile 目标名 → 写 recipe → 验证生成 learn_uart_test/learn_watchdog_test。
+    本节流程：复制 MYIR uart/watchdog 测试源码（保持原名）→ 写 recipe → 验证生成 uart_test/watchdog_test。
 
 
 #### 5.2.7 myir-tools-learn
@@ -9697,7 +9633,7 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 以下不是独立 recipe，但和上面的 recipe 一起工作：
 
     1) 分区/启动槽一致性：
-       board-info-learn 的 learn-board-part-info.conf
+       board-info-learn 的 board_part_info.conf
            ROOTFS_A_PART=2、ROOTFS_B_PART=4
        udev mount.sh 的过滤规则
            dualA 忽略 p3/p4，dualB 忽略 p1/p2
@@ -9719,19 +9655,19 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
            /etc/myir_udhcpd.conf        -> /etc/learn_udhcpd.conf
            /etc/ppp/peers/quectel-dial 保持原名
            /etc/ppp/chatscripts/quectel-chat-* 保持原名
-           /usr/bin/autorun.sh          -> /usr/bin/learn-autorun.sh
-           autorun.service              -> learn-autorun.service
+           /usr/bin/autorun.sh          保持原名
+           autorun.service              保持原名
            /etc/myir-swupdate.sh        -> /etc/learn-swupdate.sh
            myir-swupdate.service        -> learn-swupdate.service
            /etc/swupdate/conf.d/99-myir-swupdate.conf -> 99-learn-swupdate.conf
-           /etc/board_part_info.conf    -> /etc/learn-board-part-info.conf
+           /etc/board_part_info.conf    保持原名
            /etc/myir_test/              -> /etc/learn_test/
            myir_audio_play              -> learn_audio_play
            myir_camera_capture/preview  -> learn_camera_capture/preview
            /usr/share/myir/Music/       -> /usr/share/learn/Music/
            myir_lvgl                    -> learn_lvgl
            /usr/share/myir/lv_demos     -> /usr/share/learn/lv_demos
-           uart_test / watchdog_test    -> learn_uart_test / learn_watchdog_test
+           uart_test / watchdog_test    保持原名
            /root/burn_emmc.sh           -> /root/fac-burn-learn.sh
            fac-burn-emmc.service        -> fac-burn-learn.service
        固定契约路径（不改名，只改内容）：
@@ -9797,7 +9733,7 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
         - 删 optee-examples-learn 时清空或调整 core-image-learn 的 OPTEE_TEST；
         - 删 swupdate 配置/board-info-learn 时同时清空 SWUPDATE 变量、
           删除 swupdate append，并确认不再需要 /etc/hwrevision、
-          /etc/sw-versions、/etc/learn-board-part-info.conf；
+          /etc/sw-versions、/etc/board_part_info.conf；
         - 删 uboot-env-learn 时确认不再使用 fw_printenv/fw_setenv 和
           SWUpdate bootenv，并同步裁剪 libubootenv 等包；
         - 删 cst-signing-tools-learn 时确认 UBOOT_SIGN_ENABLE=0、
@@ -10500,7 +10436,7 @@ fac-burn-learn.service 创建命令：
         core-image-burn-learn-${MACHINE}.rootfs.ext4 和 imx-boot；
         rootfs 中固定契约文件存在：/etc/swupdate.cfg、/etc/swu_public.pem、
         /etc/hwrevision、/etc/sw-versions、/etc/fw_env.config、
-        /etc/learn-board-part-info.conf、/etc/learn-swupdate.sh；
+        /etc/board_part_info.conf、/etc/learn-swupdate.sh；
         fac-burn-learn 安装成功，BURN_SCRIPT 指向
         burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh（默认单分区）。
 
@@ -10704,7 +10640,7 @@ fac-burn-learn.service 创建命令：
        "$ROOTFS/etc/swupdate.cfg" \
        "$ROOTFS/etc/swu_public.pem" \
        "$ROOTFS/etc/fw_env.config" \
-       "$ROOTFS/etc/learn-board-part-info.conf" \
+       "$ROOTFS/etc/board_part_info.conf" \
        "$ROOTFS/etc/learn-swupdate.sh" \
        "$ROOTFS/etc/systemd/system.conf.d/10-learn-watchdog.conf" \
        "$ROOTFS/etc/systemd/timesyncd.conf.d/10-learn-ntp.conf" \
@@ -10713,17 +10649,17 @@ fac-burn-learn.service 创建命令：
     cat "$ROOTFS/etc/hwrevision"
     cat "$ROOTFS/etc/sw-versions"
     cat "$ROOTFS/etc/swupdate.cfg"
-    cat "$ROOTFS/etc/learn-board-part-info.conf"
+    cat "$ROOTFS/etc/board_part_info.conf"
     cat "$ROOTFS/lib/systemd/system/learn-swupdate.service" \
         "$ROOTFS/usr/lib/systemd/system/learn-swupdate.service" 2>/dev/null
     cat "$ROOTFS/lib/systemd/system/fac-burn-learn.service" \
         "$ROOTFS/usr/lib/systemd/system/fac-burn-learn.service" 2>/dev/null
     cat "$ROOTFS/etc/udhcpc.d/50default" | grep -n 'metric\|SBIN_DIR\|sbin'
-    cat "$ROOTFS/etc/learn-swupdate.sh" | grep -n 'learn-board-part-info\|99-learn'
+    cat "$ROOTFS/etc/learn-swupdate.sh" | grep -n 'board_part_info\|99-learn'
     ls "$ROOTFS/root/fac-burn-learn.sh" "$ROOTFS/root/mfgimage" 2>/dev/null
     ls "$ROOTFS/usr/bin/ifup_wifi_ap" "$ROOTFS/usr/bin/ifup_wifi_sta" \
-       "$ROOTFS/usr/bin/learn-autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
-       "$ROOTFS/usr/bin/learn_uart_test" "$ROOTFS/usr/bin/learn_watchdog_test" \
+       "$ROOTFS/usr/bin/autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
+       "$ROOTFS/usr/bin/uart_test" "$ROOTFS/usr/bin/watchdog_test" \
        "$ROOTFS/etc/learn_hostapd.conf" "$ROOTFS/etc/learn_udhcpd.conf" \
        "$ROOTFS/etc/ppp/peers/quectel-dial" \
        "$ROOTFS/etc/learn_test/learn_audio_play" \
@@ -10734,10 +10670,10 @@ fac-burn-learn.service 创建命令：
     /etc/sw-versions 三行 bootloader/rootfs/imx-boot 1.0；
     /etc/swupdate.cfg 是 learn 版本（public-key-file、loglevel=4、syslog=true、
     no-reinstalling="1.0"）；
-    /etc/learn-board-part-info.conf 四行 EMMC_DEV=2/SD_DEV=1/ROOTFS_A_PART=2/
+    /etc/board_part_info.conf 四行 EMMC_DEV=2/SD_DEV=1/ROOTFS_A_PART=2/
     ROOTFS_B_PART=4；
     50default 中 metric 逻辑存在且无字面量 /SBIN_DIR/；
-    learn-swupdate.sh 引用 /etc/learn-board-part-info.conf 和
+    learn-swupdate.sh 引用 /etc/board_part_info.conf 和
     99-learn-swupdate.conf；
     legacy myir 名称的运行时文件不存在（myir-swupdate.sh、
     /etc/board_part_info.conf、myir_lvgl 等）。
@@ -10761,8 +10697,8 @@ fac-burn-learn.service 创建命令：
     # 功能测试（按镜像实际软件）：
     /etc/learn_test/learn_audio_play
     /etc/learn_test/learn_camera_preview
-    learn_uart_test --help
-    learn_watchdog_test --help
+    uart_test --help
+    watchdog_test --help
     learn_lvgl   # 若有显示环境
     ifup_wifi_ap / ifup_wifi_sta
 
@@ -11356,9 +11292,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 
     MYIR 旧文件/路径                               learn 新文件/路径
     ----------------------------------------------  ----------------------------------------------
-    autorun.service / autorun.sh                    learn-autorun.service / learn-autorun.sh
+    autorun.service / autorun.sh                    保持原名
     myir-swupdate.service / myir-swupdate.sh        learn-swupdate.service / learn-swupdate.sh
-    /etc/board_part_info.conf                       /etc/learn-board-part-info.conf
+    /etc/board_part_info.conf                       保持原名
     /etc/myir_test/                                 /etc/learn_test/
     myir_audio_play / myir_camera_*                  learn_audio_play / learn_camera_*
     /usr/share/myir/Music/                          /usr/share/learn/Music/
@@ -11369,9 +11305,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     fac-burn-emmc.service                           fac-burn-learn.service
     /root/burn_emmc.sh                              /root/fac-burn-learn.sh
     myir_lvgl / /usr/share/myir/lv_demos            /usr/bin/learn_lvgl、/usr/share/learn/lv_demos
-    uart_test / watchdog_test                       /usr/bin/learn_uart_test /usr/bin/learn_watchdog_test
+    uart_test / watchdog_test                       保持原名（/usr/bin/uart_test /usr/bin/watchdog_test）
     /etc/swupdate/conf.d/99-myir-swupdate.conf      /etc/swupdate/conf.d/99-learn-swupdate.conf
-    /etc/board_part_info.conf                       /etc/learn-board-part-info.conf
+    /etc/board_part_info.conf                       保持原名
 
     /etc/hwrevision、/etc/sw-versions、/etc/swupdate.cfg、/etc/swu_public.pem、
     /etc/fw_env.config、/etc/udhcpc.d/50default、/etc/u-boot-imx-initial-env、
