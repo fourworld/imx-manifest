@@ -477,7 +477,7 @@ recipe/bbappend/layer 会看不懂。
         auto-wifi                       auto-wifi-learn
         autorun-script                  autorun-script-learn
         ppp-quectel                     ppp-quectel-learn
-        myir-test-function              myir-test-function-learn
+        myir-test-function              test-function-learn
         myir-tools                      learn-tools
         myir-lvgl                       lvgl-demo-learn
         uboot-env                       uboot-env-learn
@@ -660,8 +660,8 @@ recipe/bbappend/layer 会看不懂。
                     LICENSE
 
         recipes-devtools/
-            myir-test-function/
-                myir-test-function-learn_1.0.bb
+            test-function/
+                test-function-learn_1.0.bb
                 files/
                     Makefile
                     uart_test.c
@@ -8363,7 +8363,7 @@ auto-wifi-learn           Wi-Fi AP/STA 脚本和配置           有 Wi-Fi 才�
                                                                              配置和镜像包
 ppp-quectel-learn         Quectel 4G PPP 拨号               用 4G 模块才保留  删时同时清理 ppp 依赖和镜像包
 lvgl-demo-learn           LVGL 示例程序                     可选              可从主镜像去掉，不影响启动
-myir-test-function-learn  uart_test/watchdog_test 测试工具   可选/调试用       量产最小镜像可删
+test-function-learn  uart_test/watchdog_test 测试工具   可选/调试用       量产最小镜像可删
 learn-tools          MYIR 测试脚本、音视频示例          可选              含大音频文件，可按文件裁剪；
                                                                              可删镜像包和 recipe
 cst-signing-tools-learn   CST 4.0.1、密钥/证书、CSF         可选/默认跳过     仅安全启动签名时保留；默认
@@ -8390,7 +8390,7 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
     默认跳过（后续安全启动再补）：
         cst-signing-tools-learn（4.10）、imx-boot 安全启动签名（4.12）
     可选示例/测试/工具：
-        autorun-script-learn、lvgl-demo-learn、myir-test-function-learn、
+        autorun-script-learn、lvgl-demo-learn、test-function-learn、
         learn-tools
     仅烧录镜像：
         fac-burn-learn
@@ -8407,7 +8407,7 @@ autorun-script                                 autorun-script-learn        recip
 board-info                                     board-info-learn            recipes-core/board-info/
 myir-fac-burn                                  fac-burn-learn              recipes-bsp/fac-burn/
 myir-lvgl                                      lvgl-demo-learn             recipes-graphics/lvgl-demo/
-myir-test-function                             myir-test-function-learn    recipes-devtools/myir-test-function/
+myir-test-function                             test-function-learn    recipes-devtools/test-function/
 myir-tools                                     learn-tools            recipes-support/learn-tools/
 uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env/
 cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools/
@@ -9201,7 +9201,7 @@ MYIR 文档依据（为什么这些文件存在）：
     本节流程：复制/改名 recipes 和源码地址 → 写 lvgl-demo-learn_1.0.bb → 构建验证。
 
 
-#### 5.2.6 myir-test-function-learn
+#### 5.2.6 test-function-learn
 
 
 作用/应用场景：
@@ -9222,17 +9222,17 @@ MYIR 文档依据（为什么这些文件存在）：
 官方对应：无（MYIR 板级串口/看门狗测试工具，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-devtools/myir-test-function/myir-test-function-learn_1.0.bb
-    meta-learn/recipes-devtools/myir-test-function/files/Makefile
-    meta-learn/recipes-devtools/myir-test-function/files/uart_test.c
-    meta-learn/recipes-devtools/myir-test-function/files/watchdog.c
+    meta-learn/recipes-devtools/test-function/test-function-learn_1.0.bb
+    meta-learn/recipes-devtools/test-function/files/Makefile
+    meta-learn/recipes-devtools/test-function/files/uart_test.c
+    meta-learn/recipes-devtools/test-function/files/watchdog.c
 
 操作步骤 1：复制 MYIR 文件（在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function/files
+    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/test-function/files
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/files
-    dst=sources/meta-imx/meta-learn/recipes-devtools/myir-test-function/files
+    dst=sources/meta-imx/meta-learn/recipes-devtools/test-function/files
     cp "$src/Makefile" "$src/uart_test.c" "$src/watchdog.c" "$dst/"
 
 MYIR 源文件不需要修改：Makefile 目标名和 uart_test.c/watchdog.c
@@ -9241,8 +9241,8 @@ MYIR 源文件不需要修改：Makefile 目标名和 uart_test.c/watchdog.c
 操作步骤 2：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function
-    cat > sources/meta-imx/meta-learn/recipes-devtools/myir-test-function/myir-test-function-learn_1.0.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/test-function
+    cat > sources/meta-imx/meta-learn/recipes-devtools/test-function/test-function-learn_1.0.bb <<'LEARN_EOF'
     SUMMARY = "UART and Watchdog test applications for learn boards"
     DESCRIPTION = "Simple UART and watchdog test programs for RS232/RS485 and watchdog testing"
     LICENSE = "MIT"
@@ -9282,9 +9282,9 @@ Makefile 不需要修改。
 操作步骤 3：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e myir-test-function-learn | grep -E '^PN=|^SRC_URI='
-    bitbake myir-test-function-learn
-    find tmp/work/*/myir-test-function-learn/*/image -type f
+    bitbake -e test-function-learn | grep -E '^PN=|^SRC_URI='
+    bitbake test-function-learn
+    find tmp/work/*/test-function-learn/*/image -type f
 
 期望：/usr/bin/uart_test、/usr/bin/watchdog_test 存在。
 
@@ -9960,7 +9960,7 @@ MYIR 的 myir-image-emmc.bb 在：
         autorun-script-learn \
         ppp \
         ppp-quectel-learn \
-        myir-test-function-learn \
+        test-function-learn \
         ${SWUPDATE} \
         ${OPTEE_TEST} \
         lvgl-demo-learn \
@@ -10000,7 +10000,7 @@ MYIR 的 myir-image-emmc.bb 在：
        :remove 去掉。
     5) 新增包列表中名字全部是 learn 版本：
        auto-wifi-learn、autorun-script-learn、ppp-quectel-learn、
-       myir-test-function-learn、lvgl-demo-learn、learn-tools、
+       test-function-learn、lvgl-demo-learn、learn-tools、
        board-info-learn、uboot-env-learn、systemd-config-learn、
        optee-examples-learn；recipe 必须按第五章/4.8/5.2.10 创建好，
        否则 rootfs 阶段会报 Nothing PROVIDES。
@@ -10584,7 +10584,7 @@ fac-burn-learn.service 创建命令：
     # 期望：每个目标都能看到实现中列出的官方 append 以及 meta-learn 的 append。
 
     # 3) 新 recipe 是否存在
-    bitbake-layers show-recipes | grep -E 'core-image-(learn|burn-learn)|systemd-config-learn|board-info-learn|fac-burn-learn|auto-wifi-learn|ppp-quectel-learn|autorun-script-learn|learn-tools|lvgl-demo-learn|myir-test-function-learn|uboot-env-learn|cst-signing-tools-learn|optee-examples-learn'
+    bitbake-layers show-recipes | grep -E 'core-image-(learn|burn-learn)|systemd-config-learn|board-info-learn|fac-burn-learn|auto-wifi-learn|ppp-quectel-learn|autorun-script-learn|learn-tools|lvgl-demo-learn|test-function-learn|uboot-env-learn|cst-signing-tools-learn|optee-examples-learn'
     # 期望：全部列出，且核心/镜像 recipe 来源为 meta-learn。
 
     # 4) 关键变量最终值
@@ -11040,7 +11040,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         optee-examples-learn 写成 optee-examples；
         uboot-env-learn 写成 uboot-env；
         board-info-learn / fac-burn-learn / auto-wifi-learn 等写旧名；
-        learn-tools / myir-test-function-learn / lvgl-demo-learn 写旧名。
+        learn-tools / test-function-learn / lvgl-demo-learn 写旧名。
     处理：严格按第五章（5.1/5.2/5.2.11）同步 recipe 文件名/PN、IMAGE_INSTALL、RDEPENDS。
 
 14) systemd-config-learn 的 drop-in 没生效
