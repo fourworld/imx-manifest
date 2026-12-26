@@ -8996,6 +8996,7 @@ MYIR 文档依据（为什么这些文件存在）：
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
     cp "$src/myir-swupdate.sh" "$dst/learn-swupdate.sh"
     chmod 0755 "$dst/learn-swupdate.sh"
+    chmod 0644 "$dst/board_part_info.conf" "$dst/sw-versions" "$dst/licenses/GPL-2"
     cat > "$dst/learn-swupdate.service" <<'LEARN_EOF'
     [Unit]
     Description=Learn SWUpdate configuration service
@@ -9011,6 +9012,7 @@ MYIR 文档依据（为什么这些文件存在）：
     [Install]
     WantedBy=multi-user.target
     LEARN_EOF
+    chmod 0644 "$dst/learn-swupdate.service"
 
 操作步骤 2：修改复制后的文件内容（并与 learn-swupdate.service 对照）：
     1) board_part_info.conf（源文件和安装名均保持 /etc/board_part_info.conf，内容不变）：
@@ -9044,6 +9046,7 @@ MYIR 文档依据（为什么这些文件存在）：
            ----- ------ ---------------------------------------------------------
            1     修改   #!/bin/sh -> #!/bin/bash
                         （脚本用了 [[ =~ ]] bash 语法；同时 recipe 增加 RDEPENDS bash）
+           25    清理   行尾空格（local current_rootfs="$1" 后多余空格）
            57    修改   cat > /etc/swupdate/conf.d/99-myir-swupdate.conf << 'EOF'
                         -> cat > /etc/swupdate/conf.d/99-learn-swupdate.conf << 'EOF'
            58    修改   SWUPDATE_ARGS URL：
@@ -9065,7 +9068,28 @@ MYIR 文档依据（为什么这些文件存在）：
             . /etc/board_part_info.conf
             echo EMMC_DEV ${EMMC_DEV}
             echo SD_DEV ${SD_DEV}
-           @@ -54,15 +54,15 @@
+           @@ -18,11 +18,10 @@
+                            fi
+                    done
+
+           -
+            }
+
+            check_need_replace_env() {
+           -    local current_rootfs="$1"
+           +    local current_rootfs="$1"
+
+                if [[ -z "$current_rootfs" ]]; then
+                    current_rootfs=$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline)
+           @@ -44,7 +43,6 @@
+                fi
+            }
+
+           -
+            function_on_different_part()
+            {
+                    part_num=${current_rootfs##*p}
+           @@ -54,15 +52,15 @@
                     case "$part_num" in
                     ${ROOTFS_A_PART})
                             echo "rootfs A part"
@@ -9085,7 +9109,7 @@ MYIR 文档依据（为什么这些文件存在）：
             SWUPDATE_WEBSERVER_ARGS=""
             EOF
                     ;;
-           @@ -71,7 +71,7 @@
+           @@ -71,13 +69,11 @@
                             exit 1
                     esac
 
@@ -9093,7 +9117,13 @@ MYIR 文档依据（为什么这些文件存在）：
            +        cat /etc/swupdate/conf.d/99-learn-swupdate.conf
             }
 
+           -
+            check_root_part_cmdline
 
+            check_need_replace_env
+
+            function_on_different_part
+           -
 
        SWUPDATE_ARGS 的 URL 修改为本地 OTA 服务器和实际编译镜像名：
        http://192.168.10.2/core-image-learn-imx93-11x11-lpddr4x-evk-learn.rootfs.swu
@@ -9103,7 +9133,8 @@ MYIR 文档依据（为什么这些文件存在）：
        hardware-compatibility 要与新 MACHINE（/etc/hwrevision 内容）一致。
        其余函数（check_root_part_cmdline、check_need_replace_env、
        function_on_different_part）保持不变。
-       （diff 中 TAB 缩进按 8 个空格展示；修改时只替换上表列出的字符串，
+       （diff 中 TAB 缩进按 8 个空格展示；复制后同时清理行尾空白和连续
+         多余空行，文件末尾保留单个换行；修改时只替换上表列出的字符串，
          不要改动其它缩进。）
     5) hwrevision 占位空文件不再需要单独放入 SRC_URI；recipe 直接在 do_install
        里 echo "${MACHINE} ${HW_MAJOR}.${HW_MINOR}" > ${D}${sysconfdir}/hwrevision。
