@@ -8407,13 +8407,13 @@ autorun-script                                 autorun-script-learn        recip
 board-info                                     board-info-learn            recipes-core/board-info/
 myir-fac-burn                                  fac-burn-learn              recipes-bsp/fac-burn/
 myir-lvgl                                      lvgl-demo-learn             recipes-graphics/lvgl-demo/
-myir-test-function                             test-function-learn    recipes-devtools/test-function/
-myir-tools                                     tools-learn            recipes-support/tools/
+myir-test-function                             test-function-learn         recipes-devtools/test-function/
+myir-tools                                     tools-learn                 recipes-support/tools/
 uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env/
 cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools/
 optee-examples (MYIR 4.8.0 / meta-arm 4.4.0)   optee-examples-learn (4.4.0) recipes-security/optee/
-systemd 配置（官方 systemd append 改造而来）   systemd-config-learn         recipes-core/systemd/
-swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 PN）     recipes-support/swupdate/
+systemd 配置（官方 systemd append 改造而来）     systemd-config-learn        recipes-core/systemd/
+swupdate 配置（官方 recipe 扩展）               swupdate（保持官方 PN）       recipes-support/swupdate/
 
 其中 fac-burn-learn 在第六章 6.3 已给完整内容，cst-signing-tools-learn 在
 4.10，optee-examples-learn 在本章 5.2.10，systemd-config-learn 在 4.8，
