@@ -430,7 +430,7 @@ recipe/bbappend/layer 会看不懂。
 
     所有 ${MACHINE} 自动派生的路径/内容同步变化：
         - fw_env.config.${MACHINE}
-        - learn-tools/files/${MACHINE}/
+        - tools/files/${MACHINE}/
         - burn_emmc_${MACHINE}.sh / _dual.sh
         - /etc/hwrevision 内容 <MACHINE> 1.0
         - 镜像/rootfs 部署文件名 ...-${MACHINE}.rootfs.ext4
@@ -478,7 +478,7 @@ recipe/bbappend/layer 会看不懂。
         autorun-script                  autorun-script-learn
         ppp-quectel                     ppp-quectel-learn
         myir-test-function              test-function-learn
-        myir-tools                      learn-tools
+        myir-tools                      tools-learn
         myir-lvgl                       lvgl-demo-learn
         uboot-env                       uboot-env-learn
         cst-signing-tools               cst-signing-tools-learn
@@ -672,8 +672,8 @@ recipe/bbappend/layer 会看不懂。
                 lvgl-demo-learn_1.0.bb
 
         recipes-support/
-            learn-tools/
-                learn-tools.bb
+            tools/
+                tools-learn.bb
                 files/
                     imx93-11x11-lpddr4x-evk-learn/
                         etc/learn_test/learn_audio_play
@@ -704,7 +704,7 @@ recipe/bbappend/layer 会看不懂。
       不需要自己加 _1.0；本文给出的文件名就是最终文件名。
     - 所有 recipes-*/配方目录/ 下都使用 files/ 子目录存放源文件；
       FILESEXTRAPATHS:prepend := "${THISDIR}/files:" 与这个结构配套。
-    - 只有 learn-tools 因为文件按 ${MACHINE} 选择，保留
+    - 只有 tools-learn 因为文件按 ${MACHINE} 选择，保留
       files/${MACHINE}/ 这一层目录。
 
 ### 1.4 验收口径
@@ -2192,7 +2192,7 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
         fw_env.config.myd-lmx9x-11x11                fw_env.config.imx93-11x11-lpddr4x-evk-learn
         burn_emmc_myd-lmx9x-11x11.sh                 burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
         burn_emmc_myd-lmx9x-11x11_dual.sh            burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
-        myir-tools/files/myd-lmx9x-11x11/            learn-tools/files/imx93-11x11-lpddr4x-evk-learn/
+        myir-tools/files/myd-lmx9x-11x11/            tools/files/imx93-11x11-lpddr4x-evk-learn/
         /etc/hwrevision: myd-lmx9x-11x11 1.0         /etc/hwrevision: imx93-11x11-lpddr4x-evk-learn 1.0
         .swu 的 hardware-compatibility 旧 MACHINE     新 MACHINE（重新生成 .swu）
         /root/burn_emmc.sh                           /root/fac-burn-learn.sh
@@ -8364,7 +8364,7 @@ auto-wifi-learn           Wi-Fi AP/STA 脚本和配置           有 Wi-Fi 才�
 ppp-quectel-learn         Quectel 4G PPP 拨号               用 4G 模块才保留  删时同时清理 ppp 依赖和镜像包
 lvgl-demo-learn           LVGL 示例程序                     可选              可从主镜像去掉，不影响启动
 test-function-learn  uart_test/watchdog_test 测试工具   可选/调试用       量产最小镜像可删
-learn-tools          MYIR 测试脚本、音视频示例          可选              含大音频文件，可按文件裁剪；
+tools-learn          MYIR 测试脚本、音视频示例          可选              含大音频文件，可按文件裁剪；
                                                                              可删镜像包和 recipe
 cst-signing-tools-learn   CST 4.0.1、密钥/证书、CSF         可选/默认跳过     仅安全启动签名时保留；默认
                           签名材料                                          secure-boot 关闭，非签名最小系统
@@ -8391,7 +8391,7 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
         cst-signing-tools-learn（4.10）、imx-boot 安全启动签名（4.12）
     可选示例/测试/工具：
         autorun-script-learn、lvgl-demo-learn、test-function-learn、
-        learn-tools
+        tools-learn
     仅烧录镜像：
         fac-burn-learn
 
@@ -8408,7 +8408,7 @@ board-info                                     board-info-learn            recip
 myir-fac-burn                                  fac-burn-learn              recipes-bsp/fac-burn/
 myir-lvgl                                      lvgl-demo-learn             recipes-graphics/lvgl-demo/
 myir-test-function                             test-function-learn    recipes-devtools/test-function/
-myir-tools                                     learn-tools            recipes-support/learn-tools/
+myir-tools                                     tools-learn            recipes-support/tools/
 uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env/
 cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools/
 optee-examples (MYIR 4.8.0 / meta-arm 4.4.0)   optee-examples-learn (4.4.0) recipes-security/optee/
@@ -9291,7 +9291,7 @@ Makefile 不需要修改。
     本节流程：复制 MYIR uart/watchdog 测试源码（保持原名）→ 写 recipe → 验证生成 uart_test/watchdog_test。
 
 
-#### 5.2.7 learn-tools
+#### 5.2.7 tools-learn
 
 
 作用/应用场景：
@@ -9303,7 +9303,7 @@ Makefile 不需要修改。
     可选，演示用途；量产通常裁剪或删除大音频。
 删减影响：
     删除后 /etc/learn_test/ 脚本和 /usr/share/learn/Music/ 示例资源
-    不存在；可从 core-image-learn 去掉 learn-tools，再按需删除
+    不存在；可从 core-image-learn 去掉 tools-learn，再按需删除
     recipe/files 或只保留脚本、删音频文件。
 
 来源（只读）：
@@ -9315,8 +9315,8 @@ Makefile 不需要修改。
 官方对应：无（MYIR 私有测试脚本/音视频示例，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-support/learn-tools/learn-tools.bb
-    meta-learn/recipes-support/learn-tools/files/imx93-11x11-lpddr4x-evk-learn/
+    meta-learn/recipes-support/tools/tools-learn.bb
+    meta-learn/recipes-support/tools/files/imx93-11x11-lpddr4x-evk-learn/
         etc/learn_test/learn_audio_play
         etc/learn_test/learn_camera_capture
         etc/learn_test/learn_camera_preview
@@ -9327,11 +9327,11 @@ Makefile 不需要修改。
 操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-support/learn-tools/files/imx93-11x11-lpddr4x-evk-learn/etc/learn_test \
-             sources/meta-imx/meta-learn/recipes-support/learn-tools/files/imx93-11x11-lpddr4x-evk-learn/usr/share/learn/Music \
-             sources/meta-imx/meta-learn/recipes-support/learn-tools/files/imx93-11x11-lpddr4x-evk-learn/licenses
+    mkdir -p sources/meta-imx/meta-learn/recipes-support/tools/files/imx93-11x11-lpddr4x-evk-learn/etc/learn_test \
+             sources/meta-imx/meta-learn/recipes-support/tools/files/imx93-11x11-lpddr4x-evk-learn/usr/share/learn/Music \
+             sources/meta-imx/meta-learn/recipes-support/tools/files/imx93-11x11-lpddr4x-evk-learn/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-tools/files/myd-lmx9x-11x11
-    dst=sources/meta-imx/meta-learn/recipes-support/learn-tools/files/imx93-11x11-lpddr4x-evk-learn
+    dst=sources/meta-imx/meta-learn/recipes-support/tools/files/imx93-11x11-lpddr4x-evk-learn
     cp "$src/etc/myir_test/myir_audio_play" "$dst/etc/learn_test/learn_audio_play"
     cp "$src/etc/myir_test/myir_camera_capture" "$dst/etc/learn_test/learn_camera_capture"
     cp "$src/etc/myir_test/myir_camera_preview" "$dst/etc/learn_test/learn_camera_preview"
@@ -9373,8 +9373,8 @@ Makefile 不需要修改。
 操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-support/learn-tools
-    cat > sources/meta-imx/meta-learn/recipes-support/learn-tools/learn-tools.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-support/tools
+    cat > sources/meta-imx/meta-learn/recipes-support/tools/tools-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn audio and camera test utilities"
     DESCRIPTION = "Learn audio/camera test scripts and sample media files"
     LICENSE = "GPL-2.0-only"
@@ -9429,9 +9429,9 @@ Makefile 不需要修改。
 操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e learn-tools | grep -E '^PN=|^FILESEXTRAPATHS=|^PACKAGE_ARCH='
-    bitbake learn-tools
-    find tmp/work/*/learn-tools/*/image -type f | sort
+    bitbake -e tools-learn | grep -E '^PN=|^FILESEXTRAPATHS=|^PACKAGE_ARCH='
+    bitbake tools-learn
+    find tmp/work/*/tools-learn/*/image -type f | sort
 
 期望：/etc/learn_test/learn_audio_play、learn_camera_capture、
 learn_camera_preview、/usr/share/learn/Music/song.mp3、song.wav。
@@ -9747,11 +9747,11 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        - ppp-quectel-learn LICENSE 声明与 LICENSE 文本统一；
        - autorun-script-learn LICENSE 声明与许可文件统一；
        - auto-wifi-learn COPYING 文本与 MIT 声明统一；
-       - board-info-learn/learn-tools 以及（未跳过 4.10 时）
+       - board-info-learn/tools-learn 以及（未跳过 4.10 时）
          cst-signing-tools-learn 的 licenses/GPL-2 文本内容合规整理；
        - learn-swupdate.sh 中 URL/版本号参数化；
        - fac-burn-learn 脚本 faild 拼写、双分区 check_rootfs 比较完善；
-       - learn-tools 大音频裁剪；
+       - tools-learn 大音频裁剪；
        - 各私有脚本中的 bashism/可移植性整理。
 
     本节流程：每个私有 recipe 先看作用/依赖/删减影响，再按来源、改名、创建命令实现；可按 5.1 总表裁剪。
@@ -9964,7 +9964,7 @@ MYIR 的 myir-image-emmc.bb 在：
         ${SWUPDATE} \
         ${OPTEE_TEST} \
         lvgl-demo-learn \
-        learn-tools \
+        tools-learn \
         board-info-learn \
         systemd-config-learn \
     "
@@ -10000,7 +10000,7 @@ MYIR 的 myir-image-emmc.bb 在：
        :remove 去掉。
     5) 新增包列表中名字全部是 learn 版本：
        auto-wifi-learn、autorun-script-learn、ppp-quectel-learn、
-       test-function-learn、lvgl-demo-learn、learn-tools、
+       test-function-learn、lvgl-demo-learn、tools-learn、
        board-info-learn、uboot-env-learn、systemd-config-learn、
        optee-examples-learn；recipe 必须按第五章/4.8/5.2.10 创建好，
        否则 rootfs 阶段会报 Nothing PROVIDES。
@@ -10584,7 +10584,7 @@ fac-burn-learn.service 创建命令：
     # 期望：每个目标都能看到实现中列出的官方 append 以及 meta-learn 的 append。
 
     # 3) 新 recipe 是否存在
-    bitbake-layers show-recipes | grep -E 'core-image-(learn|burn-learn)|systemd-config-learn|board-info-learn|fac-burn-learn|auto-wifi-learn|ppp-quectel-learn|autorun-script-learn|learn-tools|lvgl-demo-learn|test-function-learn|uboot-env-learn|cst-signing-tools-learn|optee-examples-learn'
+    bitbake-layers show-recipes | grep -E 'core-image-(learn|burn-learn)|systemd-config-learn|board-info-learn|fac-burn-learn|auto-wifi-learn|ppp-quectel-learn|autorun-script-learn|tools-learn|lvgl-demo-learn|test-function-learn|uboot-env-learn|cst-signing-tools-learn|optee-examples-learn'
     # 期望：全部列出，且核心/镜像 recipe 来源为 meta-learn。
 
     # 4) 关键变量最终值
@@ -10902,11 +10902,11 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
        提交（每个问题一个提交，不要混入首次同步）：
            - ppp-quectel-learn / autorun-script-learn / auto-wifi-learn
              LICENSE 声明与文本统一；
-           - board-info-learn / cst-signing-tools-learn / learn-tools 的
+           - board-info-learn / cst-signing-tools-learn / tools-learn 的
              license 文本整理；
            - learn-swupdate.sh URL/版本号参数化；
            - fac-burn-learn 脚本拼写和双分区检查完善；
-           - learn-tools 大音频裁剪；
+           - tools-learn 大音频裁剪；
            - 各私有 shell 脚本 bashism/可移植性整理。
 
 推荐提交历史（每个阶段一个提交，便于后续 rebase 和 range-diff）：
@@ -10998,7 +10998,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 8) MACHINE 改名后残留旧名字
     检查并替换的位置：
         fw_env.config.${MACHINE} 实际文件名
-        learn-tools/files/imx93-11x11-lpddr4x-evk-learn/
+        tools/files/imx93-11x11-lpddr4x-evk-learn/
         burn_emmc_imx93-11x11-lpddr4x-evk-learn*.sh
         /etc/hwrevision 内容（recipe 自动用 ${MACHINE} 生成）
         .swu 的 hardware-compatibility 字段
@@ -11040,7 +11040,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         optee-examples-learn 写成 optee-examples；
         uboot-env-learn 写成 uboot-env；
         board-info-learn / fac-burn-learn / auto-wifi-learn 等写旧名；
-        learn-tools / test-function-learn / lvgl-demo-learn 写旧名。
+        tools-learn / test-function-learn / lvgl-demo-learn 写旧名。
     处理：严格按第五章（5.1/5.2/5.2.11）同步 recipe 文件名/PN、IMAGE_INSTALL、RDEPENDS。
 
 14) systemd-config-learn 的 drop-in 没生效
@@ -11144,8 +11144,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     - learn-crts-key.tar.gz 含私钥和 key_pass.txt，不能推送到公开远端；
       量产换自己的 NXP CST PKI（量产另章说明，学习流程不涉及 fuse/OTP
       烧写）。
-    - learn-tools 含约 17MB 音频文件；生产裁剪作为后续提交。
-    - ppp/auto-wifi/autorun/board-info/cst/learn-tools 的 LICENSE 声明与文本
+    - tools-learn 含约 17MB 音频文件；生产裁剪作为后续提交。
+    - ppp/auto-wifi/autorun/board-info/cst/tools-learn 的 LICENSE 声明与文本
       不一致，按 5.2.11 作为单独修正提交。
 
 25) 官方升级后 append/recipe 失效
