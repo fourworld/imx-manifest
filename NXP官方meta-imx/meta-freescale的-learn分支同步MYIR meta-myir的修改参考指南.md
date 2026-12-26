@@ -8615,7 +8615,8 @@ ifup_wifi_ap 最小 unified diff：
     +DHCP_FILE=/etc/learn_udhcpd.conf
     +HOSTAPD_FILE=/etc/learn_hostapd.conf
 
-
+    以上只列 /etc 路径差异；同时清理行尾空白，把连续多个空行压缩为 1 个，
+    文件末尾保留单个换行（不改变脚本逻辑）。
 
 操作步骤 3：创建 recipe（复制执行）：
 
