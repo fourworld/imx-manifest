@@ -155,7 +155,7 @@
        含：阶段 2/3、4.9/4.10、4.11、4.12 的验证/提交和本章总结
     五、MYIR 私有 recipe 的作用、必要性与移植
        5.1 作用/必要性/删减总表；5.2 详细内容；5.3 如何删减；
-       5.4 不复制原则；5.5 阶段 4 验证/提交和本章总结
+       5.4 不复制原则
     六、新镜像与 factory burn
        6.1 core-image-learn；6.2 core-image-burn-learn；6.3 fac-burn-learn
        含：阶段 5/6 的完整构建、验证、提交和本章总结
@@ -8551,8 +8551,8 @@ learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn �
       复制本地文件，直接从“操作步骤 1：创建 recipe”开始；
     - 5.2.4 board-info-learn 的 learn-swupdate.service 在步骤 1 用 heredoc
       创建，步骤 2 对照其内容并修改 learn-swupdate.sh，其余文件从 MYIR 复制；
-    - 5.2.9 cst-signing-tools-learn、5.2.10 optee-examples-learn 的完整
-      文件在 4.10、4.9 已给出，这里不重复操作步骤。
+    - 5.2.9 cst-signing-tools-learn 的完整文件在 4.10 已给出；
+      optee-examples-learn 的完整文件见 4.9，这里不重复操作步骤。
 
 
 #### 5.2.1 auto-wifi-learn
@@ -9649,27 +9649,6 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     本节流程：默认跳过；需要安全启动签名时按 4.10 创建 CST/密钥/CSF recipe 并部署到 cst-signing-learn；学习流程只构建，不烧写 fuse/OTP。
 
 
-#### 5.2.10 optee-examples-learn
-
-
-作用/应用场景：
-    基于 meta-arm 的 optee-examples.inc 构建 learn 版本 OP-TEE 示例
-    程序，用于 OP-TEE 功能验证。
-依赖：
-    meta-arm 层、OP-TEE 相关组件；core-image-learn 通过 OPTEE_TEST
-    变量控制是否加入镜像。
-是否必需：
-    可选，仅 OP-TEE 示例/测试需要；不启用 OPTEE 时可以不保留。
-删减影响：
-    删除后 core-image-learn 的 OPTEE_TEST 中不能包含
-    optee-examples-learn（可清空 OPTEE_TEST 或去掉该包）；同时删除
-    recipe 和对应配置即可。详细内容见 4.9。
-
-见 4.9（recipe 完整内容与验证）。
-
-    本节流程：按 4.9 创建 optee-examples-learn_4.8.0.bb；可选加入 OPTEE_TEST；构建验证。
-
-
 #### 5.2.11 运行时联动与修正记录
 
 
@@ -9838,50 +9817,6 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 
     本节约定：只保留必要 recipe、脚本、配置和 license；不复制 MYIR recipes-myir 目录壳和废弃文件。
 
-
-### 5.5 本章流程、验证与提交总结
-
-
-    本章流程：
-        5.1 用总表判断每个私有 recipe 的作用、必要性和删减影响
-        → 5.2 按需创建/复制各 recipe
-        → 5.3 如需裁剪，按步骤删除 recipe、镜像包和联动配置
-        → 5.4 遵守不复制原则。
-        本章负责的 8 个私有 recipe：auto-wifi-learn、ppp-quectel-learn、
-        autorun-script-learn、board-info-learn、lvgl-demo-learn、
-        myir-test-function-learn、myir-tools-learn、uboot-env-learn；
-        systemd-config-learn 在第 4.8（默认只 watchdog/NTP，触摸屏规则可选），
-        optee recipe 在第 4.9，cst recipe 在第 4.10（默认跳过），fac-burn 在
-        第 6 章，swupdate 配置在第 4.11，imx-boot 签名 append 在第 4.12
-        （默认跳过）。
-
-    本章验证：
-        cd ~/project/learn
-        . setup-environment build-learn
-        bitbake-layers show-recipes | grep -E 'auto-wifi-learn|board-info-learn|myir-tools-learn|lvgl-demo-learn|ppp-quectel-learn|uboot-env-learn|myir-test-function-learn|autorun-script-learn'
-        bitbake -p
-        bitbake auto-wifi-learn autorun-script-learn board-info-learn \
-                lvgl-demo-learn myir-test-function-learn myir-tools-learn \
-                ppp-quectel-learn uboot-env-learn
-        期望：每个 recipe 可解析、可编译；如按 5.3 删减了某个 recipe，
-        则确认 IMAGE_INSTALL 中已移除对应包，且 rootfs 不再引用其脚本/服务。
-        fac-burn-learn 的完整构建放到第 6 章末尾。
-
-    提交：
-        cd ~/project/learn/sources/meta-imx
-        git add meta-learn/recipes-connectivity meta-learn/recipes-core/autorun-script \
-                meta-learn/recipes-core/board-info \
-                meta-learn/recipes-graphics meta-learn/recipes-devtools \
-                meta-learn/recipes-support/myir-tools \
-                meta-learn/recipes-bsp/uboot-env
-        git commit -m "learn: add learn-specific private recipes"
-        # 如按 5.3 裁剪过，commit message 写明删减内容，并单独提交；
-        # known 遗留问题（license 文本、URL 参数化、脚本拼写等）见 5.2.11，
-        # 首次同步验收通过后再单独修正，不要混入本提交。
-
-    下一章：
-        第 6 章创建 core-image-learn、core-image-burn-learn 和 fac-burn-learn，
-        并完成完整镜像构建与阶段 5/6 验证。
 
 ## 六、新镜像与 factory burn 配方
 
