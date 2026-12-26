@@ -615,7 +615,7 @@ recipe/bbappend/layer 会看不懂。
                     csf_linux_hdmi_img.txt
                     csf_linux_lvds_img.txt
                     csf_linux_rgb_img.txt
-            cst-signing-tools-learn/            （可选，默认跳过）
+            cst-signing-tools/                  （可选，默认跳过）
                 cst-signing-tools-learn.bb
                 files/
                     learn-crts-key.tar.gz
@@ -628,7 +628,7 @@ recipe/bbappend/layer 会看不懂。
                     csf_linux_lvds_img.txt
                     csf_linux_rgb_img.txt
                     licenses/GPL-2
-            fac-burn-learn/
+            fac-burn/
                 fac-burn-learn.bb
                 files/
                     fac-burn-learn.service
@@ -2315,10 +2315,10 @@ meta-imx-bsp/recipes-bsp/imx-mkimage/         直接改官方 imx-boot_1.0.bb，
 meta-imx-bsp/recipes-core/systemd/            改官方 systemd_%.bbappend 的      recipes-core/systemd/
   systemd_%.bbappend                          do_install 末尾写 system.conf/    systemd-config-learn.bb +
                                               udev rules/timesyncd.conf         files/10-learn-watchdog.conf 等
-meta-myir-bsp/recipes-myir/cst-signing-tools  新增独立 recipe                   recipes-bsp/cst-signing-tools-learn/
+meta-myir-bsp/recipes-myir/cst-signing-tools  新增独立 recipe                   recipes-bsp/cst-signing-tools/
 meta-arm/.../optee-examples_4.4.0.bb          在 dynamic-layers 新增 4.8.0      recipes-security/optee/
                                                                                  optee-examples-learn_4.8.0.bb
-（无官方 recipe）                              meta-myir-bsp/recipes-myir/...    recipes-*/*-learn/...（第五章）
+（无官方 recipe）                              meta-myir-bsp/recipes-myir/...    recipes-*/<family>/...（第五章，目录不含 -learn）
 （无官方 image）                              meta-myir-sdk/recipes-fsl/images  recipes-fsl/images/
                                                 myir-image-emmc.bb / burn.bb      core-image-learn.bb / burn-learn.bb
 
@@ -7390,7 +7390,7 @@ optee-examples-learn；PN=optee-examples-learn；构建成功。
 
 如果当前阶段先做无屏、非安全启动的最小系统，可以整体跳过本节：
 
-    - 不创建 meta-learn/recipes-bsp/cst-signing-tools-learn/；
+    - 不创建 meta-learn/recipes-bsp/cst-signing-tools/；
     - 不复制 learn-crts-key.tar.gz、csf_*.txt、Release_Notes.txt 等材料；
     - 不需要在 sources/meta-imx/.git/info/exclude 中添加 learn-crts-key.tar.gz；
     - 不做 4.10.3 的 recipe 解析/unpack/cst --version 验证。
@@ -7499,8 +7499,8 @@ recipe 关键点：
 
 
 新增：
-    meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb
-    meta-learn/recipes-bsp/cst-signing-tools-learn/files/
+    meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb
+    meta-learn/recipes-bsp/cst-signing-tools/files/
         learn-crts-key.tar.gz（从 crts-key.tar.gz 改名，内部顶层目录仍 crts-key/）
         csf_boot_image.txt
         csf_uboot_atf.txt
@@ -7515,8 +7515,8 @@ recipe 关键点：
 recipe 创建命令（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn
-    cat > sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools
+    cat > sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn CST signing tools and keys for i.MX AHAB"
     LICENSE = "GPL-2.0-only"
     LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=54859035e4a74627c5fc90dd17a62132"
@@ -7573,9 +7573,9 @@ recipe 创建命令（复制执行）：
 其余文件内容不变）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/files/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files
-    dst=sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/files
     cp "$src/crts-key.tar.gz" "$dst/learn-crts-key.tar.gz"
     cp "$src"/csf_*.txt "$src/Release_Notes.txt" \
        "$src/Software_Content_Register_CST.txt" "$dst/"
@@ -7588,14 +7588,14 @@ recipe 创建命令（复制执行）：
             cd ~/project/learn
             cd sources/meta-imx
             mkdir -p .git/info
-            echo 'meta-learn/recipes-bsp/cst-signing-tools-learn/files/learn-crts-key.tar.gz' >> .git/info/exclude
+            echo 'meta-learn/recipes-bsp/cst-signing-tools/files/learn-crts-key.tar.gz' >> .git/info/exclude
         该文件仍保留在工作区供 bitbake 使用，但 git status/add 会忽略它。
         提交 cst 相关内容时只显式 add recipe、txt 和 license：
             cd ~/project/learn
             cd sources/meta-imx
-            git add meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb \
-                    meta-learn/recipes-bsp/cst-signing-tools-learn/files/*.txt \
-                    meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses/GPL-2
+            git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
+                    meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
+                    meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
         提交前执行 git status --short，确认列表中没有 learn-crts-key.tar.gz。
 
 #### 4.10.3 怎么验证
@@ -8395,9 +8395,9 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         git add meta-learn/recipes-security
         git commit -m "learn: add optee examples learn recipe"
         # 可选：只有未跳过 4.10 时才提交 CST recipe/材料（私钥 tar 不能提交/推送）：
-        # git add meta-learn/recipes-bsp/cst-signing-tools-learn/cst-signing-tools-learn.bb \
-        #         meta-learn/recipes-bsp/cst-signing-tools-learn/files/*.txt \
-        #         meta-learn/recipes-bsp/cst-signing-tools-learn/files/licenses/GPL-2
+        # git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
+        #         meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
+        #         meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
         # git commit -m "learn: add cst signing tools recipe"
         git add meta-learn/recipes-support/swupdate
         git commit -m "learn: add SWUpdate config override and runtime files"
@@ -8499,12 +8499,12 @@ auto-wifi                                      auto-wifi-learn             recip
 ppp-quectel                                    ppp-quectel-learn           recipes-connectivity/ppp-quectel/
 autorun-script                                 autorun-script-learn        recipes-core/autorun-script/
 board-info                                     board-info-learn            recipes-core/board-info/
-myir-fac-burn                                  fac-burn-learn              recipes-bsp/fac-burn-learn/
+myir-fac-burn                                  fac-burn-learn              recipes-bsp/fac-burn/
 myir-lvgl                                      lvgl-demo-learn             recipes-graphics/lvgl-demo/
 myir-test-function                             myir-test-function-learn    recipes-devtools/myir-test-function/
 myir-tools                                     myir-tools-learn            recipes-support/myir-tools/
 uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env/
-cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools-learn/
+cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools/
 optee-examples (4.8.0, dynamic-layers)         optee-examples-learn        recipes-security/optee/
 systemd 配置（官方 systemd append 改造而来）   systemd-config-learn         recipes-core/systemd/
 swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 PN）     recipes-support/swupdate/
@@ -10256,18 +10256,18 @@ MYIR 的两份文档说明的是烧录操作流程，没有公开 burn_emmc_*.sh
 
 
 文件布局：
-    meta-learn/recipes-bsp/fac-burn-learn/fac-burn-learn.bb
-    meta-learn/recipes-bsp/fac-burn-learn/files/fac-burn-learn.service
-    meta-learn/recipes-bsp/fac-burn-learn/files/home/root/
+    meta-learn/recipes-bsp/fac-burn/fac-burn-learn.bb
+    meta-learn/recipes-bsp/fac-burn/files/fac-burn-learn.service
+    meta-learn/recipes-bsp/fac-burn/files/home/root/
         burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
         burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
-    meta-learn/recipes-bsp/fac-burn-learn/files/licenses/GPL-2
+    meta-learn/recipes-bsp/fac-burn/files/licenses/GPL-2
 
 recipe 创建命令（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn
-    cat > sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/fac-burn-learn.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/fac-burn
+    cat > sources/meta-imx/meta-learn/recipes-bsp/fac-burn/fac-burn-learn.bb <<'LEARN_EOF'
     SUMMARY = "Learn factory eMMC burn package"
     DESCRIPTION = "Boot from SD and burn full rootfs to eMMC automatically"
 
@@ -10345,8 +10345,8 @@ core-image-burn-learn 时可能找不到 ${DEPLOY_DIR_IMAGE}/imx-boot。
 fac-burn-learn.service 创建命令：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files
-    cat > sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/fac-burn-learn.service <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/fac-burn/files
+    cat > sources/meta-imx/meta-learn/recipes-bsp/fac-burn/files/fac-burn-learn.service <<'LEARN_EOF'
     [Unit]
     Description=Learn factory eMMC burn service
     After=psplash-quit.service
@@ -10363,10 +10363,10 @@ fac-burn-learn.service 创建命令：
 两个烧录脚本和 GPL-2，按新文件名安装到 files/home/root/ 与 files/licenses/）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/home/root \
-             sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files/licenses
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/fac-burn/files/home/root \
+             sources/meta-imx/meta-learn/recipes-bsp/fac-burn/files/licenses
     src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-fac-burn/myir-fac-burn
-    dst=sources/meta-imx/meta-learn/recipes-bsp/fac-burn-learn/files
+    dst=sources/meta-imx/meta-learn/recipes-bsp/fac-burn/files
     cp "$src/home/root/burn_emmc_myd-lmx9x-11x11.sh" \
        "$dst/home/root/burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh"
     cp "$src/home/root/burn_emmc_myd-lmx9x-11x11_dual.sh" \
@@ -10504,7 +10504,7 @@ fac-burn-learn.service 创建命令：
         cd ~/project/learn/sources/meta-imx
         git add meta-learn/recipes-fsl/images
         git commit -m "learn: add core-image-learn and core-image-burn-learn"
-        git add meta-learn/recipes-bsp/fac-burn-learn
+        git add meta-learn/recipes-bsp/fac-burn
         git commit -m "learn: add factory burn learn recipe and service"
         # 每次 commit 后 git push -u fourworld_dev walnascar-6.12.49-2.2.0-learn
 
@@ -11242,7 +11242,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         git -C ~/project/learn/sources/meta-imx status --short | grep learn-crts-key
     处理：
         - 尚未 push：按 4.10.2 把它加入 .git/info/exclude，执行
-          `git rm --cached meta-learn/recipes-bsp/cst-signing-tools-learn/files/learn-crts-key.tar.gz`，
+          `git rm --cached meta-learn/recipes-bsp/cst-signing-tools/files/learn-crts-key.tar.gz`，
           重新提交；确认 git status 不再显示它；
         - 已经 push：视为私钥泄露，立即更换/重新生成签名密钥（PKI），
           并使用 git filter-repo/BFG 清理历史后强推；通知所有已 clone 的使用者。
@@ -11456,8 +11456,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     meta-imx-sdk/recipes-fsl/images/imx-image-core.bb（require 复用）
                                                     meta-learn/recipes-fsl/images/core-image-learn.bb
     （MYIR burn 镜像参考 core-image）                meta-learn/recipes-fsl/images/core-image-burn-learn.bb
-    （无官方对应）                                  meta-learn/recipes-bsp/cst-signing-tools-learn/...
-                                                    meta-learn/recipes-bsp/fac-burn-learn/...
+    （无官方对应）                                  meta-learn/recipes-bsp/cst-signing-tools/...
+                                                    meta-learn/recipes-bsp/fac-burn/...
                                                     meta-learn/recipes-core/board-info/...
                                                     meta-learn/recipes-core/autorun-script/...
                                                     meta-learn/recipes-connectivity/auto-wifi/...
