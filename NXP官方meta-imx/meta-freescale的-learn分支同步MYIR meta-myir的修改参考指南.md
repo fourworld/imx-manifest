@@ -152,7 +152,7 @@
        含：阶段 1 的首次 bitbake -p、提交和本章总结
     四、Kernel/U-Boot 源码与官方 recipe 增量扩展
        4.1 Kernel；4.2 U-Boot；4.3~4.13 其他官方 recipe
-       含：阶段 2/3、4.9/4.10、4.11、4.12 的验证/提交和本章总结
+       含：阶段 2/3、4.10、4.11、4.12 的验证/提交和本章总结（optee 移至 5.2.10）
     五、MYIR 私有 recipe 的作用、必要性与移植
        5.1 作用/必要性/删减总表；5.2 详细内容；5.3 如何删减；
        5.4 不复制原则
@@ -175,9 +175,9 @@
          a. 4.1 Kernel：只读检查 → 真要改源码时才建本地 -learn 分支（不 push）
             → 复制 NXP 模板并按改动表合入差异 → commit → 有实际提交后才 push → 写 bbappend；
          b. 4.2 U-Boot：同样流程；
-         c. 4.3~4.13：其余官方 recipe 增量（4.9 optee、4.11 SWUpdate 等；
-            4.10 CST 与 4.12 imx-boot 安全启动按需启用，默认非安全启动
-            最小系统可跳过 4.10 和 4.12）；
+         c. 4.3~4.13：其余官方 recipe 增量（4.11 SWUpdate 等；optee-examples
+            移至第五章 5.2.10；4.10 CST 与 4.12 imx-boot 安全启动按需启用，
+            默认非安全启动最小系统可跳过 4.10 和 4.12）；
          d. 第 5 章：按 5.1 总表决定保留/删减，再创建私有 recipe；
          e. 第 6 章：创建核心镜像、烧录镜像和 factory burn，完成完整构建。
     4) 第 7 章：零修改验收、全量验证、官方升级/rebase、最终提交顺序。
@@ -303,7 +303,7 @@ recipe/bbappend/layer 会看不懂。
                                     myir-image-burn.bb（参照其包集合）
     systemd-config-learn.bb        poky systemd 的 drop-in 配置机制 /
                                     官方 systemd_%.bbappend（参考其改动点）
-    optee-examples-learn_4.8.0.bb  meta-arm/recipes-security/optee/
+    optee-examples-learn_4.4.0.bb  meta-arm/recipes-security/optee/
                                     optee-examples_4.4.0.bb + optee-examples.inc
                                     + MYIR optee-examples_4.8.0.bb
     cst-signing-tools-learn.bb     无官方对应；参照 MYIR 最终版 40 行 recipe
@@ -486,7 +486,7 @@ recipe/bbappend/layer 会看不懂。
         myir-lvgl                       lvgl-demo-learn
         uboot-env                       uboot-env-learn
         cst-signing-tools               cst-signing-tools-learn
-        optee-examples 4.8.0            optee-examples-learn
+        optee-examples 4.8.0 (MYIR)     optee-examples-learn (4.4.0)
         fac-burn-emmc.service           fac-burn-learn.service
         myir-swupdate.service           learn-swupdate.service
         myir-swupdate.sh                learn-swupdate.sh
@@ -695,7 +695,7 @@ recipe/bbappend/layer 会看不懂。
 
         recipes-security/
             optee/
-                optee-examples-learn_4.8.0.bb
+                optee-examples-learn_4.4.0.bb
 
         recipes-fsl/
             images/
@@ -703,7 +703,7 @@ recipe/bbappend/layer 会看不懂。
                 core-image-burn-learn.bb
 
 说明：
-    - 除 optee-examples-learn_4.8.0.bb 和两个 image recipe 外，其他私有
+    - 除 optee-examples-learn_4.4.0.bb 和两个 image recipe 外，其他私有
       recipe 沿用 MYIR 的无版本文件名（如 board-info-learn.bb），
       不需要自己加 _1.0；本文给出的文件名就是最终文件名。
     - 所有 recipes-*/配方目录/ 下都使用 files/ 子目录存放源文件；
@@ -1208,7 +1208,7 @@ sources/poky/meta-skeleton/conf/layer.conf；第 7 处在第 17 行后新增；
             fsl-bsp-release = learn/sources/meta-imx/meta-imx-bsp
             fsl-sdk-release = learn/sources/meta-imx/meta-imx-sdk
             meta-arm        = learn/sources/meta-arm/meta-arm
-                            （optee-examples-learn.bb require 了 meta-arm
+                            （optee-examples-learn_4.4.0.bb require 了 meta-arm
                               的 optee-examples.inc）
 
 #### 2.1.3 SWUpdate 层的 collection 和 LAYERDEPENDS 到底怎么写
@@ -2320,8 +2320,8 @@ meta-imx-bsp/recipes-core/systemd/            改官方 systemd_%.bbappend 的  
   systemd_%.bbappend                          do_install 末尾写 system.conf/    systemd-config-learn.bb +
                                               udev rules/timesyncd.conf         files/10-learn-watchdog.conf 等
 meta-myir-bsp/recipes-myir/cst-signing-tools  新增独立 recipe                   recipes-bsp/cst-signing-tools/
-meta-arm/.../optee-examples_4.4.0.bb          在 dynamic-layers 新增 4.8.0      recipes-security/optee/
-                                                                                 optee-examples-learn_4.8.0.bb
+meta-arm/.../optee-examples_4.4.0.bb          MYIR 新增 4.8.0 包装 recipe      recipes-security/optee/
+                                                                                 optee-examples-learn_4.4.0.bb
 （无官方 recipe）                              meta-myir-bsp/recipes-myir/...    recipes-*/<family>/...（第五章，目录不含 -learn）
 （无官方 image）                              meta-myir-sdk/recipes-fsl/images  recipes-fsl/images/
                                                 myir-image-emmc.bb / burn.bb      core-image-learn.bb / burn-learn.bb
@@ -7293,99 +7293,6 @@ recipe 创建命令（复制执行）：
     本节流程：新建 systemd-config-learn 独立 recipe，安装 watchdog/NTP/touchscreen drop-in；不改官方 systemd_%.bbappend。
 
 
-### 4.9 optee-examples-learn_4.8.0.bb
-
-
-#### 4.9.1 官方和 MYIR 怎么做
-
-
-官方 meta-arm（只读）：
-    ~/project/learn/sources/meta-arm/meta-arm/recipes-security/optee/optee-examples.inc
-    ~/project/learn/sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
-    optee-examples.inc 定义编译/安装（ca/*、ta/*、plugins/*）；
-    4.4.0.bb 内容只有 3 行：
-        require recipes-security/optee/optee-examples.inc
-        # v4.4.0
-        SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
-官方 meta-imx-bsp 的 dynamic-layers/meta-arm 提供 optee-os/optee-client/
-optee-test 4.8.0.imx，但没有 optee-examples。
-
-MYIR 在动态层新增了：
-    meta-myir-bsp/dynamic-layers/meta-arm/recipes-security/optee/optee-examples_4.8.0.bb
-内容：
-    require recipes-security/optee/optee-examples.inc
-    COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
-    # v4.8.0
-    SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
-注意：MYIR 的 SRCREV 数值与 meta-arm 4.4.0 现有的 SRCREV 相同，差异主要
-是文件名版本号 4.8.0 和 COMPATIBLE_MACHINE 限定；不要误以为它拉取了
-新的上游提交。这里按 MYIR 原样同步，保持功能等价。
-
-#### 4.9.2 meta-learn 怎么做
-
-
-新增：
-    meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
-
-模板（只读）：
-    sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
-参考（只读）：
-    ../imx/sources/meta-myir/meta-myir-bsp/dynamic-layers/meta-arm/
-        recipes-security/optee/optee-examples_4.8.0.bb
-
-先复制官方 meta-arm 模板并改名，再按改动表修改：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-security/optee
-    cp -p sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb \
-       sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
-
-相对官方 optee-examples_4.4.0.bb 的改动表（行号按官方 4 行文件）：
-
-    行号  操作  内容
-    ----  ----  ---------------------------------------------------------------
-    2 后  添加  COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
-    3     保留  # v4.4.0（SRCREV 与 meta-arm 4.4.0 相同，不改注释）
-    4     不变  SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
-
-最小 unified diff：
-
-    --- sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
-    +++ sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
-    @@ -1,4 +1,5 @@
-     require recipes-security/optee/optee-examples.inc
-
-    +COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
-     # v4.4.0
-     SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
-
-说明：
-    - 我们的 recipe 文件名和 PN 是 optee-examples-learn，因此生成的包名
-      是 optee-examples-learn（不再是 optee-examples），避免和 meta-arm
-      的 optee-examples_4.4.0.bb 同名冲突；
-    - 它 require 的 optee-examples.inc 位于 meta-arm layer，因此
-      meta-learn/conf/layer.conf 的 LAYERDEPENDS 必须含 meta-arm
-      （已在 2.1 写好）；
-    - 镜像/其它 recipe 引用它时必须写 optee-examples-learn；
-    - COMPATIBLE_MACHINE=(mx93-nxp-bsp) 对新 MACHINE 仍成立：imx93-evk.inc
-      提供 MACHINEOVERRIDES mx93，imx-base.inc + IMX_DEFAULT_BSP=nxp 提供
-      mx93-nxp-bsp override。
-
-#### 4.9.3 怎么验证
-
-
-    cd ~/project/learn
-    . setup-environment build-learn
-    bitbake-layers show-recipes | grep optee-examples
-    bitbake -e optee-examples-learn | grep -E '^PN=|^SRCREV=|^COMPATIBLE_MACHINE='
-    bitbake optee-examples-learn
-
-期望：show-recipes 能同时看到 meta-arm 的 optee-examples 和 meta-learn 的
-optee-examples-learn；PN=optee-examples-learn；构建成功。
-
-    本节流程：复制 meta-arm optee-examples_4.4.0.bb 模板并改名 → 按改动表添加 COMPATIBLE_MACHINE/版本注释 → 构建验证。
-
-
 ### 4.10 cst-signing-tools-learn.bb 与签名材料
 
 
@@ -8316,13 +8223,12 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         → 4.3 libubootenv → 4.4 packagegroup
         → 4.5 udev-extraconf/mount.sh → 4.6 psplash
         → 4.7 busybox → 4.8 systemd-config-learn
-        → 4.9 optee-examples-learn
         → 4.10 cst-signing-tools-learn（可选，非安全启动可跳过）
         → 4.11 swupdate 配置
         → 4.12 imx-boot 安全启动签名（可选，非安全启动可跳过；
                 回归测试需先完成 4.10）
         → 4.13 patch 约定。
-        对应原阶段 2/3、阶段 4 中的 optee/CST、阶段 6 的配置部分、
+        对应原阶段 2/3、阶段 4 中的 CST、阶段 6 的配置部分、
         阶段 7 安全启动签名；镜像完整构建放到第 6 章。
         默认 secure-boot 关闭，不执行任何 fuse/OTP 烧写。
 
@@ -8343,7 +8249,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         imx93-11x11-evk-learn_defconfig；libubootenv 含
         -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env；packagegroup 不含 connman*。
 
-        2) 系统集成、optee（4.5~4.9）：
+        2) 系统集成（4.5~4.8）：
         bitbake-layers show-appends | grep -E 'udev-extraconf|psplash|busybox'
         bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
         bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
@@ -8351,7 +8257,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         bitbake -e systemd-config-learn | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
         bitbake -c unpack -f udev-extraconf
         grep -n 'should_ignore_mmcblk0_partition' tmp/work/*/udev-extraconf/*/sources-unpack/mount.sh
-        bitbake busybox psplash udev-extraconf systemd-config-learn optee-examples-learn
+        bitbake busybox psplash udev-extraconf systemd-config-learn
         期望：show-appends 同时列出官方与 meta-learn append；脚本/logo 生效。
 
         2.1) CST（4.10，可选）：
@@ -8396,8 +8302,6 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         git add meta-learn/recipes-core/systemd meta-learn/recipes-core/udev \
                 meta-learn/recipes-core/psplash meta-learn/recipes-core/busybox
         git commit -m "learn: add system integration config (systemd/udev/psplash/busybox)"
-        git add meta-learn/recipes-security
-        git commit -m "learn: add optee examples learn recipe"
         # 可选：只有未跳过 4.10 时才提交 CST recipe/材料（私钥 tar 不能提交/推送）：
         # git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
         #         meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
@@ -8418,8 +8322,9 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
 ## 五、MYIR 私有 recipe 的作用、必要性与移植
 
 
-本章的 recipe 都没有官方对应（systemd-config-learn 已在 4.8、
-cst-signing-tools-learn 在 4.10、optee-examples-learn 在 4.9、镜像在第六章）。
+本章的 recipe 大多没有官方对应（systemd-config-learn 已在 4.8、
+cst-signing-tools-learn 在 4.10、optee-examples-learn 在本章 5.2.10、
+镜像在第六章）。
 每个 recipe 的“模板/参考来源”都是 MYIR 的对应 recipe（只读参考，不改），
 再按本文规则重命名 PN、文件名、安装路径和运行时文件名。
 
@@ -8439,8 +8344,9 @@ cst-signing-tools-learn（4.10）和 imx-boot 安全启动签名（4.12）默认
 
 
 先判断“要不要这个 recipe”，再决定是否复制/创建。下表中
-systemd-config-learn、cst-signing-tools-learn、optee-examples-learn 的
-recipe 定义在第 4 章，swupdate 配置在第 4 章，fac-burn-learn 在第 6 章；
+systemd-config-learn、cst-signing-tools-learn 的 recipe 定义在第 4 章，
+optee-examples-learn 在本章 5.2.10，swupdate 配置在第 4 章，fac-burn-learn
+在第 6 章；
 这里一并列出，方便按功能裁剪镜像和 meta-learn 层。
 
 recipe / 配置             作用/应用场景                     是否建议保留       删减影响/联动清理
@@ -8509,13 +8415,14 @@ myir-test-function                             myir-test-function-learn    recip
 myir-tools                                     myir-tools-learn            recipes-support/myir-tools/
 uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env/
 cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools/
-optee-examples (4.8.0, dynamic-layers)         optee-examples-learn        recipes-security/optee/
+optee-examples (MYIR 4.8.0 / meta-arm 4.4.0)   optee-examples-learn (4.4.0) recipes-security/optee/
 systemd 配置（官方 systemd append 改造而来）   systemd-config-learn         recipes-core/systemd/
 swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 PN）     recipes-support/swupdate/
 
 其中 fac-burn-learn 在第六章 6.3 已给完整内容，cst-signing-tools-learn 在
-4.10，optee-examples-learn 在 4.9，systemd-config-learn 在 4.8，swupdate
-在 4.11；本章给出其余 8 个私有 recipe 的完整内容。
+4.10，optee-examples-learn 在本章 5.2.10，systemd-config-learn 在 4.8，
+swupdate 在 4.11；本章 5.2.1~5.2.8 给出其余 8 个私有 recipe 的完整内容，
+5.2.10 给出 optee-examples-learn_4.4.0 的说明和交叉编译流程。
 
     本节流程：先用作用/必要性总表决定保留哪些私有 recipe，再查路径映射；不要求全部盲目加入。
 
@@ -8552,7 +8459,7 @@ learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn �
     - 5.2.4 board-info-learn 的 learn-swupdate.service 在步骤 1 用 heredoc
       创建，步骤 2 对照其内容并修改 learn-swupdate.sh，其余文件从 MYIR 复制；
     - 5.2.9 cst-signing-tools-learn 的完整文件在 4.10 已给出；
-      optee-examples-learn 的完整文件见 4.9，这里不重复操作步骤。
+      optee-examples-learn 的完整说明见 5.2.10。
 
 
 #### 5.2.1 auto-wifi-learn
@@ -9649,6 +9556,135 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     本节流程：默认跳过；需要安全启动签名时按 4.10 创建 CST/密钥/CSF recipe 并部署到 cst-signing-learn；学习流程只构建，不烧写 fuse/OTP。
 
 
+#### 5.2.10 optee-examples-learn_4.4.0.bb
+
+
+作用/应用场景：
+    基于 meta-arm 的 optee-examples.inc 构建 learn 版本的 OP-TEE 示例程序
+    （CA/TA/tee-supplicant 插件），用于验证 OP-TEE client、TA devkit 和
+    安全世界示例；可选，不参与普通最小系统启动。
+
+依赖：
+    meta-arm 层；NXP dynamic-layers/meta-arm 提供的 optee-client、
+    optee-os-tadevkit 4.8.0.imx（通过 PREFERRED_VERSION 选中）。
+是否必需：
+    可选，仅 OP-TEE 示例/测试需要；当前最小系统可不加入镜像。
+删减影响：
+    删除后 core-image-learn 的 OPTEE_TEST 不能包含 optee-examples-learn
+    （可清空或去掉该包）；不影响 OP-TEE OS/client/test 本身。
+
+来源（只读）：
+    ~/project/learn/sources/meta-arm/meta-arm/recipes-security/optee/
+        optee-examples.inc
+        optee-examples_4.4.0.bb
+    ../imx/sources/meta-myir/meta-myir-bsp/dynamic-layers/meta-arm/
+        recipes-security/optee/optee-examples_4.8.0.bb
+官方对应：meta-arm 提供通用 optee-examples_4.4.0.bb；其 optee.inc 默认
+COMPATIBLE_MACHINE="invalid"，只允许 genericarm64/qemu。NXP meta-imx
+没有自己的 optee-examples recipe，也不在 packagegroup-fsl-optee-imx
+中安装它。MYIR 只是在 dynamic layer 新增 4.8.0 文件名版本并添加
+COMPATIBLE_MACHINE，SRCREV 仍与 meta-arm 4.4.0 相同。
+
+版本说明：
+    - meta-arm optee-examples_4.4.0.bb 和 MYIR optee-examples_4.8.0.bb
+      使用同一个 SRCREV 378dc0db2d5dd279f58a3b6cb3f78ffd6b165035；
+    - MYIR 写成 4.8.0 只是让 recipe 版本号对齐 NXP OP-TEE 4.8.0.imx 套件，
+      不是拉取了新的 optee_examples 提交；
+    - learn 保留真实对应的 4.4.0 版本名和 # v4.4.0 注释。
+
+新文件：
+    meta-learn/recipes-security/optee/optee-examples-learn_4.4.0.bb
+
+操作步骤 1：复制官方模板并改名（在 ~/project/learn 执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-security/optee
+    cp -p sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb \
+       sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.4.0.bb
+    chmod 0644 sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.4.0.bb
+
+操作步骤 2：修改复制后的文件内容：
+
+    行号  操作  内容
+    ----  ----  ---------------------------------------------------------------
+    2 后  添加  COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
+    3     保留  # v4.4.0（SRCREV 与 meta-arm 4.4.0 相同）
+    4     不变  SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
+
+最小 unified diff：
+
+    --- sources/meta-arm/meta-arm/recipes-security/optee/optee-examples_4.4.0.bb
+    +++ sources/meta-imx/meta-learn/recipes-security/optee/optee-examples-learn_4.4.0.bb
+    @@ -1,4 +1,5 @@
+     require recipes-security/optee/optee-examples.inc
+
+    +COMPATIBLE_MACHINE = "(mx93-nxp-bsp)"
+     # v4.4.0
+     SRCREV = "378dc0db2d5dd279f58a3b6cb3f78ffd6b165035"
+
+说明：
+    - 我们的 recipe 文件名和 PN 是 optee-examples-learn，因此包名是
+      optee-examples-learn，避免与 meta-arm 的 optee-examples 同名冲突；
+    - require 的 optee-examples.inc 位于 meta-arm layer，因此
+      meta-learn/conf/layer.conf 的 LAYERDEPENDS 必须含 meta-arm（已在 2.1 写好）；
+    - 镜像/其它 recipe 引用它时必须写 optee-examples-learn，不写版本号；
+    - COMPATIBLE_MACHINE=(mx93-nxp-bsp) 对新 MACHINE 仍成立：imx93-evk.inc
+      提供 MACHINEOVERRIDES mx93，imx-base.inc + IMX_DEFAULT_BSP=nxp 提供
+      mx93-nxp-bsp override。
+
+操作步骤 3：交叉编译说明与流程：
+
+    optee-examples 不需要在目标板编译，Yocto 在构建主机上直接交叉编译：
+      CA（普通世界示例程序）：使用 Yocto aarch64 交叉工具链编译并链接
+          optee-client，安装到 ${bindir}（/usr/bin）；
+      TA（Trusted Application）：使用 optee-os-tadevkit 提供的
+          STAGING_INCDIR/optee/export-user_ta 和 TA_CROSS_COMPILE 交叉编译，
+          安装到 ${nonarch_base_libdir}/optee_armtz/；
+      plugins：安装到 ${libdir}/tee-supplicant/plugins/。
+    optee-examples.inc 已设置 DEPENDS = optee-client optee-os-tadevkit
+    python3-cryptography-native；NXP dynamic layer/PREFERRED_VERSION 会把
+    optee-client 和 optee-os-tadevkit 选为 4.8.0.imx，编译时实际使用 NXP
+    4.8.0 的头文件和库。
+
+    Yocto 交叉编译命令：
+
+        cd ~/project/learn
+        . setup-environment build-learn
+        bitbake optee-examples-learn
+
+    可选 SDK 交叉编译流程：
+
+        bitbake core-image-learn -c populate_sdk
+
+        安装生成的 SDK 后使用其中的 aarch64 交叉工具链；同时确保 SDK
+        sysroot 中有 optee-client 头文件/库和 optee-os-tadevkit 的
+        export-user_ta（否则仍建议直接用上面的 bitbake 命令交叉编译）。
+
+    运行时条件：
+        - U-Boot/ATF 已包含 NXP OP-TEE OS（tee.bin）；
+        - 目标 rootfs 有 optee-client/tee-supplicant；
+        - 系统有 /dev/tee* 设备节点；
+        - 示例 CA 在 /usr/bin/，TA 在 /lib/optee_armtz/；
+        - 运行前启动 tee-supplicant，再执行 /usr/bin/hello_world 等 CA。
+    该 recipe 只用于 OP-TEE 示例验证，不影响普通最小系统启动。
+
+操作步骤 4：验证：
+
+    cd ~/project/learn
+    . setup-environment build-learn
+    bitbake-layers show-recipes | grep optee-examples
+    bitbake -e optee-examples-learn | grep -E '^PN=|^PV=|^SRCREV=|^COMPATIBLE_MACHINE='
+    bitbake optee-examples-learn
+
+期望：show-recipes 能同时看到 meta-arm 的 optee-examples 和 meta-learn 的
+optee-examples-learn；PN=optee-examples-learn、PV=4.4.0、
+SRCREV=378dc0db2d5dd279f58a3b6cb3f78ffd6b165035、
+COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
+
+    本节流程：复制 meta-arm optee-examples_4.4.0.bb → 添加 COMPATIBLE_MACHINE
+    → Yocto 交叉编译验证（CA/TA/plugin）→ 可选加入 OPTEE_TEST 上板验证。
+
+
 #### 5.2.11 运行时联动与修正记录
 
 
@@ -9970,12 +10006,12 @@ MYIR 的 myir-image-emmc.bb 在：
        auto-wifi-learn、autorun-script-learn、ppp-quectel-learn、
        myir-test-function-learn、lvgl-demo-learn、myir-tools-learn、
        board-info-learn、uboot-env-learn、systemd-config-learn、
-       optee-examples-learn；recipe 必须按第五章/4.8/4.9 创建好，
+       optee-examples-learn；recipe 必须按第五章/4.8/5.2.10 创建好，
        否则 rootfs 阶段会报 Nothing PROVIDES。
     6) u-boot-imx-env / libubootenv / libubootenv-bin 是官方/MYIR 已有包名，
        不改名（u-boot-imx-env 由 u-boot-imx recipe 的 ${PN}-env 包提供）。
     7) SWUPDATE/OPTEE_TEST 变量与 MYIR 一致，只把 optee-examples 改成
-       optee-examples-learn。SWUPDATE 需要 BBLAYERS 里有
+       optee-examples-learn（版本 4.4.0）。SWUPDATE 需要 BBLAYERS 里有
        meta-swupdate 和 meta-swupdate-imx（2.4 已包含）。
 
 #### 6.1.4 怎么验证
@@ -10844,7 +10880,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     - swupdate：上游 swupdate bbappend 合并方式、defconfig 覆盖机制、
       meta-swupdate-imx 的 append/文件路径变化；重新检查 rootfs 中
       /etc/swupdate.cfg、/etc/swu_public.pem。
-    - optee-examples.inc/meta-arm 版本、optee-examples-learn 的 SRCREV；
+    - optee-examples.inc/meta-arm 版本、optee-examples-learn 的 SRCREV/PV；
     - meta-myir 上游源码更新时，kernel/u-boot 源码 SRCREV 和
       DTS/defconfig 改名、defconfig 内容变化，需要同步更新 4.1/4.2/3.4。
     - 新增官方 recipe 可能引入新 license、新依赖、新 QA 检查，按 7.2/7.3
@@ -11258,7 +11294,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     myir-lvgl                       lvgl-demo-learn
     uboot-env                       uboot-env-learn
     cst-signing-tools               cst-signing-tools-learn
-    optee-examples (4.8.0)          optee-examples-learn
+    optee-examples (MYIR 4.8.0)     optee-examples-learn (4.4.0)
     （新增配置 recipe）              systemd-config-learn
     （官方 recipe 的扩展）          保持官方 PN：swupdate、linux-imx、u-boot-imx、
                                     u-boot-imx-tools、libubootenv、udev-extraconf、
@@ -11370,7 +11406,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
                                                     meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
                                                     + files/csf_*.txt
-    meta-arm/.../optee-examples_4.3.0/4.4.0.bb      meta-learn/recipes-security/optee/optee-examples-learn_4.8.0.bb
+    meta-arm/.../optee-examples_4.3.0/4.4.0.bb      meta-learn/recipes-security/optee/optee-examples-learn_4.4.0.bb
     meta-imx-sdk/recipes-fsl/images/imx-image-core.bb（require 复用）
                                                     meta-learn/recipes-fsl/images/core-image-learn.bb
     （MYIR burn 镜像参考 core-image）                meta-learn/recipes-fsl/images/core-image-burn-learn.bb
