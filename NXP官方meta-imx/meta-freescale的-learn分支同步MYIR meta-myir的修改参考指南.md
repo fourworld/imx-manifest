@@ -17,8 +17,6 @@
 - 六、新镜像与 factory burn（含本章验证总结）
 - 七、全量验收、升级与维护
 - 八、常见错误与最终检查清单
-- 附录 A：MYIR → -learn 命名对照总表
-- 附录 B：官方目标文件 → meta-learn 文件速查表
 
 ## 读前说明：创建命令可直接复制执行
 
@@ -162,8 +160,6 @@
     七、全量验收、升级与维护
        7.1~7.4 验收与 rebase；7.5 最终提交顺序与后续单独修正
     八、常见错误与最终检查清单
-    附录 A：MYIR → -learn 命名对照总表
-    附录 B：官方目标文件 → meta-learn 文件速查表
 
 全书执行顺序（只在这里完整列一次；各章末不重复全文流程）：
 
@@ -520,7 +516,7 @@ recipe/bbappend/layer 会看不懂。
         myir_lvgl              -> learn_lvgl
         uart_test / watchdog_test -> 保持原名（无 myir 前缀，运行时也用原名）
     改名必须同步 recipe 的 install 路径、脚本内部引用和 service 的
-    ExecStart；完整表见附录 A。不要再使用 myir_/myir- 前缀的新文件名。
+    ExecStart；完整运行时对照见 5.2.11。不要再使用 myir_/myir- 前缀的新文件名。
 
     注意：上面是安装到 rootfs 的运行时文件名规则。recipe 的 files/ 目录
     保存构建输入文件，文件名不需要额外加 -learn，沿用 MYIR 原文件名即可；
@@ -11045,7 +11041,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         uboot-env-learn 写成 uboot-env；
         board-info-learn / fac-burn-learn / auto-wifi-learn 等写旧名；
         myir-tools-learn / myir-test-function-learn / lvgl-demo-learn 写旧名。
-    处理：严格按第五章和附录 A 同步 recipe 文件名/PN、IMAGE_INSTALL、RDEPENDS。
+    处理：严格按第五章（5.1/5.2/5.2.11）同步 recipe 文件名/PN、IMAGE_INSTALL、RDEPENDS。
 
 14) systemd-config-learn 的 drop-in 没生效
     检查：
@@ -11248,231 +11244,3 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] bitbake -p、bitbake -e、show-layers/show-appends/show-recipes 验证通过
     [ ] 上板基础功能回归通过
     [ ] 已理解 7.4 官方升级/rebase 流程
-
-
-## 附录 A：MYIR → -learn 命名对照总表
-
-
-### A.1 machine / 系统文件
-
-
-    MYIR / 旧                                          learn / 新
-    -------------------------------------------------  -------------------------------------------------
-    MACHINE=myd-lmx9x-11x11                            MACHINE=imx93-11x11-lpddr4x-evk-learn
-    myd-lmx9x-11x11.conf                               imx93-11x11-lpddr4x-evk-learn.conf
-    myir-lmx9x-evk.inc                                 imx93-evk-learn.inc
-    KERNEL_DEVICETREE_BASENAME=myd-lmx9x-11x11         imx93-11x11-evk-learn
-    myd-lmx9x-11x11.dtb / -hdmi/-lvds/-rgb.dtb         imx93-11x11-evk-learn{,-hdmi,-lvds,-rgb}.dtb
-    myd-lmx9x-11x11_defconfig                          imx93-11x11-evk-learn_defconfig
-    UBOOT_CONFIG_BASENAME 旧派生命名                   imx93_11x11_evk_learn
-    myd-lmx9x-11x11_1g_defconfig                       imx93_11x11_evk_learn_1g_defconfig
-    myd-lmx9x-11x11_2g_defconfig                       imx93_11x11_evk_learn_2g_defconfig
-    fw_env.config.myd-lmx9x-11x11                      fw_env.config.imx93-11x11-lpddr4x-evk-learn
-    myir-tools/files/myd-lmx9x-11x11/                  myir-tools/files/imx93-11x11-lpddr4x-evk-learn/
-    burn_emmc_myd-lmx9x-11x11.sh                       burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh
-    burn_emmc_myd-lmx9x-11x11_dual.sh                  burn_emmc_imx93-11x11-lpddr4x-evk-learn_dual.sh
-    /etc/hwrevision: myd-lmx9x-11x11 1.0               /etc/hwrevision: imx93-11x11-lpddr4x-evk-learn 1.0
-    .swu hardware-compatibility 旧 MACHINE              新 MACHINE（重新生成 .swu）
-    Kernel DTS 目录 myir/                              Kernel DTS 目录 freescale/
-    U-Boot dts 目录 myir/                              U-Boot dts 目录 freescale/
-    U-Boot board/myir/myd_lmx9x 与 myd_lmx9x 内部符号  U-Boot board/learn/imx93_evk_learn 与 imx93_evk_learn*（见 4.2.3.5.4）
-
-### A.2 recipe / package / 镜像
-
-
-    MYIR 旧 recipe                 learn 新 recipe/PN
-    ------------------------------  ------------------------------
-    myir-image-emmc                 core-image-learn
-    myir-image-burn                 core-image-burn-learn
-    myir-fac-burn                   fac-burn-learn
-    board-info                      board-info-learn
-    auto-wifi                       auto-wifi-learn
-    autorun-script                  autorun-script-learn
-    ppp-quectel                     ppp-quectel-learn
-    myir-test-function              myir-test-function-learn
-    myir-tools                      myir-tools-learn
-    myir-lvgl                       lvgl-demo-learn
-    uboot-env                       uboot-env-learn
-    cst-signing-tools               cst-signing-tools-learn
-    optee-examples (MYIR 4.8.0)     optee-examples-learn (4.4.0)
-    （新增配置 recipe）              systemd-config-learn
-    （官方 recipe 的扩展）          保持官方 PN：swupdate、linux-imx、u-boot-imx、
-                                    u-boot-imx-tools、libubootenv、udev-extraconf、
-                                    psplash、busybox、imx-boot、
-                                    packagegroup-core-tools-testapps
-
-### A.3 服务 / 脚本 / 配置 / 运行时文件
-
-
-    MYIR 旧文件/路径                               learn 新文件/路径
-    ----------------------------------------------  ----------------------------------------------
-    autorun.service / autorun.sh                    保持原名
-    myir-swupdate.service / myir-swupdate.sh        learn-swupdate.service / learn-swupdate.sh
-    /etc/board_part_info.conf                       保持原名
-    /etc/myir_test/                                 /etc/learn_test/
-    myir_audio_play / myir_camera_*                  learn_audio_play / learn_camera_*
-    /usr/share/myir/Music/                          /usr/share/learn/Music/
-    myir_hostapd.conf / myir_udhcpd.conf            /etc/learn_hostapd.conf /etc/learn_udhcpd.conf
-    ifup_wifi_ap / ifup_wifi_sta                    保持原名（/usr/bin/ifup_wifi_ap、ifup_wifi_sta）
-    quectel-dial / quectel-chat-connect/-disconnect 保持原名（/etc/ppp/peers/quectel-dial、
-                                                    /etc/ppp/chatscripts/quectel-chat-*）
-    fac-burn-emmc.service                           fac-burn-learn.service
-    /root/burn_emmc.sh                              /root/fac-burn-learn.sh
-    myir_lvgl / /usr/share/myir/lv_demos            /usr/bin/learn_lvgl、/usr/share/learn/lv_demos
-    uart_test / watchdog_test                       保持原名（/usr/bin/uart_test /usr/bin/watchdog_test）
-    /etc/swupdate/conf.d/99-myir-swupdate.conf      /etc/swupdate/conf.d/99-learn-swupdate.conf
-    /etc/board_part_info.conf                       保持原名
-
-    /etc/hwrevision、/etc/sw-versions、/etc/swupdate.cfg、/etc/swu_public.pem、
-    /etc/fw_env.config、/etc/udhcpc.d/50default、/etc/u-boot-imx-initial-env、
-    /etc/swupdate/conf.d/、/etc/systemd/system.conf.d/、
-    /etc/systemd/timesyncd.conf.d/、/etc/udev/rules.d/、
-    /usr/lib/swupdate/...、/root/mfgimage/、os_cntr_signed*.bin、
-    flash.bin / flash_os*.bin 是固定契约/配套路径，保持原名。
-
-    注意：
-    - 所有改名必须同步 recipe 安装路径、脚本内部引用、service ExecStart、
-      镜像测试命令；
-    - 官方 recipe 的 bbappend 文件名不加 -learn；
-    - 固定契约路径名字不变，只允许内容/配套源文件名变化。
-
-### A.4 固定契约/保持不变的接口名
-
-
-    /etc/hwrevision
-    /etc/sw-versions
-    /etc/swupdate.cfg
-    /etc/swu_public.pem
-    /etc/fw_env.config
-    /etc/u-boot-imx-initial-env
-    /etc/udhcpc.d/50default
-    /etc/systemd/system.conf.d/
-    /etc/systemd/timesyncd.conf.d/
-    /etc/udev/rules.d/
-    /etc/swupdate/conf.d/
-    /usr/lib/swupdate/...
-    /root/mfgimage/
-    os_cntr_signed.bin / os_cntr_signed_hdmi.bin / os_cntr_signed_lvds.bin /
-    os_cntr_signed_rgb.bin
-    os_cntr_signed_*.bin（后缀由 KERNEL_DEVICETREE_BASENAME 派生）
-    flash.bin / flash_os.bin / flash_os_*.bin / u-boot-atf-container.img
-    （CSF 模板输入名与 imx-mkimage 约定）
-
-
-## 附录 B：官方目标文件 → meta-learn 文件速查表
-
-
-### B.1 官方原文件（都不修改）与我们的对应新增文件
-
-
-    官方目标（learn/sources 内原文件）              我们新增的文件
-    ----------------------------------------------  ----------------------------------------------
-    meta-freescale/conf/machine/
-      imx93-11x11-lpddr4x-evk.conf                  meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf
-    meta-freescale/conf/machine/include/imx93-evk.inc
-                                                    meta-freescale/conf/machine/include/imx93-evk-learn.inc
-    meta-imx-bsp/recipes-kernel/linux/linux-imx_6.12.bb
-                                                    meta-learn/recipes-kernel/linux/linux-imx_6.12.bbappend
-    meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx_2025.04.bb +
-      u-boot-imx-common_2025.04.inc                 meta-learn/recipes-bsp/u-boot/u-boot-imx_%.bbappend
-                                                    + files/ahab.cfg
-    meta-imx-bsp/recipes-bsp/u-boot/u-boot-imx-tools_2025.04.bb
-                                                    meta-learn/recipes-bsp/u-boot/u-boot-imx-tools_%.bbappend
-    meta-freescale/recipes-bsp/u-boot/libubootenv_%.bbappend
-                                                    meta-learn/recipes-bsp/libubootenv/libubootenv_%.bbappend
-                                                    （EXTRA_OECMAKE 覆盖 DEFAULT_ENV_FILE）
-    meta-imx-sdk/recipes-fsl/packagegroup/packagegroup-core-tools-testapps.bbappend
-                                                    meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
-    meta-imx-bsp/recipes-core/udev/udev-extraconf_%.bbappend
-                                                    meta-learn/recipes-core/udev/udev-extraconf_%.bbappend
-                                                    + udev-extraconf/mount.sh
-    meta-imx-bsp/recipes-core/psplash/psplash_git.bbappend
-                                                    meta-learn/recipes-core/psplash/psplash_git.bbappend
-                                                    + files/learn_logo.png
-                                                    + files/0001-learn-set-psplash-background-black.patch
-    meta-imx-bsp/recipes-core/busybox/busybox_%.bbappend
-                                                    meta-learn/recipes-core/busybox/busybox_%.bbappend
-                                                    + files/simple-learn.script
-    meta-imx-bsp/recipes-core/systemd/systemd_%.bbappend
-                                                    meta-learn/recipes-core/systemd/systemd-config-learn.bb
-                                                    + files/10-learn-watchdog.conf
-                                                    + files/10-learn-ntp.conf
-                                                    + files/99-learn-touchscreen.rules
-    meta-swupdate-imx/recipes-support/swupdate/swupdate_%.bbappend
-                                                    meta-learn/recipes-support/swupdate/swupdate_%.bbappend
-                                                    + swupdate/defconfig
-                                                    + swupdate/learn-swupdate.cfg
-                                                    + swupdate/learn-swu_public.pem
-    meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
-                                                    meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
-                                                    + files/csf_*.txt
-    meta-arm/.../optee-examples_4.3.0/4.4.0.bb      meta-learn/recipes-security/optee/optee-examples-learn_4.4.0.bb
-    meta-imx-sdk/recipes-fsl/images/imx-image-core.bb（require 复用）
-                                                    meta-learn/recipes-fsl/images/core-image-learn.bb
-    （MYIR burn 镜像参考 core-image）                meta-learn/recipes-fsl/images/core-image-burn-learn.bb
-    （无官方对应）                                  meta-learn/recipes-bsp/cst-signing-tools/...
-                                                    meta-learn/recipes-bsp/fac-burn/...
-                                                    meta-learn/recipes-core/board-info/...
-                                                    meta-learn/recipes-core/autorun-script/...
-                                                    meta-learn/recipes-connectivity/auto-wifi/...
-                                                    meta-learn/recipes-connectivity/ppp-quectel/...
-                                                    meta-learn/recipes-devtools/myir-test-function/...
-                                                    meta-learn/recipes-graphics/lvgl-demo/...
-                                                    meta-learn/recipes-support/myir-tools/...
-                                                    meta-learn/recipes-bsp/uboot-env/...
-
-    * 注：linux-imx 为 6.12.bb、u-boot common 为 2025.04.inc 是当前基线；
-      升版本时更新 bbappend 文件名/通配符。u-boot-imx-tools 与 u-boot-imx
-      共用 common inc，所以有两个 append。
-
-### B.2 不复制/不修改项
-
-
-    - 官方 meta-imx 的原有文件（原文件不改）；
-    - 官方 meta-freescale 原文件（不改，只新增 2 个 machine 文件）；
-    - 官方其他板 machine（不在 learn 分支删除）；
-    - myir-image-emmc / myir-image-burn 原 MYIR 镜像名和文件不复制为
-      同名，而是用 core-image-learn / core-image-burn-learn 新写；
-    - MYIR INIT 的 README/SCR/注释改名；
-    - 首版 cst git 生成密钥 recipe、3 分区旧 dual 脚本、旧 myir-swupdate.sh
-      直接运行 swupdate 版本；
-    - 根目录误提交 patch；
-    - 100644->100755 模式噪音。
-
-### B.3 快速自查命令
-
-
-    # 1) 官方文件零修改（检查提交历史；提交前额外看 git status --short）
-    #    注意：运行过 setup 后 meta-freescale 工作区可能显示 2 个 D
-    #    (imx95-19x19-verdin.conf / include/imx95-evk.inc)，这是 NXP
-    #    hook_in_layer 的预期行为，不提交；提交历史只应看到新增 A。
-    git -C ~/project/learn/sources/meta-freescale status --short
-    git -C ~/project/learn/sources/meta-freescale diff --name-status \
-        3d2781ad200846183ee3f3391f49512d0ef1b529..HEAD
-    git -C ~/project/learn/sources/meta-imx status --short
-    git -C ~/project/learn/sources/meta-imx diff --name-status \
-        1cfbbb8f9ce1d6071775ea6083b79d98597c8206..HEAD
-
-    # 2) 检查 learn 新文件里是否残留旧 MYIR 运行时/镜像/旧 recipe 名
-    #    预期例外：lvgl-demo-learn_1.0.bb 中源码仓库 branch
-    #    lf-6.12.y-myd-lmx9x-11x11 和 ${B}/myir_lvgl 各 1 处；
-    #    ifup_wifi_ap/ifup_wifi_sta 保留原名（无 myir 前缀），不算残留；
-    #    除这些外不应有输出。
-    grep -RIn --exclude-dir=.git \
-        -E 'myd-lmx9x-11x11|myir-image-(emmc|burn)|myir-fac-burn|myir-lvgl|myir-swupdate|/etc/myir_|myir_audio_play|myir_camera_|myir_lvgl|/usr/share/myir' \
-        ~/project/learn/sources/meta-imx/meta-learn \
-        ~/project/learn/sources/meta-imx/tools/imx-setup-release-learn.sh \
-        ~/project/learn/sources/meta-freescale/conf/machine/imx93-11x11-lpddr4x-evk-learn.conf \
-        ~/project/learn/sources/meta-freescale/conf/machine/include/imx93-evk-learn.inc
-
-    # 3) 检查 layer/append/recipe 和最终变量
-    cd ~/project/learn
-    . setup-environment build-learn
-    bitbake -p
-    bitbake-layers show-layers
-    bitbake-layers show-appends
-    bitbake-layers show-recipes
-    bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_INSTALL='
-    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^CST_SIGN_DIR='
-    bitbake core-image-learn
-    bitbake core-image-burn-learn
