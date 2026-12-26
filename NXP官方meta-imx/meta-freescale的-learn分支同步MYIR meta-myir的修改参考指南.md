@@ -8521,29 +8521,27 @@ swupdate 配置（官方 recipe 扩展）              swupdate（保持官方 P
 
 
 本节这些私有 recipe 都没有官方对应 recipe，不能像第 4 章那样先复制官方
-模板；统一采用“只读参考 MYIR recipe → 复制 MYIR files/ 中的文件到
-meta-learn 并改名为 learn-* → 按改动表修改 → 新建精简 *-learn.bb”的流程：
+模板。每个小节都按实际执行顺序从上到下排列，照顺序执行即可：
 
-    1) 看每节“来源（只读）”和“官方对应：无”，确认 MYIR 原 recipe 与
-       files/ 目录中需要复制的文件；
-    2) 执行每节“操作命令（先 cd 到 ~/project/learn，再复制/改名）”：
-       mkdir -p 目标目录，cp MYIR 文件到 meta-learn 对应目录，并按规则
-       改名（如 myir_audio_play -> learn_audio_play、autorun.service ->
-       learn-autorun.service）；
-    3) 按每节“文件改名与内容修改”或最小 unified diff 修改脚本/配置中的
-       路径、服务名、ExecStart 等；复制后设置脚本 chmod 0755；
-    4) 不要直接复制 MYIR 的 .bb 当成品：按每节 recipe 创建命令（cat
-       heredoc）新建 *-learn.bb，只保留必要 SRC_URI/do_install/FILES/
-       SYSTEMD 配置，并补 S = "${UNPACKDIR}/${BP}"；
-    5) 执行每节“验证”命令。
+    操作步骤 1：复制 MYIR 文件并改名
+        先看“来源（只读）”“新文件”，再执行 mkdir -p / cp / chmod，
+        把 MYIR 的 files/ 复制到 meta-learn 对应目录并改成 learn-* 名字。
+    → 操作步骤 2：修改复制后的文件内容
+        紧接在复制命令下方，按改动表和最小 unified diff 修改刚复制出来的
+        文件（路径、服务名、ExecStart、Makefile 目标名等），不需要往上看。
+    → 操作步骤 3：创建 recipe
+        按 cat heredoc 新建精简的 *-learn.bb（不要直接复制 MYIR 的 .bb），
+        保留必要 SRC_URI/do_install/FILES/SYSTEMD 并补 S = "${UNPACKDIR}/${BP}"。
+    → 操作步骤 4：验证
+        执行 bitbake -e / bitbake 命令并核对期望结果。
 
-例外说明：
-    - 5.2.4 board-info-learn 的 learn-swupdate.service 在 MYIR service
-      基础上改了 Description/Type/Before，内容变化较大，按该节命令用
-      heredoc 创建，其余文件仍从 MYIR 复制并改名；
+没有“操作步骤 2”的小节表示复制后内容不需要修改：
+    - 5.2.8 uboot-env-learn 的 fw_env.config 从 MYIR 原文件复制后只改文件名，
+      然后直接创建 recipe、验证；
     - 5.2.5 lvgl-demo-learn 源码由 SRC_URI 从 MYIR GitHub 仓库拉取，不需要
-      复制本地文件，只创建 recipe；
-    - 5.2.8 uboot-env-learn 的 fw_env.config 从 MYIR 原文件复制后只改文件名；
+      复制本地文件，直接从“操作步骤 1：创建 recipe”开始；
+    - 5.2.4 board-info-learn 的 learn-swupdate.service 在步骤 1 用 heredoc
+      创建，步骤 2 对照其内容并修改 learn-swupdate.sh，其余文件从 MYIR 复制；
     - 5.2.9 cst-signing-tools-learn、5.2.10 optee-examples-learn 的完整
       文件在 4.10、4.9 已给出，这里不重复操作步骤。
 
@@ -8577,7 +8575,21 @@ meta-learn 并改名为 learn-* → 按改动表修改 → 新建精简 *-learn.
     meta-learn/recipes-connectivity/auto-wifi-learn/files/learn-udhcpd.conf
     meta-learn/recipes-connectivity/auto-wifi-learn/files/COPYING
 
-文件改名与内容修改（行号按 MYIR 的 auto-wifi/files/ifup_wifi_ap）：
+操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/files
+    dst=sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
+    cp "$src/ifup_wifi_ap" "$dst/learn-wifi-ap"
+    cp "$src/ifup_wifi_sta" "$dst/learn-wifi-sta"
+    cp "$src/myir_hostapd.conf" "$dst/learn-hostapd.conf"
+    cp "$src/myir_udhcpd.conf" "$dst/learn-udhcpd.conf"
+    cp "$src/COPYING" "$dst/COPYING"
+    chmod 0755 "$dst/learn-wifi-ap" "$dst/learn-wifi-sta"
+    # 复制/修改完成后按后面的 recipe 步骤生成 auto-wifi-learn.bb
+
+操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 auto-wifi/files/ifup_wifi_ap）：
 
     文件               行号  操作   原文 -> 修改后
     ------------------ ----- ------ ----------------------------------------------
@@ -8606,22 +8618,7 @@ learn-wifi-ap 最小 unified diff：
 
 
 
-操作命令（先 cd 到 ~/project/learn，再复制/改名；改后的 learn-wifi-ap
-按上面的改动表和 diff 修改，其余文件复制后即可用）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/files
-    dst=sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn/files
-    cp "$src/ifup_wifi_ap" "$dst/learn-wifi-ap"
-    cp "$src/ifup_wifi_sta" "$dst/learn-wifi-sta"
-    cp "$src/myir_hostapd.conf" "$dst/learn-hostapd.conf"
-    cp "$src/myir_udhcpd.conf" "$dst/learn-udhcpd.conf"
-    cp "$src/COPYING" "$dst/COPYING"
-    chmod 0755 "$dst/learn-wifi-ap" "$dst/learn-wifi-sta"
-    # 下面的创建命令会生成 auto-wifi-learn.bb
-
-recipe 创建命令（复制执行）：
+操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi-learn
@@ -8672,7 +8669,7 @@ recipe 创建命令（复制执行）：
       wpa_supplicant/udhcpd/iptables 等仍需由镜像/发行版提供（与 MYIR
       镜像保持一致，不额外改依赖）。
 
-验证：
+操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e auto-wifi-learn | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
@@ -8711,7 +8708,19 @@ recipe 创建命令（复制执行）：
     meta-learn/recipes-connectivity/ppp-quectel-learn/files/learn-quectel-chat-disconnect
     meta-learn/recipes-connectivity/ppp-quectel-learn/files/LICENSE
 
-文件改名与内容修改（行号按 MYIR 的 ppp-quectel/files/ 原文件）：
+操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/files
+    dst=sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
+    cp "$src/quectel-dial" "$dst/learn-quectel-dial"
+    cp "$src/quectel-chat-connect" "$dst/learn-quectel-chat-connect"
+    cp "$src/quectel-chat-disconnect" "$dst/learn-quectel-chat-disconnect"
+    cp "$src/LICENSE" "$dst/LICENSE"
+    # 复制/修改完成后按后面的 recipe 步骤生成 ppp-quectel-learn.bb
+
+操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 ppp-quectel/files/ 原文件）：
 
     文件                          行号  操作   原文 -> 修改后
     ----------------------------- ----- ------ ---------------------------------------
@@ -8777,20 +8786,7 @@ recipe 创建命令（复制执行）：
      ABORT "ERROR"
      ABORT "NO DIALTONE"
 
-操作命令（先 cd 到 ~/project/learn，再复制/改名；3 个脚本内容按上面的
-改动表和 diff 修改，LICENSE 复制后即可用）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/files
-    dst=sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn/files
-    cp "$src/quectel-dial" "$dst/learn-quectel-dial"
-    cp "$src/quectel-chat-connect" "$dst/learn-quectel-chat-connect"
-    cp "$src/quectel-chat-disconnect" "$dst/learn-quectel-chat-disconnect"
-    cp "$src/LICENSE" "$dst/LICENSE"
-    # 下面的创建命令会生成 ppp-quectel-learn.bb
-
-recipe 创建命令（复制执行）：
+操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel-learn
@@ -8833,7 +8829,7 @@ recipe 创建命令（复制执行）：
       合规修正（LICENSE 与文本统一）作为后续单独提交；
     - 使用方式变成：pppd call learn-quectel-dial。
 
-验证：
+操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e ppp-quectel-learn | grep -E '^PN=|^SRC_URI=|^RDEPENDS'
@@ -8873,7 +8869,19 @@ dial 文件里的 connect/disconnect 指向新文件名。
     meta-learn/recipes-core/autorun-script-learn/files/learn-autorun.sh
     meta-learn/recipes-core/autorun-script-learn/files/licenses/GPL-2
 
-文件改名与内容修改（行号按 MYIR 的 autorun-script/files/ 原文件）：
+操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files/licenses
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/files
+    dst=sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files
+    cp "$src/autorun.service" "$dst/learn-autorun.service"
+    cp "$src/autorun.sh" "$dst/learn-autorun.sh"
+    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
+    chmod 0755 "$dst/learn-autorun.sh"
+    # 复制/修改完成后按后面的 recipe 步骤生成 autorun-script-learn.bb
+
+操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 autorun-script/files/ 原文件）：
 
     文件                  行号  操作   原文 -> 修改后
     --------------------- ----- ------ ----------------------------------------------
@@ -8894,20 +8902,7 @@ learn-autorun.service 最小 unified diff：
     -ExecStart=/usr/bin/autorun.sh
     +ExecStart=/usr/bin/learn-autorun.sh
 
-操作命令（先 cd 到 ~/project/learn，再复制/改名；service 按上面的 diff
-修改，其余复制后即可用）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files/licenses
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/files
-    dst=sources/meta-imx/meta-learn/recipes-core/autorun-script-learn/files
-    cp "$src/autorun.service" "$dst/learn-autorun.service"
-    cp "$src/autorun.sh" "$dst/learn-autorun.sh"
-    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
-    chmod 0755 "$dst/learn-autorun.sh"
-    # 下面的创建命令会生成 autorun-script-learn.bb
-
-recipe 创建命令（复制执行）：
+操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script-learn
@@ -8954,7 +8949,7 @@ recipe 创建命令（复制执行）：
     - MYIR 原 recipe 声明 GPL-2.0-or-later，而许可文件内容是
       “LICENSE = "GPL-2.0-only"”；首次同步保持原样，后续单独修正。
 
-验证：
+操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e autorun-script-learn | grep -E '^PN=|^SYSTEMD_SERVICE'
@@ -9021,7 +9016,35 @@ MYIR 文档依据（为什么这些文件存在）：
     meta-learn/recipes-core/board-info-learn/files/sw-versions
     meta-learn/recipes-core/board-info-learn/files/licenses/GPL-2
 
-文件改名与内容：
+操作步骤 1：复制 MYIR 文件并改名，并创建 learn-swupdate.service（在 ~/project/learn 执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info-learn/files/licenses
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/board-info/board-info
+    dst=sources/meta-imx/meta-learn/recipes-core/board-info-learn/files
+    cp "$src/board_part_info.conf" "$dst/learn-board-part-info.conf"
+    cp "$src/sw-versions" "$dst/sw-versions"
+    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
+    cp "$src/myir-swupdate.sh" "$dst/learn-swupdate.sh"
+    chmod 0755 "$dst/learn-swupdate.sh"
+    cat > "$dst/learn-swupdate.service" <<'LEARN_EOF'
+    [Unit]
+    Description=Learn SWUpdate configuration service
+    After=systemd-journald.service
+    Before=swupdate.service
+
+    [Service]
+    Type=oneshot
+    ExecStart=/etc/learn-swupdate.sh
+    RemainAfterExit=yes
+    KillMode=mixed
+
+    [Install]
+    WantedBy=multi-user.target
+    LEARN_EOF
+    # 复制/修改完成后按后面的 recipe 步骤生成 board-info-learn.bb
+
+操作步骤 2：修改复制后的文件内容（并与 learn-swupdate.service 对照）：
     1) board_part_info.conf -> learn-board-part-info.conf（内容不变）：
            EMMC_DEV=2
            SD_DEV=1
@@ -9105,37 +9128,7 @@ MYIR 文档依据（为什么这些文件存在）：
        里 echo "${MACHINE} ${HW_MAJOR}.${HW_MINOR}" > ${D}${sysconfdir}/hwrevision。
     6) licenses/GPL-2 -> licenses/GPL-2，内容不变。
 
-操作命令（先 cd 到 ~/project/learn，再复制/改名；learn-swupdate.sh
-按上面的改动表和 diff 修改，其余复制后即可用；learn-swupdate.service
-为本层新增内容，用 heredoc 创建）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info-learn/files/licenses
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/board-info/board-info
-    dst=sources/meta-imx/meta-learn/recipes-core/board-info-learn/files
-    cp "$src/board_part_info.conf" "$dst/learn-board-part-info.conf"
-    cp "$src/sw-versions" "$dst/sw-versions"
-    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
-    cp "$src/myir-swupdate.sh" "$dst/learn-swupdate.sh"
-    chmod 0755 "$dst/learn-swupdate.sh"
-    cat > "$dst/learn-swupdate.service" <<'LEARN_EOF'
-    [Unit]
-    Description=Learn SWUpdate configuration service
-    After=systemd-journald.service
-    Before=swupdate.service
-
-    [Service]
-    Type=oneshot
-    ExecStart=/etc/learn-swupdate.sh
-    RemainAfterExit=yes
-    KillMode=mixed
-
-    [Install]
-    WantedBy=multi-user.target
-    LEARN_EOF
-    # 下面的创建命令会生成 board-info-learn.bb
-
-recipe 创建命令（复制执行）：
+操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info-learn
@@ -9191,7 +9184,7 @@ recipe 创建命令（复制执行）：
     /etc/learn-board-part-info.conf 是 MYIR 私有的新文件名（按规则改 learn）
     /etc/learn-swupdate.sh 是 MYIR 私有脚本的新路径（按规则改 learn）
 
-验证：
+操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e board-info-learn | grep -E '^PN=|^SRC_URI=|^SYSTEMD_SERVICE=|^RDEPENDS'
@@ -9232,7 +9225,7 @@ recipe 创建命令（复制执行）：
 新文件：
     meta-learn/recipes-graphics/lvgl-demo-learn/lvgl-demo-learn_1.0.bb
 
-recipe 创建命令（复制执行）：
+操作步骤 1：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo-learn
@@ -9280,7 +9273,7 @@ recipe 创建命令（复制执行）：
       SRCREV 固定值不变；源码仓库改名后同步更新；
     - LICENSE=CLOSED 保持 MYIR 原样（源码仓库无公开 license）。
 
-验证：
+操作步骤 2：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e lvgl-demo-learn | grep -E '^PN=|^SRCREV=|^S='
@@ -9318,7 +9311,16 @@ recipe 创建命令（复制执行）：
     meta-learn/recipes-devtools/myir-test-function-learn/files/uart_test.c
     meta-learn/recipes-devtools/myir-test-function-learn/files/watchdog.c
 
-源文件修改（行号按 MYIR 的 myir-test-function/files/Makefile）：
+操作步骤 1：复制 MYIR 文件（在 ~/project/learn 执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/files
+    dst=sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
+    cp "$src/Makefile" "$src/uart_test.c" "$src/watchdog.c" "$dst/"
+    # 复制/修改完成后按后面的 recipe 步骤生成 myir-test-function-learn.bb
+
+操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 myir-test-function/files/Makefile）：
 
     文件        行号  操作   原文 -> 修改后
     ----------- ----- ------ -------------------------------------------------------
@@ -9356,17 +9358,7 @@ recipe 创建命令（复制执行）：
     （diff 中 TAB 缩进按 8 个空格展示；编辑 Makefile 时命令行前必须保留
     真正的 TAB，否则 make 会报 missing separator。）
 
-操作命令（先 cd 到 ~/project/learn，再复制文件；Makefile 按上面的改动表
-和 diff 修改）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-test-function/files
-    dst=sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn/files
-    cp "$src/Makefile" "$src/uart_test.c" "$src/watchdog.c" "$dst/"
-    # 下面的创建命令会生成 myir-test-function-learn.bb
-
-recipe 创建命令（复制执行）：
+操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-devtools/myir-test-function-learn
@@ -9407,7 +9399,7 @@ recipe 创建命令（复制执行）：
 说明：可执行文件名按规则改为 learn_uart_test / learn_watchdog_test；
 测试命令名同步变化。
 
-验证：
+操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e myir-test-function-learn | grep -E '^PN=|^SRC_URI='
@@ -9452,7 +9444,24 @@ recipe 创建命令（复制执行）：
         usr/share/learn/Music/song.wav
         licenses/GPL-2
 
-文件改名与内容修改：
+操作步骤 1：复制 MYIR 文件并改名（在 ~/project/learn 执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/etc/learn_test \
+             sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/usr/share/learn/Music \
+             sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/licenses
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-tools/files/myd-lmx9x-11x11
+    dst=sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn
+    cp "$src/etc/myir_test/myir_audio_play" "$dst/etc/learn_test/learn_audio_play"
+    cp "$src/etc/myir_test/myir_camera_capture" "$dst/etc/learn_test/learn_camera_capture"
+    cp "$src/etc/myir_test/myir_camera_preview" "$dst/etc/learn_test/learn_camera_preview"
+    cp "$src/usr/share/myir/song.mp3" "$dst/usr/share/learn/Music/song.mp3"
+    cp "$src/usr/share/myir/song.wav" "$dst/usr/share/learn/Music/song.wav"
+    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
+    chmod 0755 "$dst/etc/learn_test/learn_audio_play" "$dst/etc/learn_test/learn_camera_capture" "$dst/etc/learn_test/learn_camera_preview"
+    # 复制/修改完成后按后面的 recipe 步骤生成 myir-tools-learn.bb
+
+操作步骤 2：修改复制后的文件内容：
     1) 目录 files/myd-lmx9x-11x11/ 改名为
        files/imx93-11x11-lpddr4x-evk-learn/（因为 FILESEXTRAPATHS 使用 ${MACHINE}）；
     2) etc/myir_test/myir_audio_play -> etc/learn_test/learn_audio_play
@@ -9480,25 +9489,7 @@ recipe 创建命令（复制执行）：
     5) usr/share/myir/ -> usr/share/learn/Music/（song.mp3、song.wav 文件内容不变）
     6) licenses/GPL-2 内容不变。
 
-操作命令（先 cd 到 ~/project/learn，再复制/改名；learn_audio_play 按
-上面的改动表和 diff 修改，其余文件复制后即可用）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/etc/learn_test \
-             sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/usr/share/learn/Music \
-             sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn/licenses
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-tools/files/myd-lmx9x-11x11
-    dst=sources/meta-imx/meta-learn/recipes-support/myir-tools-learn/files/imx93-11x11-lpddr4x-evk-learn
-    cp "$src/etc/myir_test/myir_audio_play" "$dst/etc/learn_test/learn_audio_play"
-    cp "$src/etc/myir_test/myir_camera_capture" "$dst/etc/learn_test/learn_camera_capture"
-    cp "$src/etc/myir_test/myir_camera_preview" "$dst/etc/learn_test/learn_camera_preview"
-    cp "$src/usr/share/myir/song.mp3" "$dst/usr/share/learn/Music/song.mp3"
-    cp "$src/usr/share/myir/song.wav" "$dst/usr/share/learn/Music/song.wav"
-    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
-    chmod 0755 "$dst/etc/learn_test/learn_audio_play" "$dst/etc/learn_test/learn_camera_capture" "$dst/etc/learn_test/learn_camera_preview"
-    # 下面的创建命令会生成 myir-tools-learn.bb
-
-recipe 创建命令（复制执行）：
+操作步骤 3：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-support/myir-tools-learn
@@ -9554,7 +9545,7 @@ recipe 创建命令（复制执行）：
     - 脚本在 /etc/learn_test/ 下，测试命令改为
       /etc/learn_test/learn_audio_play 等。
 
-验证：
+操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e myir-tools-learn | grep -E '^PN=|^FILESEXTRAPATHS=|^PACKAGE_ARCH='
@@ -9599,7 +9590,7 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     /dev/mmcblk0 0x700000 0x4000
     /dev/mmcblk0 0x704000 0x4000
 
-操作命令（从 MYIR 复制后只改文件名；原文件字段间空白保持不变即可）：
+操作步骤 1：从 MYIR 复制并改名（在 ~/project/learn 执行；原文件字段间空白保持不变）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn/files
@@ -9610,7 +9601,7 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     chmod 0644 "$dst/fw_env.config.imx93-11x11-lpddr4x-evk-learn"
     # 下面的创建命令会生成 uboot-env-learn.bb
 
-recipe 创建命令（复制执行）：
+操作步骤 2：创建 recipe（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env-learn
@@ -9644,7 +9635,7 @@ recipe 创建命令（复制执行）：
       配置一致；将来改 U-Boot env 布局时同步修改；
     - 固定契约路径仍为 /etc/fw_env.config。
 
-验证：
+操作步骤 3：验证：
     cd ~/project/learn
     . setup-environment build-learn
     bitbake -e uboot-env-learn | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
