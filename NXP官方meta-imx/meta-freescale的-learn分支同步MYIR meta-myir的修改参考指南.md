@@ -8728,6 +8728,8 @@ ifup_wifi_ap 最小 unified diff：
     cp "$src/quectel-chat-connect" "$dst/quectel-chat-connect"
     cp "$src/quectel-chat-disconnect" "$dst/quectel-chat-disconnect"
     cp "$src/LICENSE" "$dst/LICENSE"
+    chmod 0755 "$dst/quectel-dial" "$dst/quectel-chat-connect" "$dst/quectel-chat-disconnect"
+    chmod 0644 "$dst/LICENSE"
 
 操作步骤 2：修改复制后的文件内容（仅修正注释中的路径/用法，不加 learn）：
 
@@ -8863,6 +8865,7 @@ ifup_wifi_ap 最小 unified diff：
     cp "$src/autorun.sh" "$dst/autorun.sh"
     cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
     chmod 0755 "$dst/autorun.sh"
+    chmod 0644 "$dst/autorun.service" "$dst/licenses/GPL-2"
 
 MYIR 源文件不需要修改：autorun.service 的 ExecStart 已是
 /usr/bin/autorun.sh，autorun.sh 内容不变；直接按原名安装。
