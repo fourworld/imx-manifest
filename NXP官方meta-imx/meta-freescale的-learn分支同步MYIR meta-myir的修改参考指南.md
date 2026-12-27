@@ -10029,9 +10029,35 @@ MYIR 的 myir-image-emmc.bb 在：
     # 等创建对应 recipe 后再取消注释：
     # IMAGE_INSTALL += "test-function-learn lvgl-demo-learn tools-learn"
 
+    # ===== SWUpdate / A-B OTA 包列表（默认不安装） =====
+    # 变量本身只定义包列表，不会把包加入镜像；
+    # 需要 OTA 功能时，取消上方“批次 7”的注释：
+    #     IMAGE_INSTALL += "board-info-learn ${SWUPDATE}"
+    #
+    # 启用条件：
+    #   1) BBLAYERS 已包含 meta-swupdate 和 meta-swupdate-imx；
+    #      2.4 的 imx-setup-release-learn.sh 会按目录存在自动加入，
+    #      可用 bitbake-layers show-layers 确认；
+    #   2) 目标机型的 MACHINEOVERRIDES 包含 mx9-nxp-bsp（imx93 已包含）；
+    #      其他机型没有该 override，SWUPDATE 保持空字符串；
+    #   3) board-info-learn 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
+    #      learn-swupdate.sh、learn-swupdate.service 等 OTA 运行时文件；
+    #      板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.11 配套设置。
     SWUPDATE ?= ""
     SWUPDATE:mx9-nxp-bsp = "lua swupdate swupdate-www swupdate-progress swupdate-client swupdate-tools-ipc systemd-swusys json-c"
 
+    # ===== OP-TEE 示例包列表（默认不安装） =====
+    # 变量本身只定义包列表，不会把包加入镜像；
+    # 需要 OP-TEE 测试时，取消上方“批次 8”的注释：
+    #     IMAGE_INSTALL += "${OPTEE_TEST}"
+    #
+    # 启用条件：
+    #   1) BBLAYERS 已包含 meta-arm/meta-arm 等依赖层；
+    #      meta-learn 已提供 optee-examples-learn（5.2.10，版本 4.4.0）；
+    #   2) 目标机型的 MACHINEOVERRIDES 包含 mx9-nxp-bsp（imx93 已包含）；
+    #      其他机型没有该 override，OPTEE_TEST 保持空字符串；
+    #   3) lvm2、optee-test、python3-cryptography、optee-examples-learn、openssl
+    #      仅在取消批次 8 注释后才会安装。
     OPTEE_TEST ?= ""
     OPTEE_TEST:mx9-nxp-bsp = "lvm2 optee-test python3-cryptography optee-examples-learn openssl"
 
@@ -10074,9 +10100,21 @@ MYIR 的 myir-image-emmc.bb 在：
     6) u-boot-imx-env / libubootenv / libubootenv-bin 是官方/MYIR 已有包名，
        不改名（u-boot-imx-env 由 u-boot-imx recipe 的 ${PN}-env 包提供）。
     7) SWUPDATE/OPTEE_TEST 变量保留与 MYIR 一致的定义，但对应 IMAGE_INSTALL
-       行默认注释，需要 OTA/OP-TEE 测试时取消对应批次注释；optee-examples-learn
-       版本为 4.4.0。SWUPDATE 需要 BBLAYERS 里有 meta-swupdate 和
-       meta-swupdate-imx（2.4 已包含）。
+       行默认注释；变量本身只定义包列表，不会把包加入镜像。启用方式：
+           OTA：取消批次 7 注释
+               IMAGE_INSTALL += "board-info-learn ${SWUPDATE}"
+           OP-TEE 测试：取消批次 8 注释
+               IMAGE_INSTALL += "${OPTEE_TEST}"
+       启用条件：
+           - SWUPDATE 需要 BBLAYERS 里有 meta-swupdate 和 meta-swupdate-imx
+             （2.4 已包含；可用 bitbake-layers show-layers 确认）；
+           - OP-TEE 测试依赖 meta-arm/meta-arm 等层和 optee-examples-learn
+             （版本 4.4.0，见 5.2.10）；
+           - 两者都只在 MACHINEOVERRIDES 含 mx9-nxp-bsp 时展开非空；
+             imx93-11x11-lpddr4x-evk-learn 已包含 mx9-nxp-bsp；
+           - board-info-learn 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
+             learn-swupdate.sh、learn-swupdate.service 等运行时文件；
+             板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.11 配套设置。
 
 #### 6.1.4 怎么验证
 
