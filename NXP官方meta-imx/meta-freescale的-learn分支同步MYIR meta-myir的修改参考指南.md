@@ -9930,44 +9930,53 @@ MYIR 的 myir-image-emmc.bb 在：
     cat > sources/meta-imx/meta-learn/recipes-fsl/images/core-image-learn.bb <<'LEARN_EOF'
     require recipes-fsl/images/imx-image-core.bb
 
-    IMAGE_FEATURES += " tools-testapps"
+    # 可选：官方板级测试工具组（MYIR 主镜像启用；会拉入 ltp、gst-examples、
+    # pipewire、tslib、libgpiod-tools 等较多包）。最小系统先不启用，
+    # 需要运行 MYIR 同款测试工具时再取消注释。
+    # IMAGE_FEATURES += " tools-testapps"
 
     # 官方 recipe 用 ${DOCKER} 安装 docker；MYIR 主镜像没有 docker，
     # 这里在 mx9 上把 DOCKER 变量清空，使 ${DOCKER} 展开为空。
     DOCKER:mx9-nxp-bsp = ""
     IMAGE_INSTALL:remove = "imx-test"
 
+    # ===== 批次 1：基础环境 / U-Boot env（当前最小系统启用） =====
     IMAGE_INSTALL += " \
-        v4l-utils \
-        tcpdump \
         u-boot-imx-env \
         libubootenv \
         libubootenv-bin \
         uboot-env-learn \
-        tzdata \
-        tslib \
-        tslib-calibrate \
-        tslib-conf \
-        tslib-uinput \
-        tslib-tests \
-        iperf3 \
-        alsa-utils \
-        serialcheck \
-        libdrm-tests \
-        sqlite3 \
-        auto-wifi-learn \
-        hostapd \
-        autorun-script-learn \
-        ppp \
-        ppp-quectel-learn \
-        test-function-learn \
-        ${SWUPDATE} \
-        ${OPTEE_TEST} \
-        lvgl-demo-learn \
-        tools-learn \
-        board-info-learn \
         systemd-config-learn \
     "
+
+    # ===== 批次 2：网络调试（按需启用） =====
+    # IMAGE_INSTALL += "tcpdump iperf3"
+
+    # ===== 批次 3：Wi-Fi（有 Wi-Fi 模块时启用；auto-wifi-learn 已创建） =====
+    # IMAGE_INSTALL += "auto-wifi-learn hostapd"
+
+    # ===== 批次 4：Quectel 4G PPP（有模块时启用；ppp-quectel-learn 已创建） =====
+    # IMAGE_INSTALL += "ppp ppp-quectel-learn"
+
+    # ===== 批次 5：音视频/显示/触摸/串口测试（有对应硬件时启用） =====
+    # IMAGE_INSTALL += "v4l-utils alsa-utils serialcheck libdrm-tests sqlite3"
+    # IMAGE_INSTALL += "tslib tslib-calibrate tslib-conf tslib-uinput tslib-tests"
+
+    # ===== 批次 6：系统工具（按需启用） =====
+    # IMAGE_INSTALL += "tzdata"
+
+    # ===== 批次 7：SWUpdate / A-B OTA（需要 OTA 时启用；board-info-learn 已创建） =====
+    # IMAGE_INSTALL += "board-info-learn ${SWUPDATE}"
+
+    # ===== 批次 8：OP-TEE 示例（仅 OP-TEE 测试时启用；recipe 4.4.0） =====
+    # IMAGE_INSTALL += "${OPTEE_TEST}"
+
+    # ===== 批次 9：开机自启示例（可选；autorun-script-learn 已创建） =====
+    # IMAGE_INSTALL += "autorun-script-learn"
+
+    # ===== 批次 10：可选测试/演示 recipe（5.2.5~5.2.7 已跳过，recipe 尚未创建） =====
+    # 等创建对应 recipe 后再取消注释：
+    # IMAGE_INSTALL += "test-function-learn lvgl-demo-learn tools-learn"
 
     SWUPDATE ?= ""
     SWUPDATE:mx9-nxp-bsp = "lua swupdate swupdate-www swupdate-progress swupdate-client swupdate-tools-ipc systemd-swusys json-c"
@@ -9986,8 +9995,11 @@ MYIR 的 myir-image-emmc.bb 在：
        所以这个相对路径可以被 require 找到。
        如果报文件找不到，先检查 bitbake-layers show-layers 里是否有
        fsl-sdk-release 且路径为 learn/sources/meta-imx/meta-imx-sdk。
-    2) IMAGE_FEATURES += " tools-testapps"
-       对应 MYIR 新增的 tools-testapps。
+    2) 可选 IMAGE_FEATURES += " tools-testapps"
+       MYIR 主镜像启用了 tools-testapps；它映射到 packagegroup-core-tools-testapps，
+       会拉入 ltp、kexec、alsa-utils-amixer/aplay、gst-examples、pipewire、
+       tslib、libgpiod-tools 等较多包。最小系统默认先注释掉，需要板级测试
+       工具组时再取消注释。
        不写 `IMAGE_FEATURES:remove = "package-management"`：理由见 6.1.2，
        learn 最终需要保留 package-management（由 local.conf 的
        EXTRA_IMAGE_FEATURES 提供），与 MYIR 最终镜像一致。
@@ -9998,17 +10010,22 @@ MYIR 的 myir-image-emmc.bb 在：
     4) IMAGE_INSTALL:remove = "imx-test"
        官方 recipe 的 IMAGE_INSTALL 里有 imx-test，MYIR 去掉了它；这里用
        :remove 去掉。
-    5) 新增包列表中名字全部是 learn 版本：
-       auto-wifi-learn、autorun-script-learn、ppp-quectel-learn、
-       test-function-learn、lvgl-demo-learn、tools-learn、
-       board-info-learn、uboot-env-learn、systemd-config-learn、
-       optee-examples-learn；recipe 必须按第五章/4.8/5.2.10 创建好，
-       否则 rootfs 阶段会报 Nothing PROVIDES。
+    5) IMAGE_INSTALL 按功能分批，默认只启用批次 1：
+       - 批次 1 基础环境/U-Boot env：u-boot-imx-env、libubootenv、
+         libubootenv-bin、uboot-env-learn、systemd-config-learn；
+       - 批次 2~9 涉及网络调试、Wi-Fi、4G、音视频/显示/触摸、时区、
+         SWUpdate、OP-TEE、autorun 示例，按硬件/功能需求取消注释；
+       - 批次 10 的 test-function-learn、lvgl-demo-learn、tools-learn
+         对应 5.2.5~5.2.7 已跳过，recipe 尚未创建，先保持注释；创建后再启用；
+       - auto-wifi-learn、ppp-quectel-learn、autorun-script-learn、
+         board-info-learn、uboot-env-learn、systemd-config-learn 已创建；
+         optee-examples-learn 见 5.2.10（4.4.0）。
     6) u-boot-imx-env / libubootenv / libubootenv-bin 是官方/MYIR 已有包名，
        不改名（u-boot-imx-env 由 u-boot-imx recipe 的 ${PN}-env 包提供）。
-    7) SWUPDATE/OPTEE_TEST 变量与 MYIR 一致，只把 optee-examples 改成
-       optee-examples-learn（版本 4.4.0）。SWUPDATE 需要 BBLAYERS 里有
-       meta-swupdate 和 meta-swupdate-imx（2.4 已包含）。
+    7) SWUPDATE/OPTEE_TEST 变量保留与 MYIR 一致的定义，但对应 IMAGE_INSTALL
+       行默认注释，需要 OTA/OP-TEE 测试时取消对应批次注释；optee-examples-learn
+       版本为 4.4.0。SWUPDATE 需要 BBLAYERS 里有 meta-swupdate 和
+       meta-swupdate-imx（2.4 已包含）。
 
 #### 6.1.4 怎么验证
 
@@ -10018,11 +10035,13 @@ MYIR 的 myir-image-emmc.bb 在：
     bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES=|^DOCKER='
     bitbake -n core-image-learn
 
-期望：
+期望（默认最小批次）：
     IMAGE_BASENAME="core-image-learn"
-    IMAGE_FEATURES 含 tools-testapps、splash、wayland/weston（按 distro）等，
-       且包含 package-management（由 EXTRA_IMAGE_FEATURES 提供）；
-    IMAGE_INSTALL 中不含 imx-test、docker；包含上面列表中的所有包；
+    IMAGE_FEATURES 含 splash、wayland/weston（按 distro）等及 package-management
+       （由 EXTRA_IMAGE_FEATURES 提供）；tools-testapps 默认注释不启用，
+       需要时取消注释；
+    IMAGE_INSTALL 中不含 imx-test、docker；默认包含批次 1 的包，以及官方
+       imx-image-core.bb 继承的基础包；不包含尚未创建的 recipe；
     IMAGE_FSTYPES 含 ext4（由 machine conf 追加）；
     DOCKER 为空；bitbake -n 通过（还没有真正下载/编译）。
 
