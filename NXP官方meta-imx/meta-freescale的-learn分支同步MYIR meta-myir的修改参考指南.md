@@ -7862,7 +7862,9 @@ files/ 内的源文件名规则：从 MYIR 复制到 files/ 时不需要额外�
 作用/应用场景：
     替代 MYIR auto-wifi，为板载 RTL8733BU 提供默认 WiFi STA 模板：
     wpa_supplicant 配置、systemd-networkd 的 wlan0 单元和 regulatory
-    开机服务；SSID 默认 "name"、密码默认 "password"，作为模板使用。
+    开机服务；配方默认值为 SSID="name"、PSK="password"、国家码="CN"，
+    可在 local.conf 中用 LEARN_WIFI_SSID / LEARN_WIFI_PSK /
+    LEARN_WIFI_COUNTRY 覆盖。
 来源：
     不复制 MYIR auto-wifi；按本板实际方案新建纯配置 recipe，内核驱动
     见 4.1.5.3。
@@ -7886,27 +7888,28 @@ files/ 内的源文件名规则：从 MYIR 复制到 files/ 时不需要额外�
     RouteMetric=20
     UseDNS=yes
 
-    # wpa_supplicant-wlan0.conf（安装权限 0600）
+    # wpa_supplicant-wlan0.conf（安装权限 0600，源文件使用占位符）
     ctrl_interface=/run/wpa_supplicant
     ctrl_interface_group=0
     update_config=1
 
-    # Default WiFi template: replace SSID and password before use.
+    # Default WiFi template: override LEARN_WIFI_SSID and LEARN_WIFI_PSK in
+    # local.conf, or edit this file on the target before connecting.
     network={
-        ssid="name"
-        psk="password"
+        ssid="@LEARN_WIFI_SSID@"
+        psk="@LEARN_WIFI_PSK@"
     }
 
-    # learn-wifi-regdom.service
+    # learn-wifi-regdom.service（源文件使用 @LEARN_WIFI_COUNTRY@ 占位符）
     [Unit]
-    Description=Load WiFi regulatory database and set CN country code
+    Description=Load WiFi regulatory database and set country code
     Before=wpa_supplicant@wlan0.service
     After=local-fs.target
 
     [Service]
     Type=oneshot
     ExecStart=-/usr/sbin/iw reg reload
-    ExecStart=-/usr/sbin/iw reg set CN
+    ExecStart=-/usr/sbin/iw reg set @LEARN_WIFI_COUNTRY@
     RemainAfterExit=yes
 
     [Install]
@@ -7922,6 +7925,11 @@ recipe（复制执行）：
     DESCRIPTION = "Installs wpa_supplicant template, systemd-networkd wlan0 unit and regulatory helper"
     LICENSE = "MIT"
     LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
+
+    # Site-specific defaults; override in local.conf if needed.
+    LEARN_WIFI_SSID ?= "name"
+    LEARN_WIFI_PSK ?= "password"
+    LEARN_WIFI_COUNTRY ?= "CN"
 
     inherit systemd
 
@@ -7941,12 +7949,17 @@ recipe（复制执行）：
             ${D}${sysconfdir}/systemd/network/
 
         install -d ${D}${sysconfdir}/wpa_supplicant
-        install -m 0600 ${S}/wpa_supplicant-wlan0.conf \
-            ${D}${sysconfdir}/wpa_supplicant/
+        sed -e 's|@LEARN_WIFI_SSID@|${LEARN_WIFI_SSID}|g' \
+            -e 's|@LEARN_WIFI_PSK@|${LEARN_WIFI_PSK}|g' \
+            ${S}/wpa_supplicant-wlan0.conf \
+            > ${D}${sysconfdir}/wpa_supplicant/wpa_supplicant-wlan0.conf
+        chmod 0600 ${D}${sysconfdir}/wpa_supplicant/wpa_supplicant-wlan0.conf
 
         install -d ${D}${systemd_system_unitdir}
-        install -m 0644 ${S}/learn-wifi-regdom.service \
-            ${D}${systemd_system_unitdir}/
+        sed -e 's|@LEARN_WIFI_COUNTRY@|${LEARN_WIFI_COUNTRY}|g' \
+            ${S}/learn-wifi-regdom.service \
+            > ${D}${systemd_system_unitdir}/learn-wifi-regdom.service
+        chmod 0644 ${D}${systemd_system_unitdir}/learn-wifi-regdom.service
 
         install -d ${D}${sysconfdir}/systemd/system/multi-user.target.wants
         ln -sf ${systemd_system_unitdir}/wpa_supplicant@wlan0.service \
@@ -7979,23 +7992,34 @@ recipe（复制执行）：
     - core-image-learn 的批次 3 和 core-image-terminal-learn 的板级基础包
       默认加入 wifi-config-learn；
     - RDEPENDS 拉入 wpa-supplicant、iw、wireless-regdb-static；
-    - 默认模板 SSID="name"、psk="password"，使用前修改
-      /etc/wpa_supplicant/wpa_supplicant-wlan0.conf 并重启
-      wpa_supplicant@wlan0.service；
+    - 配方默认值：LEARN_WIFI_SSID="name"、LEARN_WIFI_PSK="password"、
+      LEARN_WIFI_COUNTRY="CN"；使用前可在 build-learn/conf/local.conf 中覆盖，
+      例如：
+          LEARN_WIFI_SSID = "12"
+          LEARN_WIFI_PSK = "12345678"
+          LEARN_WIFI_COUNTRY = "CN"
+      注意：包含真实密码的 local.conf 不要提交到公开仓库；
+    - local.conf 中的变量在 do_install 时替换模板占位符，生成
+      /etc/wpa_supplicant/wpa_supplicant-wlan0.conf（0600）和
+      /usr/lib/systemd/system/learn-wifi-regdom.service（国家码已展开）；
+    - 也可以在板端直接修改 /etc/wpa_supplicant/wpa_supplicant-wlan0.conf
+      并重启 wpa_supplicant@wlan0.service，无需重新构建镜像；
     - 不安装 MYIR ifup_wifi_*/hostapd/udhcpd 脚本和配置，AP 模式需要时
       再单独启用 hostapd。
 
 验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e wifi-config-learn | grep -E '^PN=|^SYSTEMD_SERVICE|^RDEPENDS:'
+    bitbake -e wifi-config-learn | grep -E '^PN=|^SYSTEMD_SERVICE|^RDEPENDS:|^LEARN_WIFI_'
     bitbake wifi-config-learn
     bitbake core-image-terminal-learn
     find tmp/work/*/wifi-config-learn/*/image -type f -o -type l
 
 期望：rootfs 中存在 25-wlan0.network、wpa_supplicant-wlan0.conf、
 learn-wifi-regdom.service 及两个 multi-user.target.wants 链接；
-wpa_supplicant-wlan0.conf 中为 ssid="name"、psk="password"。
+未在 local.conf 覆盖时，wpa_supplicant-wlan0.conf 中为 ssid="name"、
+psk="password"，regdom 服务为 iw reg set CN；若 local.conf 覆盖了变量，
+则对应位置为覆盖后的值。
 
     本节流程：新建 wifi-config-learn → 安装默认模板和 networkd 单元 → 启用 wpa_supplicant@wlan0 与 regdom 服务 → 构建镜像验证。
 
@@ -11216,8 +11240,10 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     auto-wifi 相关文件 ifup_wifi_ap/ifup_wifi_sta、learn_hostapd.conf、
     learn_udhcpd.conf 不存在；wpa_supplicant、iw、regulatory.db 存在；
     wifi-config-learn 的文件存在，其中 25-wlan0.network 权限 0644，
-    wpa_supplicant-wlan0.conf 权限 0600 且内容为 ssid="name"、
-    psk="password"；两个 multi-user.target.wants 链接存在；
+    wpa_supplicant-wlan0.conf 权限 0600，内容为默认 ssid="name"、
+    psk="password"（或在 local.conf 中覆盖后的值）；regdom 服务中的
+    country code 为默认 CN（或覆盖后的值）；两个 multi-user.target.wants
+    链接存在；
     已启用 WiFi 驱动时 8733bu.ko 位于
     /usr/lib/modules/<内核版本>/kernel/drivers/staging/rtl8733bu/。
 
@@ -11811,7 +11837,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         保留 -learn），files/ 布局和安装路径一致
     [ ] WiFi：实际枚举 0bda:b733（RTL8733BU），未误认为主线支持；已按
         4.1.5.3 移植 rtl8733bu 并确认 8733bu.ko 加载；
-        wifi-config-learn 安装默认模板（name/password）、25-wlan0.network、
+        wifi-config-learn 安装默认模板（name/password/CN，支持 local.conf
+        的 LEARN_WIFI_SSID/PSK/COUNTRY 覆盖）、25-wlan0.network、
         regdom 服务并启用 wpa_supplicant@wlan0；未复制/安装 MYIR auto-wifi
         （ifup_wifi_*、learn_hostapd.conf、learn_udhcpd.conf）
     [ ] core-image-learn / core-image-terminal-learn / core-image-burn-learn 成功构建
