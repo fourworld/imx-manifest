@@ -1116,8 +1116,9 @@ sources/poky/meta-skeleton/conf/layer.conf；第 7 处在第 17 行后新增；
                         -> LAYERDEPENDS_meta-learn = "core freescale-layer fsl-bsp-release fsl-sdk-release meta-arm"
     17    修改变量名   LAYERSERIES_COMPAT_skeleton = "walnascar"
                         -> LAYERSERIES_COMPAT_meta-learn = "walnascar"
-    17 行后 新增      屏蔽 meta-freescale 旧版 linux-imx_6.12.bb：
-                        BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
+    17 行后 新增      屏蔽 meta-freescale 旧版 linux-imx_6.12.bb 和
+                        linux-imx-headers_6.12.bb：
+                        BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb meta-freescale/recipes-kernel/linux/linux-imx-headers_6.12.bb"
 
 最小 unified diff（只列变化，不放 patch 命令）：
 
@@ -1144,10 +1145,10 @@ sources/poky/meta-skeleton/conf/layer.conf；第 7 处在第 17 行后新增；
 
     +LAYERSERIES_COMPAT_meta-learn = "walnascar"
     +
-    +# meta-freescale 也有旧版 linux-imx_6.12.bb（6.12.20），与 meta-imx-bsp
-    +# 的 6.12.49 同名；屏蔽旧 recipe，确保 linux-imx_6.12.bbappend 只作用于
+    +# meta-freescale 也有旧版 linux-imx_6.12.bb 和 linux-imx-headers_6.12.bb，
+    +# 与 meta-imx-bsp 的同名 recipe 并存；屏蔽旧 recipe，确保 learn append 只作用于
     +# meta-imx-bsp 的 recipe，避免旧 recipe 收到 lf-6.12.y-learn 分支后解析失败。
-    +BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
+    +BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb meta-freescale/recipes-kernel/linux/linux-imx-headers_6.12.bb"
 
     -LAYERSERIES_COMPAT_skeleton = "walnascar"
 
@@ -1196,15 +1197,15 @@ sources/poky/meta-skeleton/conf/layer.conf；第 7 处在第 17 行后新增；
     LAYERSERIES_COMPAT_meta-learn = "walnascar"
         声明兼容 walnascar。
 
-    BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb"
-        屏蔽 meta-freescale 里旧版 linux-imx_6.12.bb（LINUX_VERSION 6.12.20）。
-        meta-freescale 旧 recipe require linux-imx.inc，SRC_URI 写死
-        git://github.com/nxp-imx/linux-imx;protocol=https;branch=${SRCBRANCH}；
-        meta-imx-bsp 同名 recipe（LINUX_VERSION 6.12.49）才使用
-        LINUX_IMX_SRC。
-        如果不屏蔽旧 recipe，4.1.3 的 linux-imx_6.12.bbappend 会同时作用于
-        两个 recipe，把 SRCBRANCH 都改成 lf-6.12.y-learn，解析旧 recipe 时
-        就会报：
+    BBMASK:append = " meta-freescale/recipes-kernel/linux/linux-imx_6.12.bb meta-freescale/recipes-kernel/linux/linux-imx-headers_6.12.bb"
+        屏蔽 meta-freescale 里旧版 linux-imx_6.12.bb 和
+        linux-imx-headers_6.12.bb。
+        meta-freescale 旧 recipe 的 SRC_URI 写死
+        git://github.com/nxp-imx/linux-imx;protocol=https;branch=${SRCBRANCH}，
+        不使用 LINUX_IMX_SRC；meta-imx-bsp 同名 recipe 才使用 LINUX_IMX_SRC。
+        如果不屏蔽旧 recipe，4.1.3 的 linux-imx_6.12.bbappend /
+        linux-imx-headers_6.12.bbappend 会同时作用于两个同名 recipe，把
+        SRCBRANCH 都改成 lf-6.12.y-learn，解析旧 recipe 时就会报：
             FetchError: Unable to resolve 'lf-6.12.y-learn' in upstream git
             repository in git ls-remote output for github.com/nxp-imx/linux-imx
         注意必须写 BBMASK:append 而不是 BBMASK +=：后面加载的
@@ -3808,6 +3809,14 @@ lf-6.12.y 中已经有对应的 NXP 模板；先把模板复制到 learn 目标�
        并保证与 4.1.3.1 的 clone 地址一致。
     2) SRCBRANCH/SRCREV：覆盖官方 lf-6.12.y/df24f... 为 4.1.3.2/4.1.3.4 的
        lf-6.12.y-learn 分支和实际提交号。
+       同时新增 linux-imx-headers_6.12.bbappend，让 linux-imx-headers 也使用
+       本地 hub/linux-imx，避免单独从 GitHub 全量 clone 内核仓库：
+           meta-learn/recipes-kernel/linux/linux-imx-headers_6.12.bbappend
+           LINUX_IMX_SRC = "git://${HOME}/project/hub/linux-imx;protocol=file;branch=${SRCBRANCH}"
+           SRCBRANCH = "lf-6.12.y-learn"
+           SRCREV = "${AUTOREV}"
+       该文件依赖 2.1.2 中对 meta-freescale 旧版
+       linux-imx-headers_6.12.bb 的 BBMASK。
        - 开发阶段：LINUX_IMX_SRC 指向本地 hub/linux-imx（protocol=file），
          SRCREV="${AUTOREV}" 自动跟随本地分支 HEAD；每次源码修改都必须在
          hub/linux-imx 中 commit 后才会被构建使用；
