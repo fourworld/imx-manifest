@@ -7858,7 +7858,7 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
             ppp-quectel、autorun-script、board-info、
             uboot-env、systemd-config、optee-examples-learn、
             lvgl-learn、test-function-learn；
-        不再采用（历史曾创建，待清理）：
+        不再采用（已删除）：
             auto-wifi（5.2.1；实际 WiFi 驱动在 4.1.5.3，用户态改用
             systemd-networkd + wpa_supplicant）；
         暂不创建（仅保留文档教程）：
@@ -7952,8 +7952,8 @@ files/ 内的源文件名规则：从 MYIR 复制到 files/ 时不需要额外�
       ifup_wifi_ap、ifup_wifi_sta、learn_hostapd.conf、learn_udhcpd.conf；
     - 不在 core-image-learn / core-image-terminal-learn 的 IMAGE_INSTALL
       中加入 auto-wifi；hostapd 仅在明确需要 AP 模式时再单独启用；
-    - 若此前已经创建过 auto-wifi，按 5.3 的示例删除 recipe/files 以及
-      相关镜像引用；
+    - 历史版本曾创建的 auto-wifi 已删除；若其他工作区仍有残留，按 5.3
+      的示例删除 recipe/files 以及相关镜像引用；
     - MYIR 源文件只作只读参考，不要复制进 meta-learn：
           ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/
 WiFi 用户态方案（后续按需落地）：
