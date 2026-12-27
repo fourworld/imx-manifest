@@ -1432,7 +1432,7 @@ MYIR 怎么做：
 模板来源（只读，不修改）：
 
     ~/project/learn/sources/meta-imx/tools/imx-setup-release.sh
-        （主模板：整份复制后只改下面 3 处；用法、参数解析、
+        （主模板：整份复制后只改下面 4 处；用法、参数解析、
           setup-environment 调用、local.conf/bblayers.conf 备份恢复、
           hook_in_layer 追加各 layer 的写法全部保持官方原样）
     ~/project/learn/sources/meta-imx/tools/setup-utils.sh
@@ -1457,6 +1457,14 @@ cp -p 会保留官方脚本的 0755 可执行权限）：
     ---------------- ---------- ------------------------------------------------
     第 35 行         修改       echo -e "\nUsage: source imx-setup-release.sh
                                 -> echo -e "\nUsage: source imx-setup-release-learn.sh
+    第 152~154 行    修改/删除  官方往 local.conf 追加：
+                                echo "# Switch to Debian packaging and include package-management in the image" >> conf/local.conf
+                                echo "PACKAGE_CLASSES = \"package_deb\"" >> conf/local.conf
+                                echo "EXTRA_IMAGE_FEATURES += \"package-management\"" >> conf/local.conf
+                                -> learn 改为：
+                                echo "# Switch to Debian packaging" >> conf/local.conf
+                                echo "PACKAGE_CLASSES = \"package_deb\"" >> conf/local.conf
+                                （删除 EXTRA_IMAGE_FEATURES += "package-management" 一行）
     第 170 行之后    添加 1 行  在 hook_in_layer meta-imx/meta-imx-v2x 之后添加：
                                 hook_in_layer meta-imx/meta-learn
     第 189 行之前    添加 8 行  在 echo BSPDIR=$BSPDIR 之前添加两个 if 块：
@@ -1485,6 +1493,13 @@ MACHINE='imx6qpsabresd'（第 107 行）以及第 38 行默认目录帮助文字
 meta-arm、meta-clang、meta-openembedded、meta-qt6、meta-security、
 meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
 
+local.conf 追加部分只保留 PACKAGE_CLASSES = "package_deb"（包格式与
+rootfs 组装后端保持 NXP/MYIR 的 .deb 用法），删除官方脚本的
+EXTRA_IMAGE_FEATURES += "package-management"：主镜像 core-image-learn
+通过 require imx-image-core.bb 继承 package-management，烧录镜像
+core-image-burn-learn 独立 inherit core-image，默认不带 dpkg/apt。
+PACKAGE_CLASSES 与 package-management 的区别见 6.1.2。
+
 最小 unified diff（只列改动，不放 patch 命令）：
 
     --- sources/meta-imx/tools/imx-setup-release.sh
@@ -1498,7 +1513,18 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
          Optional parameters: [-b build-dir] [-h]"
      echo "
          * [-b build-dir]: Build directory, if unspecified script uses 'build' as output directory
-    @@ -168,6 +168,7 @@
+    @@ -149,9 +149,8 @@
+     fi
+
+     echo >> conf/local.conf
+    -echo "# Switch to Debian packaging and include package-management in the image" >> conf/local.conf
+    +echo "# Switch to Debian packaging" >> conf/local.conf
+     echo "PACKAGE_CLASSES = \"package_deb\"" >> conf/local.conf
+    -echo "EXTRA_IMAGE_FEATURES += \"package-management\"" >> conf/local.conf
+
+     if [ ! -e $BUILD_DIR/conf/bblayers.conf.org ]; then
+         cp $BUILD_DIR/conf/bblayers.conf $BUILD_DIR/conf/bblayers.conf.org
+    @@ -168,6 +167,7 @@
      hook_in_layer meta-imx/meta-imx-sdk
      hook_in_layer meta-imx/meta-imx-ml
      hook_in_layer meta-imx/meta-imx-v2x
@@ -1506,7 +1532,7 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
      hook_in_layer meta-nxp-demo-experience
      hook_in_layer meta-nxp-connectivity/meta-nxp-matter-baseline
      hook_in_layer meta-nxp-connectivity/meta-nxp-openthread
-    @@ -186,6 +187,15 @@
+    @@ -186,6 +186,15 @@
      echo "BBLAYERS += \"\${BSPDIR}/sources/meta-virtualization\"" >> $BUILD_DIR/conf/bblayers.conf
      echo "BBLAYERS += \"\${BSPDIR}/sources/meta-freescale-ml\"" >> $BUILD_DIR/conf/bblayers.conf
 
@@ -1527,7 +1553,7 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
     1) 为什么以官方脚本整份为模板：
        learn 工作区中 repo 同步后的目录布局与官方一致（sources/meta-imx、
        sources/meta-freescale、sources/base/setup-environment 等），所以
-       官方脚本主体全部保留；相对官方脚本只有上面改动表中的 3 处。
+       官方脚本主体全部保留；相对官方脚本只有上面改动表中的 4 处。
        没有额外添加脚本头部注释，也没有工作区预检查块，也没有改官方默认
        BUILD_DIR='build'、默认 MACHINE='imx6qpsabresd' 和第 38 行默认目录
        帮助文字；只改第 35 行显示脚本名避免歧义，尽量保持最小差异。
@@ -1554,6 +1580,11 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
        不会出现重复追加；但如果你手工编辑了 build-learn/conf/local.conf，
        再次运行脚本会覆盖回 .org 版本，因此建议把自定义配置放到
        conf/site.conf 或先备份。
+       本脚本只追加 PACKAGE_CLASSES = "package_deb"，不追加
+       EXTRA_IMAGE_FEATURES += "package-management"；原因见 6.1.2：
+       package-management 由 core-image-learn require imx-image-core.bb
+       继承，烧录镜像 core-image-burn-learn 默认不带 dpkg/apt；
+       PACKAGE_CLASSES=package_deb 只决定包格式和 rootfs 组装后端。
     5) 为什么 FSL_EULA_FILE 用 $CWD/sources/meta-imx/LICENSE.txt：
        repo sync 后 meta-imx 位于 learn/sources/meta-imx，EULA 就是这个仓库
        根目录的 LICENSE.txt，和官方脚本的路径完全一致。
@@ -1568,7 +1599,7 @@ meta-virtualization、meta-freescale-ml 等追加行全部保持原样。
     8) 以 source 方式运行：`. script` 或 `source script`（bash）。直接执行
        `./script` 或 `sh script` 时目录切换和 export 不会留在当前 shell。
 
-    本节流程：复制官方 imx-setup-release.sh → 只改 usage 脚本名、meta-learn hook、SWUPDATE 条件层三处 → 运行生成 build-learn。
+    本节流程：复制官方 imx-setup-release.sh → 改 usage 脚本名、删除 local.conf 的 package-management 追加、加 meta-learn hook、加 SWUPDATE 条件层四处 → 运行生成 build-learn。
 
 
 ### 2.5 验证 meta-learn 接入
@@ -9906,16 +9937,36 @@ MYIR 的 myir-image-emmc.bb 在：
           OPTEE_TEST:mx9-nxp-bsp = "lvm2 optee-test python3-cryptography optee-examples openssl"
     - IMAGE_BASENAME 改为 myir-image-emmc。
 
-关于 package-management 的真实结果：
+关于 package-management 的真实结果与 learn 的处理：
     MYIR recipe 虽然删掉了 package-management 这一行，但 MYIR 的
     myir-setup-release.sh 往 local.conf 追加了
         EXTRA_IMAGE_FEATURES += "package-management"
     bitbake.conf 里有
         EXTRA_IMAGE_FEATURES ??= ""
         IMAGE_FEATURES += "${EXTRA_IMAGE_FEATURES}"
-    所以 MYIR 最终镜像仍然带 package-management。
-    我们的 learn setup 脚本（2.4）与官方/MYIR 一样追加同一行，因此
-    core-image-learn 最终也带 package-management，与 MYIR 最终结果一致。
+    所以 MYIR 的最终镜像（主镜像和烧录镜像）都带 package-management。
+
+    learn 不采用全局追加：imx-setup-release-learn.sh（2.4）只保留
+        PACKAGE_CLASSES = "package_deb"
+    不再写 EXTRA_IMAGE_FEATURES += "package-management"。
+    core-image-learn.bb 通过 require imx-image-core.bb 已继承官方的
+        IMAGE_FEATURES += "... package-management ..."
+    所以主镜像仍然安装 dpkg/apt（package_deb 下 ROOTFS_PKGMANAGE="dpkg apt"），
+    且不依赖 local.conf 的全局开关。
+    core-image-burn-learn.bb 直接 inherit core-image，不写 package-management，
+    因此烧录镜像默认不带 dpkg/apt，比 MYIR 最终烧录镜像精简；需要时再在
+    烧录 recipe 单独加：
+        IMAGE_FEATURES += "package-management"
+
+    注意两者独立：
+        PACKAGE_CLASSES = "package_deb"
+            决定构建输出的包格式和 rootfs 组装后端（.deb / dpkg），
+            即使目标镜像不带包管理工具也需要它；
+        package-management
+            image feature，决定目标 rootfs 是否安装包管理工具
+            （package_deb 下为 dpkg、apt）并保留包管理数据库。
+    因此 local.conf 保留 PACKAGE_CLASSES = "package_deb"，只删除全局的
+    EXTRA_IMAGE_FEATURES += "package-management"。
 
 #### 6.1.3 meta-learn 怎么做
 
@@ -10001,8 +10052,8 @@ MYIR 的 myir-image-emmc.bb 在：
        tslib、libgpiod-tools 等较多包。最小系统默认先注释掉，需要板级测试
        工具组时再取消注释。
        不写 `IMAGE_FEATURES:remove = "package-management"`：理由见 6.1.2，
-       learn 最终需要保留 package-management（由 local.conf 的
-       EXTRA_IMAGE_FEATURES 提供），与 MYIR 最终镜像一致。
+       package-management 由 require imx-image-core.bb 继承，主镜像最终
+       保留 dpkg/apt；learn setup 脚本也不再在 local.conf 全局追加该 feature。
     3) DOCKER:mx9-nxp-bsp = ""
        官方 recipe 里 DOCKER:mx9-nxp-bsp = "docker"，我们的同名但带 machine
        override 的强赋值在 require 之后执行，覆盖为空；最终 IMAGE_INSTALL
@@ -10032,14 +10083,15 @@ MYIR 的 myir-image-emmc.bb 在：
 
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES=|^DOCKER='
+    bitbake -e core-image-learn | grep -E '^IMAGE_BASENAME=|^IMAGE_FEATURES=|^IMAGE_INSTALL=|^IMAGE_FSTYPES=|^DOCKER=|^EXTRA_IMAGE_FEATURES=|^ROOTFS_PKGMANAGE='
     bitbake -n core-image-learn
 
 期望（默认最小批次）：
     IMAGE_BASENAME="core-image-learn"
     IMAGE_FEATURES 含 splash、wayland/weston（按 distro）等及 package-management
-       （由 EXTRA_IMAGE_FEATURES 提供）；tools-testapps 默认注释不启用，
-       需要时取消注释；
+       （由 require imx-image-core.bb 继承）；EXTRA_IMAGE_FEATURES 不含
+       package-management；ROOTFS_PKGMANAGE="dpkg apt"；tools-testapps 默认
+       注释不启用，需要时取消注释；
     IMAGE_INSTALL 中不含 imx-test、docker；默认包含批次 1 的包，以及官方
        imx-image-core.bb 继承的基础包；不包含尚未创建的 recipe；
     IMAGE_FSTYPES 含 ext4（由 machine conf 追加）；
@@ -10128,8 +10180,12 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
        并把 core-image-learn-${MACHINE}.rootfs.ext4 打包进烧录镜像；
     4) IMAGE_FSTYPES 来自 machine conf 追加的 ext4，保证本镜像和
        主镜像都部署 .rootfs.ext4；
-    5) local.conf 的 EXTRA_IMAGE_FEATURES += package-management 也会对
-       本镜像生效（MYIR 同理），最终镜像带 package-management；
+    5) learn setup 脚本不再向 local.conf 全局追加 package-management；
+       本镜像直接 inherit core-image 且未写 package-management，因此烧录镜像
+       默认不带 dpkg/apt（比 MYIR 最终烧录镜像精简）。local.conf 仍保留
+       PACKAGE_CLASSES = "package_deb"，它只决定包格式和 rootfs 组装后端，
+       与目标镜像是否安装 dpkg/apt 无关；如烧录镜像确需包管理工具，再在本
+       recipe 加 IMAGE_FEATURES += "package-management"；
     6) board-info-learn 安装 /etc/hwrevision、/etc/sw-versions、
        learn 分区配置和 learn-swupdate.service，烧录镜像里也有。
 
@@ -10144,6 +10200,7 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
 
 期望：
     IMAGE_BASENAME="core-image-burn-learn"；
+    IMAGE_FEATURES 不含 package-management（目标 rootfs 不带 dpkg/apt）；
     IMAGE_INSTALL 含清单中的包、不含 udev-extraconf；
     部署目录出现 core-image-learn-${MACHINE}.rootfs.ext4 和
     core-image-burn-learn-${MACHINE}.rootfs.ext4。
@@ -10457,10 +10514,12 @@ fac-burn-learn.service 创建命令：
         ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/ | grep -E 'core-image|imx-boot'
 
     期望：
-        core-image-learn：IMAGE_BASENAME="core-image-learn"，含 tools-testapps、
-        package-management，不含 imx-test/docker；IMAGE_FSTYPES 含 ext4；
+        core-image-learn：IMAGE_BASENAME="core-image-learn"，不含 imx-test/docker；
+        含 package-management（由 imx-image-core.bb 继承，ROOTFS_PKGMANAGE="dpkg apt"），
+        tools-testapps 默认注释不启用；IMAGE_FSTYPES 含 ext4；
         core-image-burn-learn：IMAGE_BASENAME="core-image-burn-learn"，
-        IMAGE_INSTALL 不含 udev-extraconf，含 fac-burn-learn、board-info-learn 等；
+        IMAGE_FEATURES 不含 package-management；IMAGE_INSTALL 不含
+        udev-extraconf，含 fac-burn-learn、board-info-learn 等；
         部署目录出现 core-image-learn-${MACHINE}.rootfs.ext4、
         core-image-burn-learn-${MACHINE}.rootfs.ext4 和 imx-boot；
         rootfs 中固定契约文件存在：/etc/swupdate.cfg、/etc/swu_public.pem、
