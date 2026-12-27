@@ -7777,10 +7777,19 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
     默认跳过（后续安全启动再补）：
         cst-signing-tools（6.4）、imx-boot 安全启动签名（6.5）
     可选示例/测试/工具：
-        autorun-script、lvgl-learn、test-function-learn、
-        tools-learn
+        autorun-script、lvgl-learn、test-function-learn；
+        tools-learn（当前阶段暂不创建，保留 5.2.7 教程）
     仅烧录镜像：
         fac-burn-learn
+
+    第五章当前完成情况（2026-12）：
+        已完成并提交：
+            auto-wifi、ppp-quectel、autorun-script、board-info、
+            uboot-env、systemd-config、optee-examples-learn、
+            lvgl-learn、test-function-learn；
+        暂不创建（仅保留文档教程）：
+            tools-learn（5.2.7）；
+            cst-signing-tools（5.2.9 / 6.4，安全启动可选）。
 
 路径映射（MYIR 原 recipe → 新 recipe/meta-learn 路径）：
 
@@ -8682,6 +8691,9 @@ Makefile 不需要修改。
 #### 5.2.7 tools-learn
 
 
+当前状态：当前阶段暂不创建 tools-learn（保留本节教程，后续需要音频/摄像头
+示例时再按本节创建）；该 recipe 不加入默认镜像。
+
 作用/应用场景：
     安装 MYIR 的测试脚本（音频播放、摄像头 capture/preview）和示例
     音视频文件，用于板级功能演示。
@@ -8917,6 +8929,9 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 
 #### 5.2.9 cst-signing-tools（可选，默认跳过）
 
+
+当前状态：当前阶段暂不创建 cst-signing-tools（保留本节和 6.4 教程，后续需要
+开启 secure-boot 时再按 6.4 创建）。
 
 作用/应用场景：
     部署 CST 4.0.1、keys/crts 和 csf_*.txt，供 imx-boot 在构建时做
@@ -9382,9 +9397,12 @@ MYIR 的 myir-image-emmc.bb 在：
     # ===== 批次 9：开机自启示例（可选；autorun-script 已创建） =====
     # IMAGE_INSTALL += "autorun-script"
 
-    # ===== 批次 10：可选测试/演示 recipe（5.2.5~5.2.7 已跳过，recipe 尚未创建） =====
-    # 等创建对应 recipe 后再取消注释：
-    # IMAGE_INSTALL += "test-function-learn lvgl-learn tools-learn"
+    # ===== 批次 10：可选测试/演示 recipe =====
+    # lvgl-learn、test-function-learn 已创建；tools-learn 暂不创建。
+    # 需要对应功能时再按需取消注释：
+    # IMAGE_INSTALL += "lvgl-learn"
+    # IMAGE_INSTALL += "test-function-learn"
+    # IMAGE_INSTALL += "tools-learn"   # 需先按 5.2.7 创建 recipe
 
     # ===== SWUpdate / A-B OTA 包列表（默认不安装） =====
     # 变量本身只定义包列表，不会把包加入镜像；
@@ -9449,8 +9467,8 @@ MYIR 的 myir-image-emmc.bb 在：
          libubootenv-bin、uboot-env、systemd-config；
        - 批次 2~9 涉及网络调试、Wi-Fi、4G、音视频/显示/触摸、时区、
          SWUpdate、OP-TEE、autorun 示例，按硬件/功能需求取消注释；
-       - 批次 10 的 test-function-learn、lvgl-learn、tools-learn
-         对应 5.2.5~5.2.7 已跳过，recipe 尚未创建，先保持注释；创建后再启用；
+       - 批次 10 的 lvgl-learn、test-function-learn 已创建，tools-learn 暂不创建；
+         三个包默认都保持注释，需要时再取消对应行（tools-learn 需先按 5.2.7 创建）；
        - auto-wifi、ppp-quectel、autorun-script、
          board-info、uboot-env、systemd-config 已创建；
          optee-examples-learn 见 5.2.10（4.4.0）。
