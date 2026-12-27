@@ -565,7 +565,6 @@ recipe/bbappend/layer 会看不懂。
                 files/
                     10-learn-watchdog.conf
                     10-learn-ntp.conf
-                    99-learn-touchscreen.rules
             udev/
                 udev-extraconf_%.bbappend
                 udev-extraconf/
@@ -7218,23 +7217,14 @@ simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加
 ### 4.8 systemd-config-learn.bb（独立配方，不改 systemd_%.bbappend）
 
 
-本节 recipe 同时包含三部分配置：看门狗 drop-in、NTP drop-in、触摸屏 udev
-规则。其中 `99-learn-touchscreen.rules` 仅用于触摸屏设备：它为匹配
-`ID_INPUT_TOUCHSCREEN=1` 的输入设备创建固定符号链接
-`/dev/input/touchscreen0`，供触摸应用/tslib/LVGL 等使用，不负责加载触摸驱动。
+本节 recipe 只包含两部分配置：看门狗 drop-in、NTP drop-in，不改 systemd
+主配置文件。触摸屏固定符号链接 `/dev/input/touchscreen0` 由官方 meta-imx-sdk
+的 `systemd-conf_%.bbappend` 安装的 `/etc/udev/rules.d/00-systemd-conf-imx.rules`
+提供，learn recipe 不再重复维护该 udev 规则。
 
-如果系统不使用屏幕或没有触摸屏，可以跳过触摸屏规则部分：
-
-    - 不创建 meta-learn/recipes-core/systemd/files/99-learn-touchscreen.rules；
-    - 同时从 systemd-config-learn.bb 的 SRC_URI、do_install() 和 FILES:${PN}
-      中删除 99-learn-touchscreen.rules 对应的三处引用；
-    - 只保留 10-learn-watchdog.conf 和 10-learn-ntp.conf（看门狗和 NTP
-      仍按本节配置）；
-    - 4.8.3 中检查 99-learn-touchscreen.rules 和 /dev/input/touchscreen0
-      的步骤跳过即可。
-
-注意不要只删除文件却保留 recipe 里的引用，否则 BitBake 会因找不到
-file://99-learn-touchscreen.rules 而失败。
+默认镜像通过 systemd 的 RRECOMMENDS 带入 `systemd-conf`，因此
+`/dev/input/touchscreen0` 规则仍然生效；如果设置 `NO_RECOMMENDATIONS=1`，
+需要显式把 `systemd-conf` 加入镜像。
 
 
 #### 4.8.1 官方和 MYIR 怎么做
@@ -7251,6 +7241,9 @@ poky systemd-conf recipe：
     把 system.conf 安装为 drop-in 到 ${systemd_unitdir}/system.conf.d/00-systemd-conf.conf，
     systemd 本身支持从 /etc/systemd/system.conf.d、/etc/systemd/timesyncd.conf.d
     读取 drop-in，支持 /etc/udev/rules.d 下的 udev 规则。
+官方 meta-imx-sdk 的 systemd-conf_%.bbappend 已把 imx-touchscreen.rules 安装为
+/etc/udev/rules.d/00-systemd-conf-imx.rules，内容就是创建
+/dev/input/touchscreen0 的规则；因此 learn 不再重复创建 99-learn-touchscreen.rules。
 
 MYIR 的做法（meta-myir-bsp/recipes-core/systemd/systemd_%.bbappend）：
     WATCHDOG_RUNTIME_SEC ??= "30"
@@ -7269,20 +7262,19 @@ MYIR 的做法（meta-myir-bsp/recipes-core/systemd/systemd_%.bbappend）：
 
 
 不改官方 systemd_%.bbappend，也不改 systemd 主配置文件；新增独立配置
-recipe，用 drop-in/独立 rule 文件实现相同效果：
+recipe，用 drop-in 文件实现看门狗/NTP 配置；触摸屏规则复用官方 systemd-conf：
 
 新增：
     meta-learn/recipes-core/systemd/systemd-config-learn.bb
     meta-learn/recipes-core/systemd/files/10-learn-watchdog.conf
     meta-learn/recipes-core/systemd/files/10-learn-ntp.conf
-    meta-learn/recipes-core/systemd/files/99-learn-touchscreen.rules
 
 recipe 创建命令（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/systemd
     cat > sources/meta-imx/meta-learn/recipes-core/systemd/systemd-config-learn.bb <<'LEARN_EOF'
-    SUMMARY = "Learn systemd and udev configuration (watchdog, NTP, touchscreen)"
+    SUMMARY = "Learn systemd configuration (watchdog, NTP)"
     LICENSE = "MIT"
     LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
@@ -7291,7 +7283,6 @@ recipe 创建命令（复制执行）：
     SRC_URI = " \
         file://10-learn-watchdog.conf;subdir=${BP} \
         file://10-learn-ntp.conf;subdir=${BP} \
-        file://99-learn-touchscreen.rules;subdir=${BP} \
     "
 
     S = "${UNPACKDIR}/${BP}"
@@ -7303,21 +7294,17 @@ recipe 创建命令（复制执行）：
         install -d ${D}${sysconfdir}/systemd/timesyncd.conf.d
         install -m 0644 ${S}/10-learn-ntp.conf \
             ${D}${sysconfdir}/systemd/timesyncd.conf.d/
-        install -d ${D}${sysconfdir}/udev/rules.d
-        install -m 0644 ${S}/99-learn-touchscreen.rules \
-            ${D}${sysconfdir}/udev/rules.d/
     }
 
     FILES:${PN} += " \
         ${sysconfdir}/systemd/system.conf.d/10-learn-watchdog.conf \
         ${sysconfdir}/systemd/timesyncd.conf.d/10-learn-ntp.conf \
-        ${sysconfdir}/udev/rules.d/99-learn-touchscreen.rules \
     "
 
     RDEPENDS:${PN} += "systemd udev"
     LEARN_EOF
 
-创建三个配置文件（复制执行）：
+创建两个配置文件（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/systemd/files
@@ -7329,17 +7316,19 @@ recipe 创建命令（复制执行）：
     [Time]
     NTP=ntp.ntsc.ac.cn cn.ntp.org.cn
     LEARN_EOF
-    cat > sources/meta-imx/meta-learn/recipes-core/systemd/files/99-learn-touchscreen.rules <<'LEARN_EOF'
-    SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_TOUCHSCREEN}=="1", SYMLINK+="input/touchscreen0"
-    LEARN_EOF
 
 说明：
-    - 固定契约目录仍用 systemd/udev 官方读取路径：
-      /etc/systemd/system.conf.d/、/etc/systemd/timesyncd.conf.d/、
-      /etc/udev/rules.d/；文件名带 learn 前缀；
+    - 固定契约目录仍用 systemd 官方读取路径：
+      /etc/systemd/system.conf.d/、/etc/systemd/timesyncd.conf.d/；
+      文件名带 learn 前缀；
     - /etc/systemd/.../*.conf 是 systemd 官方支持的 drop-in 目录；
       10-learn-watchdog.conf 只设置 RuntimeWatchdogSec=30，
       10-learn-ntp.conf 只设置 NTP=...，不覆盖 systemd-conf 中的其他项目；
+    - 触摸屏固定符号链接 /dev/input/touchscreen0 由官方 meta-imx-sdk 的
+      systemd-conf 提供（/etc/udev/rules.d/00-systemd-conf-imx.rules），
+      本 recipe 不再安装 99-learn-touchscreen.rules；默认镜像随 systemd 的
+      RRECOMMENDS 带入 systemd-conf，若关闭 recommends 需把 systemd-conf
+      显式加入镜像；
     - 必须把 systemd-config-learn 加入 core-image-learn 的 IMAGE_INSTALL；
     - 验证见 4.8.3 和上板检查 7.3。
 
@@ -7354,11 +7343,13 @@ recipe 创建命令（复制执行）：
     # 构建 core-image-learn 后（7.3 节）在 rootfs 中：
     cat /etc/systemd/system.conf.d/10-learn-watchdog.conf
     cat /etc/systemd/timesyncd.conf.d/10-learn-ntp.conf
-    cat /etc/udev/rules.d/99-learn-touchscreen.rules
+    cat /etc/udev/rules.d/00-systemd-conf-imx.rules
 
-期望：三个文件都被安装且内容与源文件一致。
+期望：10-learn-watchdog.conf 和 10-learn-ntp.conf 两个文件都被安装且内容与源文件
+一致；官方 systemd-conf 的 /etc/udev/rules.d/00-systemd-conf-imx.rules 存在且包含
+/dev/input/touchscreen0 规则（有触摸屏设备时才会在 /dev/input/ 下出现该符号链接）。
 
-    本节流程：新建 systemd-config-learn 独立 recipe，安装 watchdog/NTP/touchscreen drop-in；不改官方 systemd_%.bbappend。
+    本节流程：新建 systemd-config-learn 独立 recipe，安装 watchdog/NTP drop-in；触摸屏规则由官方 systemd-conf 提供，不改官方 systemd_%.bbappend。
 
 
 ### 4.10 cst-signing-tools-learn.bb 与签名材料
@@ -8399,7 +8390,7 @@ cst-signing-tools-learn 在 4.10、optee-examples-learn 在本章 5.2.10、
 再按本文规则重命名 PN、文件名、安装路径和运行时文件名。
 
 当前阶段按“无屏、非安全启动最小系统”推进时，本章相关默认选择为：
-systemd-config-learn 默认只安装 watchdog/NTP（触摸屏规则默认不启用）；
+systemd-config-learn 只安装 watchdog/NTP（触摸屏规则由官方 systemd-conf 提供）；
 cst-signing-tools-learn（4.10）和 imx-boot 安全启动签名（4.12）默认跳过，
 需要生成签名镜像时再补。
 
@@ -8429,9 +8420,9 @@ uboot-env-learn           /etc/fw_env.config、U-Boot env   用 libubootenv/   �
 board-info-learn          hwrevision、sw-versions、         SWUpdate/A-B OTA  去掉后 /etc/hwrevision、
                           分区信息、SWUpdate 启动脚本       时必需             /etc/sw-versions 和运行时配置失效；
                                                                              同步删镜像包和 SWUpdate 依赖
-systemd-config-learn      watchdog/NTP systemd drop-in；   建议保留，可按     默认只安装 watchdog/NTP；去掉后看门狗、
-                          触摸屏 udev 规则可选              需裁剪             NTP 受影响；触摸屏规则默认不创建，
-                                                                             无屏不受影响；需要时设 LEARN_TOUCHSCREEN=1
+systemd-config-learn      watchdog/NTP systemd drop-in      建议保留          去掉后看门狗、NTP 受影响；触摸屏符号链接
+                                                                             由官方 systemd-conf 的 00-systemd-conf-imx.rules
+                                                                             提供，不依赖本 recipe
 autorun-script-learn      示例开机自动执行脚本/服务          可选              不用就删服务和脚本以及镜像包
 auto-wifi-learn           Wi-Fi AP/STA 脚本和配置           有 Wi-Fi 才保留   删时同时清理 hostapd、相关脚本/
                                                                              配置和镜像包
@@ -8458,7 +8449,7 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
 
     基础/按需保留：
         uboot-env-learn、board-info-learn、systemd-config-learn
-        （默认只安装 watchdog/NTP，不启用触摸屏规则）
+        （只安装 watchdog/NTP；触摸屏规则由官方 systemd-conf 提供）
     功能启用：
         auto-wifi-learn、ppp-quectel-learn、optee-examples-learn、swupdate 配置
     默认跳过（后续安全启动再补）：
@@ -10813,7 +10804,7 @@ fac-burn-learn.service 创建命令：
        "$ROOTFS/etc/learn-swupdate.sh" \
        "$ROOTFS/etc/systemd/system.conf.d/10-learn-watchdog.conf" \
        "$ROOTFS/etc/systemd/timesyncd.conf.d/10-learn-ntp.conf" \
-       "$ROOTFS/etc/udev/rules.d/99-learn-touchscreen.rules" \
+       "$ROOTFS/etc/udev/rules.d/00-systemd-conf-imx.rules" \
        "$ROOTFS/etc/udhcpc.d/50default"
     cat "$ROOTFS/etc/hwrevision"
     cat "$ROOTFS/etc/sw-versions"
@@ -10844,6 +10835,8 @@ fac-burn-learn.service 创建命令：
     50default 中 metric 逻辑存在且无字面量 /SBIN_DIR/；
     learn-swupdate.sh 引用 /etc/board_part_info.conf 和
     99-learn-swupdate.conf；
+    /etc/udev/rules.d/00-systemd-conf-imx.rules 存在并包含 /dev/input/touchscreen0
+    对应的 SYMLINK 规则（由 systemd-conf 提供）；
     legacy myir 名称的运行时文件不存在（myir-swupdate.sh、
     /etc/board_part_info.conf、myir_lvgl 等）。
 
@@ -10861,8 +10854,8 @@ fac-burn-learn.service 创建命令：
     systemctl show | grep -i watchdog
     timedatectl
     cat /etc/systemd/timesyncd.conf.d/10-learn-ntp.conf
-    cat /etc/udev/rules.d/99-learn-touchscreen.rules
-    ls -l /dev/input/touchscreen0
+    cat /etc/udev/rules.d/00-systemd-conf-imx.rules
+    ls -l /dev/input/touchscreen0   # 仅当板上有触摸屏设备时存在
     # 功能测试（按镜像实际软件）：
     /etc/learn_test/learn_audio_play
     /etc/learn_test/learn_camera_preview
@@ -11206,10 +11199,11 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 14) systemd-config-learn 的 drop-in 没生效
     检查：
         - bitbake -e core-image-learn 的 IMAGE_INSTALL 含 systemd-config-learn；
-        - recipe FILES 正确包含三个文件；
+        - recipe FILES 正确包含两个文件（10-learn-watchdog.conf、10-learn-ntp.conf）；
         - 镜像中路径为 /etc/systemd/system.conf.d/10-learn-watchdog.conf、
-          /etc/systemd/timesyncd.conf.d/10-learn-ntp.conf、
-          /etc/udev/rules.d/99-learn-touchscreen.rules；
+          /etc/systemd/timesyncd.conf.d/10-learn-ntp.conf；
+        - 触摸屏符号链接规则来自官方 systemd-conf 的
+          /etc/udev/rules.d/00-systemd-conf-imx.rules（不是 learn recipe）；
         - systemd-timesyncd 服务启用（发行版配置决定）。
 
 15) udev mount.sh 没替换成功或权限不对
