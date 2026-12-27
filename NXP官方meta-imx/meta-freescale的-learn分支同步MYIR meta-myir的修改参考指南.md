@@ -487,7 +487,7 @@ recipe/bbappend/layer 会看不懂。
         myir-image-burn                 core-image-burn-learn
         myir-fac-burn                   fac-burn-learn
         board-info                      board-info
-        auto-wifi                       auto-wifi
+        auto-wifi                       不采用（跳过 MYIR 方案，见 5.2.1）
         autorun-script                  autorun-script
         ppp-quectel                     ppp-quectel
         myir-test-function              test-function-learn
@@ -517,10 +517,9 @@ recipe/bbappend/layer 会看不懂。
         配置内容可以是 learn 的内容，但路径保持官方契约。
 
     运行时自定义文件名（MYIR 自己起名的文件/命令）一律按以下规则改名，
-    不使用“也可以保留原名”的写法；例外是本身没有 myir 前缀的通用接口名
-    ifup_wifi_ap / ifup_wifi_sta，保持原名：
-        myir_hostapd.conf      -> learn_hostapd.conf
-        myir_udhcpd.conf       -> learn_udhcpd.conf
+    不使用“也可以保留原名”的写法；注意 MYIR auto-wifi 方案不采用，
+    不再复制或安装 ifup_wifi_ap / ifup_wifi_sta、hostapd/udhcpd 配置
+    （见 5.2.1），其余运行时文件名规则如下：
         quectel-dial / quectel-chat-connect / quectel-chat-disconnect
                                -> 保持原名（无 myir 前缀，运行时也用原名）
         myir_audio_play        -> learn_audio_play
@@ -534,8 +533,8 @@ recipe/bbappend/layer 会看不懂。
     注意：上面是安装到 rootfs 的运行时文件名规则。recipe 的 files/ 目录
     保存构建输入文件，文件名不需要额外加 -learn，沿用 MYIR 原文件名即可；
     只有 MYIR 原名自带 myir_/myir- 前缀时才在复制到 files/ 时改为
-    learn_/learn-（例如 myir_hostapd.conf -> learn_hostapd.conf、
-    myir_audio_play -> learn_audio_play）；安装时再按上面的规则改目标名。
+    learn_/learn-（例如 myir_audio_play -> learn_audio_play）；
+    安装时再按上面的规则改目标名。
 
 5) bbappend 文件名例外（必须理解）
 
@@ -656,14 +655,7 @@ recipe/bbappend/layer 会看不懂。
                     （只有将来需要 kernel source patch 时才建此目录）
 
         recipes-connectivity/
-            auto-wifi/
-                auto-wifi.bb
-                files/
-                    ifup_wifi_ap
-                    ifup_wifi_sta
-                    learn_hostapd.conf
-                    learn_udhcpd.conf
-                    COPYING
+            # auto-wifi 不采用（见 5.2.1）；若历史工作区已创建则按 5.3 删除
             ppp-quectel/
                 ppp-quectel.bb
                 files/
@@ -3635,7 +3627,7 @@ lf-6.12.y 中已经有对应的 NXP 模板；先把模板复制到 learn 目标�
             - CONFIG_DRM_LT9611=y                     -> 4.1.5.1 显示驱动
             - CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y   -> 4.1.5.1 显示/触摸
             - CONFIG_RTC_DRV_RX8025T=y                -> 4.1.5.2 RTC
-            - CONFIG_RTL8733BU=m                      -> 4.1.5.3 WiFi
+            - CONFIG_RTL8733BU=m、CFG80211/MAC80211  -> 4.1.5.3 WiFi
             - CONFIG_CUSTOMER_LOGO_LINUX_CLUT224=y    -> 4.1.5.4 可选 Logo
 
         说明：不要添加 CONFIG_GPIO_AT9555=y。MYIR 6.1/6.6 分支曾有私有
@@ -4001,20 +3993,61 @@ meta-learn 是否在 BBLAYERS 中。
 
 ##### 4.1.5.3 RTL8733BU WiFi 驱动（按需）
 
-        主线和 NXP 6.12 都没有 RTL8733BU 驱动；需要板载 WiFi 时再实施，
-        最小系统阶段可以先不移植。
-
+        硬件识别：
+            - 模块丝印/型号：FG6131EUXX-00（Fn-Link 6131E-U）；
+            - 本板实际 USB 枚举结果：0bda:b733，对应 Realtek RTL8733BU /
+              RTL8733B 系列（USB 2.0，802.11a/b/g/n，1T1R）。虽然部分模块
+              资料写 RTL8731BU，但以板端 USB VID/PID 为准；
+            - 主线 Linux（6.12 及当前主线）没有 RTL8733BU / 0bda:b733 驱动：
+              rtw88、rtl8xxxu、rtw89 均不支持；rtw88_8821cu 中的
+              0bda:8731 是 RTL8811CU/8821CU 系列，不能用于本模块；
+            - 只能移植 Realtek out-of-tree rtl8733bu 驱动。MYIR 6.12.49
+              的 drivers/staging/rtl8733bu 已支持 0xb733 和 0xf72b
+              （均按 RTL8733B 处理）。
+        最小系统阶段可以先不移植；需要板载 WiFi 时按下面实施。
+        来源（只读参考）：
+            ~/project/hub/myir-imx-linux/drivers/staging/rtl8733bu/
         改动：
             - 新增 drivers/staging/rtl8733bu/ 整目录（来自 MYIR 6.12.49，
-              约 810 个文件，Realtek 厂商驱动，体量大）；
-            - drivers/staging/Kconfig 增加 config RTL8733BU；
-            - drivers/staging/Makefile 增加 obj-$(CONFIG_RTL8733BU)
-              += rtl8733bu/；
-            - defconfig 追加：CONFIG_RTL8733BU=m（最终 =m/=y 按 bring-up
-              结果决定）；
-            - 与 meta-learn 的 auto-wifi 配方一起验证模块加载、固件和
-              网络接口；不使用 WiFi 时本节可整体跳过；
+              Realtek 厂商驱动，体量大，约 810 个文件）；
+            - drivers/staging/Kconfig 增加：
+                  source "drivers/staging/rtl8733bu/Kconfig"
+            - drivers/staging/Makefile 增加：
+                  obj-$(CONFIG_RTL8733BU) += rtl8733bu/
+            - drivers/staging/rtl8733bu/Kconfig 保持 MYIR 内容
+              （depends on MMC；i.MX93 已启用 MMC，不改厂商配置）；
+            - our defconfig 追加：
+                  CONFIG_RTL8733BU=m
+                  CONFIG_CFG80211=y
+                  CONFIG_MAC80211=y
+                  CONFIG_CFG80211_WEXT=y
+              （最终 =m/=y 按 bring-up 结果决定；优先 =m，待根文件系统
+              就绪后再加载模块）；
+            - 固件：MYIR 驱动把 8733B 固件数组内置在
+              hal/rtl8733b/hal8733b_fw.c（array_mp_8733b_fw_nic /
+              ccv_array_mp_8733b_fw_nic），MYIR rootfs 也没有单独安装
+              FW_NIC.BIN；先按内置固件验证。只有启用 CONFIG_FILE_FWIMG 或
+              驱动日志提示缺固件时，才把 MYIR/模组供应商提供的 FW_NIC.bin
+              安装到驱动要求的路径，不要默认添加固件 recipe；
+            - 用户态不采用 MYIR auto-wifi 配方；基础镜像在 MACHINE_FEATURES
+              含 wifi 时已经带入 wpa-supplicant、iw、wireless-regdb，
+              STA 使用 wpa_supplicant + systemd-networkd；AP 如有需要再
+              单独启用 hostapd；
             - 独立 commit。
+        构建/rootfs 验证：
+            - bitbake linux-imx 后确认生成 8733bu.ko（或
+              kernel-module-8733bu 包）；
+            - rootfs 中存在 kernel/drivers/staging/rtl8733bu/8733bu.ko；
+            - 如后续启用外部固件文件，确认 /lib/firmware 下对应文件存在。
+        上板验证（加载驱动后执行）：
+            cat /sys/bus/usb/devices/*/idVendor
+            cat /sys/bus/usb/devices/*/idProduct   # 应包含 0bda:b733
+            dmesg | grep -Ei '8733|rtl|wlan'
+            modprobe 8733bu        # 如果未自动加载
+            iw dev
+            ip link
+            期望出现 wlan0；若日志提示 firmware 缺失，再按日志路径补齐固件。
+            不使用 WiFi 时本节可整体跳过。
 
 ##### 4.1.5.4 可选：开机 Logo
 
@@ -7747,6 +7780,10 @@ cst-signing-tools 在 6.5、optee-examples-learn 在本章 5.2.10、
 systemd-config 只安装 watchdog/NTP（触摸屏规则由官方 systemd-conf 提供）；
 cst-signing-tools（6.5）和 imx-boot 安全启动签名（6.6）默认跳过，
 需要生成签名镜像时再补。
+WiFi：板载 FG6131EUXX-00 实际枚举为 RTL8733BU（USB 0bda:b733），
+没有主线驱动；按 4.1.5.3 在 Linux fork 移植 out-of-tree rtl8733bu，
+用户态使用 systemd-networkd + wpa_supplicant；不采用 MYIR auto-wifi，
+不复制/安装其脚本和配置。
 
 每个私有 recipe 都要遵守：
     1) 放在 meta-learn 下对应的 recipes-* 分类目录；
@@ -7778,8 +7815,9 @@ systemd-config      watchdog/NTP systemd drop-in      建议保留          去�
                                                                              由官方 systemd-conf 的 00-systemd-conf-imx.rules
                                                                              提供，不依赖本 recipe
 autorun-script      示例开机自动执行脚本/服务          可选              不用就删服务和脚本以及镜像包
-auto-wifi           Wi-Fi AP/STA 脚本和配置           有 Wi-Fi 才保留   删时同时清理 hostapd、相关脚本/
-                                                                             配置和镜像包
+auto-wifi           MYIR Wi-Fi AP/STA 脚本和配置     不采用（跳过）    不复制 ifup_wifi_*、hostapd/udhcpd
+                                                     改用内核 rtl8733bu  配置；历史残留按 5.3 删除；
+                                                     + 标准网络服务     不再出现在 IMAGE_INSTALL
 ppp-quectel         Quectel 4G PPP 拨号               用 4G 模块才保留  删时同时清理 ppp 依赖和镜像包
 lvgl-learn           LVGL 示例程序                     可选              可从主镜像去掉，不影响启动
 test-function-learn  uart_test/watchdog_test 测试工具   可选/调试用       量产最小镜像可删
@@ -7805,7 +7843,8 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
         uboot-env、board-info、systemd-config
         （只安装 watchdog/NTP；触摸屏规则由官方 systemd-conf 提供）
     功能启用：
-        auto-wifi、ppp-quectel、optee-examples-learn、swupdate 配置
+        ppp-quectel、optee-examples-learn、swupdate 配置
+        （WiFi 按 4.1.5.3 移植内核 rtl8733bu，不使用 auto-wifi recipe）
     默认跳过（后续安全启动再补）：
         cst-signing-tools（6.5）、imx-boot 安全启动签名（6.6）
     可选示例/测试/工具：
@@ -7816,9 +7855,12 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
 
     第五章当前完成情况（2026-12）：
         已完成并提交：
-            auto-wifi、ppp-quectel、autorun-script、board-info、
+            ppp-quectel、autorun-script、board-info、
             uboot-env、systemd-config、optee-examples-learn、
             lvgl-learn、test-function-learn；
+        不再采用（历史曾创建，待清理）：
+            auto-wifi（5.2.1；实际 WiFi 驱动在 4.1.5.3，用户态改用
+            systemd-networkd + wpa_supplicant）；
         暂不创建（仅保留文档教程）：
             tools-learn（5.2.7）；
             cst-signing-tools（5.2.9 / 6.5，安全启动可选）。
@@ -7829,7 +7871,7 @@ MYIR 原 recipe（只读参考路径均在               新 recipe / PN        
 meta-myir-bsp/recipes-myir/ 或                 （包名）                    （PN = 文件名前缀）
 meta-myir-bsp/recipes-bsp/）
 ---------------------------------------------  --------------------------  ---------------------------------------------
-auto-wifi                                      auto-wifi                    recipes-connectivity/auto-wifi/
+auto-wifi                                      不采用（跳过）               （不创建；历史残留按 5.3 删除）
 ppp-quectel                                    ppp-quectel                  recipes-connectivity/ppp-quectel/
 autorun-script                                 autorun-script               recipes-core/autorun-script/
 board-info                                     board-info                   recipes-core/board-info/
@@ -7845,8 +7887,9 @@ swupdate 配置（官方 recipe 扩展）               swupdate（保持官方 
 
 其中 fac-burn-learn 在第六章 6.4 已给完整内容，cst-signing-tools 在
 6.5，optee-examples-learn 在本章 5.2.10，systemd-config 在 4.8，
-swupdate 在 4.9；本章 5.2.1~5.2.8 给出其余 8 个私有 recipe 的完整内容，
-5.2.10 给出 optee-examples-learn_4.4.0 的说明和交叉编译流程。
+swupdate 在 4.9；本章 5.2.1 说明不采用 auto-wifi，5.2.2~5.2.8 给出
+其余 7 个私有 recipe 的完整内容，5.2.10 给出 optee-examples-learn_4.4.0
+的说明和交叉编译流程。
 
     本节流程：先用作用/必要性总表决定保留哪些私有 recipe，再查路径映射；不要求全部盲目加入。
 
@@ -7866,15 +7909,17 @@ swupdate 在 4.9；本章 5.2.1~5.2.8 给出其余 8 个私有 recipe 的完整�
         文件（路径、服务名、ExecStart、Makefile 目标名等），不需要往上看。
     → 操作步骤 3：创建 recipe
         按 cat heredoc 新建精简的私有 recipe（名称按 1.2 映射，例如
-        auto-wifi.bb、board-info.bb、cst-signing-tools.bb；不要直接复制 MYIR 的 .bb），
+        board-info.bb、cst-signing-tools.bb；不要直接复制 MYIR 的 .bb；
+        注意 5.2.1 的 auto-wifi 不采用，没有创建步骤），
         保留必要 SRC_URI/do_install/FILES/SYSTEMD 并补 S = "${UNPACKDIR}/${BP}"。
     → 操作步骤 4：验证
         执行 bitbake -e / bitbake 命令并核对期望结果。
 
 files/ 内的源文件名规则：从 MYIR 复制到 files/ 时不需要额外加 -learn，
 沿用 MYIR 原名；只有 MYIR 原名自带 myir_/myir- 前缀时才改为 learn_/learn-
-（如 myir_hostapd.conf -> learn_hostapd.conf、myir_audio_play ->
-learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn 规则改。
+（如 myir_audio_play -> learn_audio_play）。最终安装到 rootfs 的运行时
+文件名仍按 learn 规则改。auto-wifi 的 ifup_wifi_*/hostapd/udhcpd 文件
+不复制，见 5.2.1。
 
 没有“操作步骤 2”的小节表示复制后内容不需要修改：
     - 5.2.8 uboot-env 的 fw_env.config 从 MYIR 原文件复制后只改文件名，
@@ -7887,141 +7932,46 @@ learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn �
       optee-examples-learn 的完整说明见 5.2.10。
 
 
-#### 5.2.1 auto-wifi
+#### 5.2.1 auto-wifi（不采用，跳过）
 
 
 作用/应用场景：
-    提供 Wi-Fi AP/STA 启动脚本和 hostapd/udhcpd 配置；只有使用 MYIR
-    Wi-Fi 方案和对应无线模块时才需要。
-依赖：
-    hostapd（STA/AP 配置使用）、udhcpd、rfkill、iptables 等运行时工具。
-是否必需：
-    可选，按硬件是否带 Wi-Fi 决定。
-删减影响：
-    删除后没有 ifup_wifi_ap/ifup_wifi_sta；需从 core-image-learn 的
-    IMAGE_INSTALL 去掉 auto-wifi（以及不需要的 hostapd），并删除
-    recipe/files 中对应脚本和配置。
+    MYIR 专用 Wi-Fi AP/STA 启动脚本和 hostapd/udhcpd 配置；只有完全沿用
+    MYIR Wi-Fi 方案时才需要。
+不采用原因：
+    1) 本板 FG6131EUXX-00 实际枚举为 0bda:b733（RTL8733BU/RTL8733B），
+       主线和 NXP 6.12 都没有驱动，必须按 4.1.5.3 在 Linux fork 移植
+       out-of-tree rtl8733bu；auto-wifi 配方本身不包含内核驱动；
+    2) MYIR 脚本依赖 ifconfig/route/iptables/udhcpd/hostapd 等旧工具和
+       固定配置，只适用于 MYIR 的 hostapd/udhcpd 方案；
+    3) 本项目网络管理统一用 systemd-networkd；基础镜像在
+       MACHINE_FEATURES 含 wifi 时已经带入 wpa-supplicant、iw、
+       wireless-regdb，STA 可直接使用 wpa_supplicant + systemd-networkd。
+处理：
+    - 不创建 meta-learn/recipes-connectivity/auto-wifi/，不复制
+      ifup_wifi_ap、ifup_wifi_sta、learn_hostapd.conf、learn_udhcpd.conf；
+    - 不在 core-image-learn / core-image-terminal-learn 的 IMAGE_INSTALL
+      中加入 auto-wifi；hostapd 仅在明确需要 AP 模式时再单独启用；
+    - 若此前已经创建过 auto-wifi，按 5.3 的示例删除 recipe/files 以及
+      相关镜像引用；
+    - MYIR 源文件只作只读参考，不要复制进 meta-learn：
+          ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/
+WiFi 用户态方案（后续按需落地）：
+    - STA：wpa_supplicant + systemd-networkd（DHCP .network）；
+    - AP：可选 hostapd + systemd-networkd，后续单独写 learn 配置；
+    - 内核驱动：见 4.1.5.3 RTL8733BU WiFi 驱动。
 
-来源（只读）：
-    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/
-        auto-wifi.bb
-        files/{ifup_wifi_ap,ifup_wifi_sta,myir_hostapd.conf,myir_udhcpd.conf,COPYING}
-官方对应：无（纯 MYIR 私有脚本/配置）。
-
-新文件：
-    meta-learn/recipes-connectivity/auto-wifi/auto-wifi.bb
-    meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_ap
-    meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_sta
-    meta-learn/recipes-connectivity/auto-wifi/files/learn_hostapd.conf
-    meta-learn/recipes-connectivity/auto-wifi/files/learn_udhcpd.conf
-    meta-learn/recipes-connectivity/auto-wifi/files/COPYING
-
-操作步骤 1：复制 MYIR 文件（ifup_wifi_ap/ifup_wifi_sta 保持原名，其余改名；在 ~/project/learn 执行）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/files
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/auto-wifi/files
-    dst=sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/files
-    cp "$src/ifup_wifi_ap" "$dst/ifup_wifi_ap"
-    cp "$src/ifup_wifi_sta" "$dst/ifup_wifi_sta"
-    cp "$src/myir_hostapd.conf" "$dst/learn_hostapd.conf"
-    cp "$src/myir_udhcpd.conf" "$dst/learn_udhcpd.conf"
-    cp "$src/COPYING" "$dst/COPYING"
-    chmod 0755 "$dst/ifup_wifi_ap" "$dst/ifup_wifi_sta"
-    chmod 0644 "$dst/COPYING" "$dst/learn_hostapd.conf" "$dst/learn_udhcpd.conf"
-
-操作步骤 2：修改复制后的文件内容（行号按 MYIR 的 auto-wifi/files/ifup_wifi_ap）：
-
-    文件               行号  操作   原文 -> 修改后
-    ------------------ ----- ------ ----------------------------------------------
-    ifup_wifi_ap       6     修改   DHCP_FILE=/etc/myir_udhcpd.conf
-                                   -> DHCP_FILE=/etc/learn_udhcpd.conf
-                       7     修改   HOSTAPD_FILE=/etc/myir_hostapd.conf
-                                   -> HOSTAPD_FILE=/etc/learn_hostapd.conf
-                                   （其余 killall、rfkill phy0、ifconfig、iptables、
-                                     udhcpd、hostapd 逻辑不变）
-    ifup_wifi_sta      不变   内容不变（保持原名，不修改）
-    learn_hostapd.conf 不变   内容不变（只改名）
-    learn_udhcpd.conf  不变   内容不变（只改名）
-    COPYING            不变   内容不变
-
-ifup_wifi_ap 最小 unified diff：
-
-    --- ifup_wifi_ap
-    +++ ifup_wifi_ap
-    @@ -4,6 +4,6 @@
-     WLAN=wlan0
-     WLAN_IP=192.168.10.1
-    -DHCP_FILE=/etc/myir_udhcpd.conf
-    -HOSTAPD_FILE=/etc/myir_hostapd.conf
-    +DHCP_FILE=/etc/learn_udhcpd.conf
-    +HOSTAPD_FILE=/etc/learn_hostapd.conf
-
-    以上只列 /etc 路径差异；同时清理行尾空白，把连续多个空行压缩为 1 个，
-    文件末尾保留单个换行（不改变脚本逻辑）。
-
-操作步骤 3：创建 recipe（复制执行）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi
-    cat > sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/auto-wifi.bb <<'LEARN_EOF'
-    SUMMARY = "Auto wifi ap and sta"
-    DESCRIPTION = "Script to connect wifi sta and ap for learn boards"
-    LICENSE = "MIT"
-    LIC_FILES_CHKSUM = "file://${THISDIR}/files/COPYING;md5=1c3a7fb45253c11c74434676d84fe7dd"
-
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-
-    SRC_URI = " \
-        file://ifup_wifi_ap;subdir=${BP} \
-        file://ifup_wifi_sta;subdir=${BP} \
-        file://learn_hostapd.conf;subdir=${BP} \
-        file://learn_udhcpd.conf;subdir=${BP} \
-        file://COPYING;subdir=${BP} \
-    "
-
-    PACKAGE_ARCH = "${MACHINE_ARCH}"
-
-    S = "${UNPACKDIR}/${BP}"
-
-    do_install() {
-        install -d ${D}${bindir}
-        install -d ${D}${sysconfdir}
-
-        install -m 0755 ${S}/ifup_wifi_ap ${D}${bindir}/
-        install -m 0755 ${S}/ifup_wifi_sta ${D}${bindir}/
-        install -m 0644 ${S}/learn_hostapd.conf ${D}${sysconfdir}/
-        install -m 0644 ${S}/learn_udhcpd.conf ${D}${sysconfdir}/
-    }
-
-    FILES:${PN} += " \
-        ${bindir}/ifup_wifi_ap \
-        ${bindir}/ifup_wifi_sta \
-        ${sysconfdir}/learn_hostapd.conf \
-        ${sysconfdir}/learn_udhcpd.conf \
-    "
-    LEARN_EOF
-
-注意：
-    - MYIR 原 recipe 没有显式写 S，这里补上 S = "${UNPACKDIR}/${BP}"，
-      与 subdir=${BP} 的解包路径一致；
-    - MYIR 的 COPYING 内容实际上是 Toradex public domain 文本，而 recipe
-      LICENSE=MIT；首次同步保持 MYIR 原样，合规修正作为后续单独提交；
-    - 新镜像 core-image-learn 包含 auto-wifi 和 hostapd；运行时
-      wpa_supplicant/udhcpd/iptables 等仍需由镜像/发行版提供（与 MYIR
-      镜像保持一致，不额外改依赖）。
-
-操作步骤 4：验证：
+验证（清理历史残留后）：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e auto-wifi | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
-    bitbake auto-wifi
-    find tmp/work/*/auto-wifi/*/image -type f
+    bitbake -e core-image-learn | grep '^IMAGE_INSTALL='
+    find tmp/work/*/core-image-learn/*/rootfs \
+        -name 'ifup_wifi_*' -o -name 'learn_hostapd.conf' -o -name 'learn_udhcpd.conf'
 
-期望：image 下安装的是 /usr/bin/ifup_wifi_ap、/usr/bin/ifup_wifi_sta（保持
-原名）、/etc/learn_hostapd.conf、/etc/learn_udhcpd.conf，没有 myir_* 路径。
+期望：IMAGE_INSTALL 不含 auto-wifi；rootfs 中不存在 ifup_wifi_ap、
+ifup_wifi_sta、learn_hostapd.conf、learn_udhcpd.conf。
 
-    本节流程：复制 MYIR auto-wifi（ifup_wifi_* 保持原名，配置改 learn 名）→ 改配置路径 → 写 recipe → 构建验证。
+    本节流程：不采用 auto-wifi，不复制 MYIR 脚本/配置 → 清理历史残留 → 按 4.1.5.3 移植 RTL8733BU 驱动并使用 systemd-networkd + wpa_supplicant。
 
 
 #### 5.2.2 ppp-quectel
@@ -9138,10 +9088,9 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        /etc/sw-versions、/etc/fw_env.config 都是固定契约路径。
 
     3) 运行时自定义文件名（MYIR -> learn）统一如下，改动 recipe 时必须
-       同时改安装路径和脚本内部引用（/usr/bin/ifup_wifi_ap、
-       /usr/bin/ifup_wifi_sta 本身无 myir 前缀，保持原名）：
-           /etc/myir_hostapd.conf       -> /etc/learn_hostapd.conf
-           /etc/myir_udhcpd.conf        -> /etc/learn_udhcpd.conf
+       同时改安装路径和脚本内部引用（auto-wifi 不采用，不再安装
+       /usr/bin/ifup_wifi_ap、/usr/bin/ifup_wifi_sta、
+       /etc/learn_hostapd.conf、/etc/learn_udhcpd.conf）：
            /etc/ppp/peers/quectel-dial 保持原名
            /etc/ppp/chatscripts/quectel-chat-* 保持原名
            /usr/bin/autorun.sh          保持原名
@@ -9181,7 +9130,6 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
     5) 留作后续单独提交的问题（不影响首次同步构建）：
        - ppp-quectel LICENSE 声明与 LICENSE 文本统一；
        - autorun-script LICENSE 声明与许可文件统一；
-       - auto-wifi COPYING 文本与 MIT 声明统一；
        - board-info/tools-learn 以及（未跳过 6.5 时）
          cst-signing-tools 的 licenses/GPL-2 文本内容合规整理；
        - learn-swupdate.sh 中 URL/版本号参数化；
@@ -9202,7 +9150,8 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
     3) 删减时同时检查四处：recipe 文件、镜像 IMAGE_INSTALL、运行时
        服务/配置、被一起拉进来的依赖包。
 
-以删减 auto-wifi 为例（其他 recipe 按 5.1 总表替换路径和名字）：
+auto-wifi 已不采用，以下以删除历史残留的 auto-wifi 为例
+（其他 recipe 按 5.1 总表替换路径和名字）：
 
 ##### 5.3.1 查找所有引用，确认会影响哪些文件
 
@@ -9407,8 +9356,13 @@ MYIR 的 myir-image-emmc.bb 在：
     # ===== 批次 2：网络调试（按需启用） =====
     # IMAGE_INSTALL += "tcpdump iperf3"
 
-    # ===== 批次 3：Wi-Fi（有 Wi-Fi 模块时启用；auto-wifi 已创建） =====
-    # IMAGE_INSTALL += "auto-wifi hostapd"
+    # ===== 批次 3：Wi-Fi（不采用 MYIR auto-wifi；驱动见 4.1.5.3） =====
+    # 板载 WiFi 实际为 RTL8733BU（USB 0bda:b733），无主线驱动，需先在
+    # Linux fork 移植 rtl8733bu；MACHINE_FEATURES 含 wifi 时基础包通常
+    # 已带入 wpa-supplicant、iw、wireless-regdb，若未带入再显式安装：
+    # IMAGE_INSTALL += "wpa-supplicant iw wireless-regdb"
+    # 只有明确需要 AP 模式时才额外安装 hostapd：
+    # IMAGE_INSTALL += "hostapd"
 
     # ===== 批次 4：Quectel 4G PPP（有模块时启用；ppp-quectel 已创建） =====
     # IMAGE_INSTALL += "ppp ppp-quectel"
@@ -9501,8 +9455,11 @@ MYIR 的 myir-image-emmc.bb 在：
          SWUpdate、OP-TEE、autorun 示例，按硬件/功能需求取消注释；
        - 批次 10 的 lvgl-learn、test-function-learn 已创建，tools-learn 暂不创建；
          三个包默认都保持注释，需要时再取消对应行（tools-learn 需先按 5.2.7 创建）；
-       - auto-wifi、ppp-quectel、autorun-script、
-         board-info、uboot-env、systemd-config 已创建；
+       - ppp-quectel、autorun-script、board-info、uboot-env、
+         systemd-config、optee-examples-learn 已创建；
+         auto-wifi 不再采用（5.2.1），WiFi 驱动按 4.1.5.3 处理，用户态用
+         systemd-networkd + wpa_supplicant（基础 wifi 包通常已由
+         MACHINE_FEATURES 带入）；
          optee-examples-learn 见 5.2.10（4.4.0）。
     6) u-boot-imx-env / libubootenv / libubootenv-bin 是官方/MYIR 已有包名，
        不改名（u-boot-imx-env 由 u-boot-imx recipe 的 ${PN}-env 包提供）。
@@ -9807,7 +9764,10 @@ MYIR 的 myir-image-emmc.bb 在：
     5) 本镜像不修改 6.1 的 core-image-learn；两个镜像可分别构建；
     6) 如后续 fac-burn-learn 需要以本镜像作为烧录源，可在其 recipe 中设置
        ROOTFS_IMAGE = "core-image-terminal-learn"（默认仍是 core-image-learn）；
-    7) 该 recipe 不需要修改任何官方 imx-image-core.bb，也不引入 MYIR 私有脚本。
+    7) 该 recipe 不需要修改任何官方 imx-image-core.bb，也不引入 MYIR 私有脚本；
+    8) WiFi：板载 RTL8733BU 驱动见 4.1.5.3；基础镜像在 MACHINE_FEATURES
+       含 wifi 时已带入 wpa-supplicant、iw、wireless-regdb，默认不加入
+       MYIR auto-wifi；需要 AP 模式时再单独启用 hostapd。
 
 #### 6.2.3 怎么验证
 
@@ -11098,7 +11058,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     # 期望：每个目标都能看到实现中列出的官方 append 以及 meta-learn 的 append。
 
     # 3) 新 recipe 是否存在
-    bitbake-layers show-recipes | grep -E 'core-image-(learn|terminal-learn|burn-learn)|systemd-config|board-info|fac-burn-learn|auto-wifi|ppp-quectel|autorun-script|tools-learn|lvgl-learn|test-function-learn|uboot-env|cst-signing-tools|optee-examples-learn'
+    bitbake-layers show-recipes | grep -E 'core-image-(learn|terminal-learn|burn-learn)|systemd-config|board-info|fac-burn-learn|ppp-quectel|autorun-script|tools-learn|lvgl-learn|test-function-learn|uboot-env|cst-signing-tools|optee-examples-learn'
     # 期望：全部列出，且核心/镜像 recipe 来源为 meta-learn。
 
     # 4) 关键变量最终值
@@ -11184,13 +11144,19 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     cat "$ROOTFS/etc/udhcpc.d/50default" | grep -n 'metric\|SBIN_DIR\|sbin'
     cat "$ROOTFS/etc/learn-swupdate.sh" | grep -n 'board_part_info\|99-learn'
     ls "$ROOTFS/root/fac-burn-learn.sh" "$ROOTFS/root/mfgimage" 2>/dev/null
-    ls "$ROOTFS/usr/bin/ifup_wifi_ap" "$ROOTFS/usr/bin/ifup_wifi_sta" \
-       "$ROOTFS/usr/bin/autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
+    ls "$ROOTFS/usr/bin/autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
        "$ROOTFS/usr/bin/uart_test" "$ROOTFS/usr/bin/watchdog_test" \
-       "$ROOTFS/etc/learn_hostapd.conf" "$ROOTFS/etc/learn_udhcpd.conf" \
        "$ROOTFS/etc/ppp/peers/quectel-dial" \
        "$ROOTFS/etc/learn_test/learn_audio_play" \
        "$ROOTFS/usr/share/learn/Music/song.mp3"
+
+    # WiFi：auto-wifi 已不采用，不应存在；标准 wifi 用户态工具应存在
+    ls "$ROOTFS/usr/sbin/wpa_supplicant" "$ROOTFS/usr/sbin/iw" \
+       "$ROOTFS/usr/lib/firmware/regulatory.db"
+    find "$ROOTFS" \( -name 'ifup_wifi_*' -o -name 'learn_hostapd.conf' \
+        -o -name 'learn_udhcpd.conf' -o -name 'auto-wifi*' \) 2>/dev/null
+    # 已按 4.1.5.3 启用 WiFi 驱动时还应存在 8733bu.ko：
+    find "$ROOTFS" -name '8733bu.ko'
 
 期望：
     /etc/hwrevision 内容为 `imx93-11x11-lpddr4x-evk-learn 1.0`；
@@ -11205,7 +11171,11 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     /etc/udev/rules.d/00-systemd-conf-imx.rules 存在并包含 /dev/input/touchscreen0
     对应的 SYMLINK 规则（由 systemd-conf 提供）；
     legacy myir 名称的运行时文件不存在（myir-swupdate.sh、
-    /etc/board_part_info.conf、myir_lvgl 等）。
+    myir_lvgl 等）；
+    auto-wifi 相关文件 ifup_wifi_ap/ifup_wifi_sta、learn_hostapd.conf、
+    learn_udhcpd.conf 不存在；wpa_supplicant、iw、regulatory.db 存在；
+    已启用 WiFi 驱动时 8733bu.ko 位于
+    /usr/lib/modules/<内核版本>/kernel/drivers/staging/rtl8733bu/。
 
 #### 7.3.3 上板检查（正常启动 core-image-learn，secure-boot 关闭）
 
@@ -11229,7 +11199,13 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     uart_test --help
     watchdog_test --help
     learn_lvgl   # 若有显示环境
-    ifup_wifi_ap / ifup_wifi_sta
+    # WiFi（仅在按 4.1.5.3 移植 rtl8733bu 驱动后执行）
+    cat /sys/bus/usb/devices/*/idVendor
+    cat /sys/bus/usb/devices/*/idProduct   # 应包含 0bda 和 b733
+    dmesg | grep -Ei '8733|rtl|wlan'
+    modprobe 8733bu        # 如未自动加载
+    iw dev                 # 期望出现 wlan0
+    ip link
 
     烧录镜像 core-image-burn-learn 上板时注意：它会自动运行
     fac-burn-learn.service 烧写 eMMC，不要用普通测试板随意启动该镜像。
@@ -11420,7 +11396,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
        rootfs/上板检查）。
     2) 首次同步验收通过后，再对 5.2.11 第 5) 条的已知遗留问题分别做独立
        提交（每个问题一个提交，不要混入首次同步）：
-           - ppp-quectel / autorun-script / auto-wifi
+           - ppp-quectel / autorun-script
              LICENSE 声明与文本统一；
            - board-info / cst-signing-tools / tools-learn 的
              license 文本整理；
@@ -11560,8 +11536,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 13) package 名没同步 -learn 导致 Nothing PROVIDES
     典型：
         optee-examples-learn 误写成 optee-examples（会覆盖 meta-arm 官方 recipe）；
-        uboot-env / board-info / auto-wifi / ppp-quectel / autorun-script /
+        uboot-env / board-info / ppp-quectel / autorun-script /
         systemd-config 误写成带 -learn 的旧名；
+        auto-wifi 已不采用，不应作为包名出现在 IMAGE_INSTALL/rootfs；
         lvgl-learn 误写成 lvgl-demo-learn；cst-signing-tools 误写成
         cst-signing-tools-learn；test-function-learn / tools-learn 误写成
         test-function / tools。
@@ -11678,7 +11655,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
       量产换自己的 NXP CST PKI（量产另章说明，学习流程不涉及 fuse/OTP
       烧写）。
     - tools-learn 含约 17MB 音频文件；生产裁剪作为后续提交。
-    - ppp/auto-wifi/autorun/board-info/cst/tools-learn 的 LICENSE 声明与文本
+    - ppp/autorun/board-info/cst/tools-learn 的 LICENSE 声明与文本
       不一致，按 5.2.11 作为单独修正提交。
 
 25) 官方升级后 append/recipe 失效
@@ -11730,6 +11707,21 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         - 已经 push：视为私钥泄露，立即更换/重新生成签名密钥（PKI），
           并使用 git filter-repo/BFG 清理历史后强推；通知所有已 clone 的使用者。
 
+31) WiFi 模块识别或驱动方案错误
+    典型：
+        - 把 FG6131EUXX-00 只按资料写成 RTL8731BU 后找驱动，或看到
+          rtw88_8821cu 支持 0bda:8731 就认为支持本模块；
+        - 板端实际枚举为 0bda:b733（RTL8733BU），主线没有驱动；
+        - 只复制 MYIR auto-wifi 脚本，却没有移植内核 rtl8733bu。
+    处理：
+        - 上板执行 cat /sys/bus/usb/devices/*/idVendor 和 idProduct 确认
+          VID/PID；
+        - 按 4.1.5.3 在 linux-imx fork 加入 drivers/staging/rtl8733bu，
+          启用 CONFIG_RTL8733BU=m、CONFIG_CFG80211=y、
+          CONFIG_MAC80211=y、CONFIG_CFG80211_WEXT=y，并按需处理固件；
+        - 用户态使用 systemd-networkd + wpa_supplicant，不使用 MYIR
+          auto-wifi；确认 8733bu.ko 加载后出现 wlan0。
+
 ### 8.2 最终检查清单
 
 
@@ -11767,10 +11759,14 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] （可选，仅安全启动；跳过 6.5 时不检查）cst-signing-tools 部署到
         cst-signing-learn，S=UNPACKDIR/crts-key；启用时 learn-crts-key.tar.gz
         已用 .git/info/exclude 忽略，未进入 git 提交
-    [ ] 私有 recipe 按 1.2 新命名规则（auto-wifi、ppp-quectel、autorun-script、
+    [ ] 私有 recipe 按 1.2 新命名规则（ppp-quectel、autorun-script、
         board-info、uboot-env、systemd-config、lvgl-learn、cst-signing-tools；
         optee-examples-learn、fac-burn-learn、test-function-learn、tools-learn
         保留 -learn），files/ 布局和安装路径一致
+    [ ] WiFi：实际枚举 0bda:b733（RTL8733BU），未误认为主线支持；如启用
+        WiFi，已按 4.1.5.3 移植 rtl8733bu 并确认 8733bu.ko 加载；
+        未复制/安装 MYIR auto-wifi（ifup_wifi_*、learn_hostapd.conf、
+        learn_udhcpd.conf），用户态为 systemd-networkd + wpa_supplicant
     [ ] core-image-learn / core-image-terminal-learn / core-image-burn-learn 成功构建
     [ ] IMAGE_BASENAME 与部署产物为 core-image-learn / core-image-burn-learn
     [ ] rootfs 固定契约文件存在且内容正确；旧 myir 运行时文件名不存在
