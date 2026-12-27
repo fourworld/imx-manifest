@@ -157,7 +157,7 @@
        5.4 不复制原则
     六、新镜像与 factory burn
        6.1 core-image-learn；6.2 core-image-burn-learn；6.3 fac-burn-learn；
-       6.4 cst-signing-tools-learn（可选）；6.5 imx-boot 安全启动签名（可选）
+       6.4 cst-signing-tools（可选）；6.5 imx-boot 安全启动签名（可选）
        含：阶段 5/6 的完整构建、验证、提交和本章总结
     七、全量验收、升级与维护
        7.1~7.4 验收与 rebase；7.5 最终提交顺序与后续单独修正
@@ -219,7 +219,7 @@ recipe/bbappend/layer 会看不懂。
 
     recipe（配方，*.bb）
         告诉 Yocto 怎么下载/编译/安装一个软件或配置。文件名前缀是 PN
-        （package name），例如 board-info-learn.bb 的 PN 是 board-info-learn。
+        （package name），例如 board-info.bb 的 PN 是 board-info。
 
     bbappend（增量追加，*.bbappend）
         对官方已有 recipe 追加配置/任务，而不用改官方 .bb 文件。文件名
@@ -300,14 +300,14 @@ recipe/bbappend/layer 会看不懂。
     core-image-burn-learn.bb       poky 的 core-image class 和
                                     MYIR meta-myir-sdk/recipes-fsl/images/
                                     myir-image-burn.bb（参照其包集合）
-    systemd-config-learn.bb        poky systemd 的 drop-in 配置机制 /
+    systemd-config.bb        poky systemd 的 drop-in 配置机制 /
                                     官方 systemd_%.bbappend（参考其改动点）
     psplash_git.bbappend           poky psplash_git.bb 的 SPLASH_IMAGES 机制；
                                     logo 使用用户自有素材，不复制 MYIR 素材
     optee-examples-learn_4.4.0.bb  meta-arm/recipes-security/optee/
                                     optee-examples_4.4.0.bb + optee-examples.inc
                                     + MYIR optee-examples_4.8.0.bb
-    cst-signing-tools-learn.bb     无官方对应；参照 MYIR 最终版 40 行 recipe
+    cst-signing-tools.bb     无官方对应；参照 MYIR 最终版 40 行 recipe
     其他私有 *-learn.bb            无官方对应；参照 MYIR 对应 recipe + 官方 class
 
 补充说明：
@@ -354,7 +354,7 @@ recipe/bbappend/layer 会看不懂。
        改文件内容                   psplash 的 logo、SWUpdate   用 do_install:append 覆盖固定路径
                                    的 /etc/swupdate.cfg
     C. 官方根本没有对应 recipe     systemd drop-in、看门狗、    在 meta-learn 新增独立的
-                                   NTP、私有工具                *-learn.bb 或 systemd-config-learn.bb
+                                   NTP、私有工具                *-learn.bb 或 systemd-config.bb
 
     判断顺序：先看官方有没有这个 recipe：
         - 有，只改变量               -> 情况 A，同名 bbappend；
@@ -471,22 +471,24 @@ recipe/bbappend/layer 会看不懂。
 
 4) 新 recipe / package / service / 配置文件
 
-    统一 -learn 后缀，例如：
+    私有 recipe 命名按下面的映射（部分沿用不带 -learn 的短名；
+    lvgl-learn / fac-burn-learn / test-function-learn / tools-learn /
+    optee-examples-learn 保留 -learn 后缀）：
 
         MYIR 名称                      新名称
         ------------------------------  ------------------------------------
         myir-image-emmc                 core-image-learn
         myir-image-burn                 core-image-burn-learn
         myir-fac-burn                   fac-burn-learn
-        board-info                      board-info-learn
-        auto-wifi                       auto-wifi-learn
-        autorun-script                  autorun-script-learn
-        ppp-quectel                     ppp-quectel-learn
+        board-info                      board-info
+        auto-wifi                       auto-wifi
+        autorun-script                  autorun-script
+        ppp-quectel                     ppp-quectel
         myir-test-function              test-function-learn
         myir-tools                      tools-learn
-        myir-lvgl                       lvgl-demo-learn
-        uboot-env                       uboot-env-learn
-        cst-signing-tools               cst-signing-tools-learn
+        myir-lvgl                       lvgl-learn
+        uboot-env                       uboot-env
+        cst-signing-tools               cst-signing-tools
         optee-examples 4.8.0 (MYIR)     optee-examples-learn (4.4.0)
         fac-burn-emmc.service           fac-burn-learn.service
         myir-swupdate.service           learn-swupdate.service
@@ -564,7 +566,7 @@ recipe/bbappend/layer 会看不懂。
 
         recipes-core/
             systemd/
-                systemd-config-learn.bb
+                systemd-config.bb
                 files/
                     10-learn-watchdog.conf
                     10-learn-ntp.conf
@@ -585,7 +587,7 @@ recipe/bbappend/layer 会看不懂。
             packagegroups/
                 packagegroup-core-tools-testapps.bbappend
             board-info/
-                board-info-learn.bb
+                board-info.bb
                 files/
                     board_part_info.conf
                     learn-swupdate.service
@@ -593,7 +595,7 @@ recipe/bbappend/layer 会看不懂。
                     sw-versions
                     licenses/GPL-2
             autorun-script/
-                autorun-script-learn.bb
+                autorun-script.bb
                 files/
                     autorun.service
                     autorun.sh
@@ -603,7 +605,7 @@ recipe/bbappend/layer 会看不懂。
             libubootenv/
                 libubootenv_%.bbappend
             uboot-env/
-                uboot-env-learn.bb
+                uboot-env.bb
                 files/
                     fw_env.config.imx93-11x11-lpddr4x-evk-learn
             u-boot/
@@ -621,7 +623,7 @@ recipe/bbappend/layer 会看不懂。
                     csf_linux_lvds_img.txt
                     csf_linux_rgb_img.txt
             cst-signing-tools/                  （可选，默认跳过）
-                cst-signing-tools-learn.bb
+                cst-signing-tools.bb
                 files/
                     learn-crts-key.tar.gz
                     Release_Notes.txt
@@ -649,7 +651,7 @@ recipe/bbappend/layer 会看不懂。
 
         recipes-connectivity/
             auto-wifi/
-                auto-wifi-learn.bb
+                auto-wifi.bb
                 files/
                     ifup_wifi_ap
                     ifup_wifi_sta
@@ -657,7 +659,7 @@ recipe/bbappend/layer 会看不懂。
                     learn_udhcpd.conf
                     COPYING
             ppp-quectel/
-                ppp-quectel-learn.bb
+                ppp-quectel.bb
                 files/
                     quectel-dial
                     quectel-chat-connect
@@ -673,8 +675,8 @@ recipe/bbappend/layer 会看不懂。
                     watchdog.c
 
         recipes-graphics/
-            lvgl-demo/
-                lvgl-demo-learn_1.0.bb
+            lvgl-learn/
+                lvgl-learn_1.0.bb
 
         recipes-support/
             tools/
@@ -705,7 +707,7 @@ recipe/bbappend/layer 会看不懂。
 
 说明：
     - 除 optee-examples-learn_4.4.0.bb 和两个 image recipe 外，其他私有
-      recipe 沿用 MYIR 的无版本文件名（如 board-info-learn.bb），
+      recipe 沿用 MYIR 的无版本文件名（如 board-info.bb），
       不需要自己加 _1.0；本文给出的文件名就是最终文件名。
     - 所有 recipes-*/配方目录/ 下都使用 files/ 子目录存放源文件；
       FILESEXTRAPATHS:prepend := "${THISDIR}/files:" 与这个结构配套。
@@ -2351,7 +2353,7 @@ meta-swupdate-imx/recipes-support/swupdate/   同名覆盖 defconfig/swupdate.cf
 meta-imx-bsp/recipes-bsp/imx-mkimage/         直接改官方 imx-boot_1.0.bb，       recipes-bsp/imx-mkimage/
   imx-boot_1.0.bb                            在 do_compile 循环里插签名逻辑     imx-boot_1.0.bbappend + files/csf_*.txt
 meta-imx-bsp/recipes-core/systemd/            改官方 systemd_%.bbappend 的      recipes-core/systemd/
-  systemd_%.bbappend                          do_install 末尾写 system.conf/    systemd-config-learn.bb +
+  systemd_%.bbappend                          do_install 末尾写 system.conf/    systemd-config.bb +
                                               udev rules/timesyncd.conf         files/10-learn-watchdog.conf 等
 meta-myir-bsp/recipes-myir/cst-signing-tools  新增独立 recipe                   recipes-bsp/cst-signing-tools/
 meta-arm/.../optee-examples_4.4.0.bb          MYIR 新增 4.8.0 包装 recipe      recipes-security/optee/
@@ -2389,9 +2391,9 @@ meta-arm/.../optee-examples_4.4.0.bb          MYIR 新增 4.8.0 包装 recipe   
 
     情况 C：官方没有对应 recipe，或只是纯新增配置
         做法：在 meta-learn 新建独立 recipe，PN/包名/服务名统一带 -learn
-              （systemd 配置例外，叫 systemd-config-learn）。
-        例子：systemd-config-learn、cst-signing-tools-learn、
-              board-info-learn 等全部私有 recipe。
+              （systemd 配置例外，叫 systemd-config）。
+        例子：systemd-config、cst-signing-tools、
+              board-info 等全部私有 recipe。
 
 #### 4.0.3 如何判断变量覆盖是否成功
 
@@ -7217,7 +7219,7 @@ simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加
     本节流程：复制 poky simple.script → 只改 case 块加入 metric → 通过 busybox append 的 do_install:append 覆盖 50default → 验证脚本内容。
 
 
-### 4.8 systemd-config-learn.bb（独立配方，不改 systemd_%.bbappend）
+### 4.8 systemd-config.bb（独立配方，不改 systemd_%.bbappend）
 
 
 本节 recipe 只包含两部分配置：看门狗 drop-in、NTP drop-in，不改 systemd
@@ -7268,7 +7270,7 @@ MYIR 的做法（meta-myir-bsp/recipes-core/systemd/systemd_%.bbappend）：
 recipe，用 drop-in 文件实现看门狗/NTP 配置；触摸屏规则复用官方 systemd-conf：
 
 新增：
-    meta-learn/recipes-core/systemd/systemd-config-learn.bb
+    meta-learn/recipes-core/systemd/systemd-config.bb
     meta-learn/recipes-core/systemd/files/10-learn-watchdog.conf
     meta-learn/recipes-core/systemd/files/10-learn-ntp.conf
 
@@ -7276,7 +7278,7 @@ recipe 创建命令（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/systemd
-    cat > sources/meta-imx/meta-learn/recipes-core/systemd/systemd-config-learn.bb <<'LEARN_EOF'
+    cat > sources/meta-imx/meta-learn/recipes-core/systemd/systemd-config.bb <<'LEARN_EOF'
     SUMMARY = "Learn systemd configuration (watchdog, NTP)"
     LICENSE = "MIT"
     LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
@@ -7332,7 +7334,7 @@ recipe 创建命令（复制执行）：
       本 recipe 不再安装 99-learn-touchscreen.rules；默认镜像随 systemd 的
       RRECOMMENDS 带入 systemd-conf，若关闭 recommends 需把 systemd-conf
       显式加入镜像；
-    - 必须把 systemd-config-learn 加入 core-image-learn 的 IMAGE_INSTALL；
+    - 必须把 systemd-config 加入 core-image-learn 的 IMAGE_INSTALL；
     - 验证见 4.8.3 和上板检查 7.3。
 
 #### 4.8.3 怎么验证
@@ -7340,9 +7342,9 @@ recipe 创建命令（复制执行）：
 
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e systemd-config-learn | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
-    bitbake systemd-config-learn
-    find tmp/work/*/systemd-config-learn/*/image -type f
+    bitbake -e systemd-config | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake systemd-config
+    find tmp/work/*/systemd-config/*/image -type f
     # 构建 core-image-learn 后（7.3 节）在 rootfs 中：
     cat /etc/systemd/system.conf.d/10-learn-watchdog.conf
     cat /etc/systemd/timesyncd.conf.d/10-learn-ntp.conf
@@ -7352,7 +7354,7 @@ recipe 创建命令（复制执行）：
 一致；官方 systemd-conf 的 /etc/udev/rules.d/00-systemd-conf-imx.rules 存在且包含
 /dev/input/touchscreen0 规则（有触摸屏设备时才会在 /dev/input/ 下出现该符号链接）。
 
-    本节流程：新建 systemd-config-learn 独立 recipe，安装 watchdog/NTP drop-in；触摸屏规则由官方 systemd-conf 提供，不改官方 systemd_%.bbappend。
+    本节流程：新建 systemd-config 独立 recipe，安装 watchdog/NTP drop-in；触摸屏规则由官方 systemd-conf 提供，不改官方 systemd_%.bbappend。
 
 
 ### 4.9 swupdate_%.bbappend 与配置覆盖
@@ -7633,7 +7635,7 @@ bbappend 创建命令（复制执行）：
         → 4.2 U-Boot 源码 + u-boot-imx/u-boot-imx-tools bbappend + ahab.cfg
         → 4.3 libubootenv → 4.4 packagegroup
         → 4.5 udev-extraconf/mount.sh → 4.6 psplash 自定义 logo（可选）
-        → 4.7 busybox → 4.8 systemd-config-learn
+        → 4.7 busybox → 4.8 systemd-config
         → 4.9 swupdate 配置
         → 4.10 patch 约定。
         对应原阶段 2/3、阶段 6 的配置部分；镜像完整构建放到第 6 章。
@@ -7662,10 +7664,10 @@ bbappend 创建命令（复制执行）：
         bitbake -e udev-extraconf | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
         bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
         bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
-        bitbake -e systemd-config-learn | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
+        bitbake -e systemd-config | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
         bitbake -c unpack -f udev-extraconf
         grep -n 'should_ignore_mmcblk0_partition' tmp/work/*/udev-extraconf/*/sources-unpack/mount.sh
-        bitbake busybox psplash udev-extraconf systemd-config-learn
+        bitbake busybox psplash udev-extraconf systemd-config
         期望：show-appends 同时列出官方与 meta-learn append；脚本生效。
         4.6 为可选：未启用时 psplash 保持官方默认 logo；启用时
         SPLASH_IMAGES 指向 learn_logo.png，按 4.6.4 验证。
@@ -7703,15 +7705,15 @@ bbappend 创建命令（复制执行）：
 ## 五、MYIR 私有 recipe 的作用、必要性与移植
 
 
-本章的 recipe 大多没有官方对应（systemd-config-learn 已在 4.8、
-cst-signing-tools-learn 在 6.4、optee-examples-learn 在本章 5.2.10、
+本章的 recipe 大多没有官方对应（systemd-config 已在 4.8、
+cst-signing-tools 在 6.4、optee-examples-learn 在本章 5.2.10、
 镜像在第六章）。
 每个 recipe 的“模板/参考来源”都是 MYIR 的对应 recipe（只读参考，不改），
 再按本文规则重命名 PN、文件名、安装路径和运行时文件名。
 
 当前阶段按“无屏、非安全启动最小系统”推进时，本章相关默认选择为：
-systemd-config-learn 只安装 watchdog/NTP（触摸屏规则由官方 systemd-conf 提供）；
-cst-signing-tools-learn（6.4）和 imx-boot 安全启动签名（6.5）默认跳过，
+systemd-config 只安装 watchdog/NTP（触摸屏规则由官方 systemd-conf 提供）；
+cst-signing-tools（6.4）和 imx-boot 安全启动签名（6.5）默认跳过，
 需要生成签名镜像时再补。
 
 每个私有 recipe 都要遵守：
@@ -7725,33 +7727,33 @@ cst-signing-tools-learn（6.4）和 imx-boot 安全启动签名（6.5）默认�
 
 
 先判断“要不要这个 recipe”，再决定是否复制/创建。下表中
-systemd-config-learn 的 recipe 定义在第 4 章 4.8，
-cst-signing-tools-learn 在第 6 章 6.4（可选），optee-examples-learn 在本章
+systemd-config 的 recipe 定义在第 4 章 4.8，
+cst-signing-tools 在第 6 章 6.4（可选），optee-examples-learn 在本章
 5.2.10，swupdate 配置在第 4 章 4.9，fac-burn-learn 在第 6 章 6.3；
 这里一并列出，方便按功能裁剪镜像和 meta-learn 层。
 
 recipe / 配置             作用/应用场景                     是否建议保留       删减影响/联动清理
 ------------------------  --------------------------------  -----------------  ----------------------------------------------
-uboot-env-learn           /etc/fw_env.config、U-Boot env   用 libubootenv/   去掉后 fw_printenv/fw_setenv 和
+uboot-env           /etc/fw_env.config、U-Boot env   用 libubootenv/   去掉后 fw_printenv/fw_setenv 和
                           偏移配置                          SWUpdate 时保留    SWUpdate bootenv 找不到正确 env；
                                                                              同步检查 core-image-learn 的
                                                                              u-boot-imx-env/libubootenv/
                                                                              libubootenv-bin
-board-info-learn          hwrevision、sw-versions、         SWUpdate/A-B OTA  去掉后 /etc/hwrevision、
+board-info          hwrevision、sw-versions、         SWUpdate/A-B OTA  去掉后 /etc/hwrevision、
                           分区信息、SWUpdate 启动脚本       时必需             /etc/sw-versions 和运行时配置失效；
                                                                              同步删镜像包和 SWUpdate 依赖
-systemd-config-learn      watchdog/NTP systemd drop-in      建议保留          去掉后看门狗、NTP 受影响；触摸屏符号链接
+systemd-config      watchdog/NTP systemd drop-in      建议保留          去掉后看门狗、NTP 受影响；触摸屏符号链接
                                                                              由官方 systemd-conf 的 00-systemd-conf-imx.rules
                                                                              提供，不依赖本 recipe
-autorun-script-learn      示例开机自动执行脚本/服务          可选              不用就删服务和脚本以及镜像包
-auto-wifi-learn           Wi-Fi AP/STA 脚本和配置           有 Wi-Fi 才保留   删时同时清理 hostapd、相关脚本/
+autorun-script      示例开机自动执行脚本/服务          可选              不用就删服务和脚本以及镜像包
+auto-wifi           Wi-Fi AP/STA 脚本和配置           有 Wi-Fi 才保留   删时同时清理 hostapd、相关脚本/
                                                                              配置和镜像包
-ppp-quectel-learn         Quectel 4G PPP 拨号               用 4G 模块才保留  删时同时清理 ppp 依赖和镜像包
-lvgl-demo-learn           LVGL 示例程序                     可选              可从主镜像去掉，不影响启动
+ppp-quectel         Quectel 4G PPP 拨号               用 4G 模块才保留  删时同时清理 ppp 依赖和镜像包
+lvgl-learn           LVGL 示例程序                     可选              可从主镜像去掉，不影响启动
 test-function-learn  uart_test/watchdog_test 测试工具   可选/调试用       量产最小镜像可删
 tools-learn          MYIR 测试脚本、音视频示例          可选              含大音频文件，可按文件裁剪；
                                                                              可删镜像包和 recipe
-cst-signing-tools-learn   CST 4.0.1、密钥/证书、CSF         可选/默认跳过     仅安全启动签名时保留；默认
+cst-signing-tools   CST 4.0.1、密钥/证书、CSF         可选/默认跳过     仅安全启动签名时保留；默认
                           签名材料                                          secure-boot 关闭，非签名最小系统
                                                                              直接跳过 6.4；启用签名前补齐，
                                                                              保持 UBOOT_SIGN_ENABLE=0 时不
@@ -7768,14 +7770,14 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
 按默认建议分成以下几类：
 
     基础/按需保留：
-        uboot-env-learn、board-info-learn、systemd-config-learn
+        uboot-env、board-info、systemd-config
         （只安装 watchdog/NTP；触摸屏规则由官方 systemd-conf 提供）
     功能启用：
-        auto-wifi-learn、ppp-quectel-learn、optee-examples-learn、swupdate 配置
+        auto-wifi、ppp-quectel、optee-examples-learn、swupdate 配置
     默认跳过（后续安全启动再补）：
-        cst-signing-tools-learn（6.4）、imx-boot 安全启动签名（6.5）
+        cst-signing-tools（6.4）、imx-boot 安全启动签名（6.5）
     可选示例/测试/工具：
-        autorun-script-learn、lvgl-demo-learn、test-function-learn、
+        autorun-script、lvgl-learn、test-function-learn、
         tools-learn
     仅烧录镜像：
         fac-burn-learn
@@ -7786,22 +7788,22 @@ MYIR 原 recipe（只读参考路径均在               新 recipe / PN        
 meta-myir-bsp/recipes-myir/ 或                 （包名）                    （PN = 文件名前缀）
 meta-myir-bsp/recipes-bsp/）
 ---------------------------------------------  --------------------------  ---------------------------------------------
-auto-wifi                                      auto-wifi-learn             recipes-connectivity/auto-wifi/
-ppp-quectel                                    ppp-quectel-learn           recipes-connectivity/ppp-quectel/
-autorun-script                                 autorun-script-learn        recipes-core/autorun-script/
-board-info                                     board-info-learn            recipes-core/board-info/
-myir-fac-burn                                  fac-burn-learn              recipes-bsp/fac-burn/
-myir-lvgl                                      lvgl-demo-learn             recipes-graphics/lvgl-demo/
-myir-test-function                             test-function-learn         recipes-devtools/test-function/
-myir-tools                                     tools-learn                 recipes-support/tools/
-uboot-env                                      uboot-env-learn             recipes-bsp/uboot-env/
-cst-signing-tools                              cst-signing-tools-learn     recipes-bsp/cst-signing-tools/
+auto-wifi                                      auto-wifi                    recipes-connectivity/auto-wifi/
+ppp-quectel                                    ppp-quectel                  recipes-connectivity/ppp-quectel/
+autorun-script                                 autorun-script               recipes-core/autorun-script/
+board-info                                     board-info                   recipes-core/board-info/
+myir-fac-burn                                  fac-burn-learn               recipes-bsp/fac-burn/
+myir-lvgl                                      lvgl-learn                   recipes-graphics/lvgl-learn/
+myir-test-function                             test-function-learn          recipes-devtools/test-function/
+myir-tools                                     tools-learn                  recipes-support/tools/
+uboot-env                                      uboot-env                    recipes-bsp/uboot-env/
+cst-signing-tools                              cst-signing-tools            recipes-bsp/cst-signing-tools/
 optee-examples (MYIR 4.8.0 / meta-arm 4.4.0)   optee-examples-learn (4.4.0) recipes-security/optee/
-systemd 配置（官方 systemd append 改造而来）     systemd-config-learn        recipes-core/systemd/
-swupdate 配置（官方 recipe 扩展）               swupdate（保持官方 PN）       recipes-support/swupdate/
+systemd 配置（官方 systemd append 改造而来）     systemd-config               recipes-core/systemd/
+swupdate 配置（官方 recipe 扩展）               swupdate（保持官方 PN）      recipes-support/swupdate/
 
-其中 fac-burn-learn 在第六章 6.3 已给完整内容，cst-signing-tools-learn 在
-6.4，optee-examples-learn 在本章 5.2.10，systemd-config-learn 在 4.8，
+其中 fac-burn-learn 在第六章 6.3 已给完整内容，cst-signing-tools 在
+6.4，optee-examples-learn 在本章 5.2.10，systemd-config 在 4.8，
 swupdate 在 4.9；本章 5.2.1~5.2.8 给出其余 8 个私有 recipe 的完整内容，
 5.2.10 给出 optee-examples-learn_4.4.0 的说明和交叉编译流程。
 
@@ -7822,7 +7824,8 @@ swupdate 在 4.9；本章 5.2.1~5.2.8 给出其余 8 个私有 recipe 的完整�
         紧接在复制命令下方，按改动表和最小 unified diff 修改刚复制出来的
         文件（路径、服务名、ExecStart、Makefile 目标名等），不需要往上看。
     → 操作步骤 3：创建 recipe
-        按 cat heredoc 新建精简的 *-learn.bb（不要直接复制 MYIR 的 .bb），
+        按 cat heredoc 新建精简的私有 recipe（名称按 1.2 映射，例如
+        auto-wifi.bb、board-info.bb、cst-signing-tools.bb；不要直接复制 MYIR 的 .bb），
         保留必要 SRC_URI/do_install/FILES/SYSTEMD 并补 S = "${UNPACKDIR}/${BP}"。
     → 操作步骤 4：验证
         执行 bitbake -e / bitbake 命令并核对期望结果。
@@ -7833,17 +7836,17 @@ files/ 内的源文件名规则：从 MYIR 复制到 files/ 时不需要额外�
 learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn 规则改。
 
 没有“操作步骤 2”的小节表示复制后内容不需要修改：
-    - 5.2.8 uboot-env-learn 的 fw_env.config 从 MYIR 原文件复制后只改文件名，
+    - 5.2.8 uboot-env 的 fw_env.config 从 MYIR 原文件复制后只改文件名，
       然后直接创建 recipe、验证；
-    - 5.2.5 lvgl-demo-learn 源码由 SRC_URI 从 MYIR GitHub 仓库拉取，不需要
+    - 5.2.5 lvgl-learn 源码由 SRC_URI 从 MYIR GitHub 仓库拉取，不需要
       复制本地文件，直接从“操作步骤 1：创建 recipe”开始；
-    - 5.2.4 board-info-learn 的 learn-swupdate.service 在步骤 1 用 heredoc
+    - 5.2.4 board-info 的 learn-swupdate.service 在步骤 1 用 heredoc
       创建，步骤 2 对照其内容并修改 learn-swupdate.sh，其余文件从 MYIR 复制；
-    - 5.2.9 cst-signing-tools-learn 的完整文件在 6.4 已给出；
+    - 5.2.9 cst-signing-tools 的完整文件在 6.4 已给出；
       optee-examples-learn 的完整说明见 5.2.10。
 
 
-#### 5.2.1 auto-wifi-learn
+#### 5.2.1 auto-wifi
 
 
 作用/应用场景：
@@ -7855,7 +7858,7 @@ learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn �
     可选，按硬件是否带 Wi-Fi 决定。
 删减影响：
     删除后没有 ifup_wifi_ap/ifup_wifi_sta；需从 core-image-learn 的
-    IMAGE_INSTALL 去掉 auto-wifi-learn（以及不需要的 hostapd），并删除
+    IMAGE_INSTALL 去掉 auto-wifi（以及不需要的 hostapd），并删除
     recipe/files 中对应脚本和配置。
 
 来源（只读）：
@@ -7865,7 +7868,7 @@ learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn �
 官方对应：无（纯 MYIR 私有脚本/配置）。
 
 新文件：
-    meta-learn/recipes-connectivity/auto-wifi/auto-wifi-learn.bb
+    meta-learn/recipes-connectivity/auto-wifi/auto-wifi.bb
     meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_ap
     meta-learn/recipes-connectivity/auto-wifi/files/ifup_wifi_sta
     meta-learn/recipes-connectivity/auto-wifi/files/learn_hostapd.conf
@@ -7920,7 +7923,7 @@ ifup_wifi_ap 最小 unified diff：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi
-    cat > sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/auto-wifi-learn.bb <<'LEARN_EOF'
+    cat > sources/meta-imx/meta-learn/recipes-connectivity/auto-wifi/auto-wifi.bb <<'LEARN_EOF'
     SUMMARY = "Auto wifi ap and sta"
     DESCRIPTION = "Script to connect wifi sta and ap for learn boards"
     LICENSE = "MIT"
@@ -7963,16 +7966,16 @@ ifup_wifi_ap 最小 unified diff：
       与 subdir=${BP} 的解包路径一致；
     - MYIR 的 COPYING 内容实际上是 Toradex public domain 文本，而 recipe
       LICENSE=MIT；首次同步保持 MYIR 原样，合规修正作为后续单独提交；
-    - 新镜像 core-image-learn 包含 auto-wifi-learn 和 hostapd；运行时
+    - 新镜像 core-image-learn 包含 auto-wifi 和 hostapd；运行时
       wpa_supplicant/udhcpd/iptables 等仍需由镜像/发行版提供（与 MYIR
       镜像保持一致，不额外改依赖）。
 
 操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e auto-wifi-learn | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
-    bitbake auto-wifi-learn
-    find tmp/work/*/auto-wifi-learn/*/image -type f
+    bitbake -e auto-wifi | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
+    bitbake auto-wifi
+    find tmp/work/*/auto-wifi/*/image -type f
 
 期望：image 下安装的是 /usr/bin/ifup_wifi_ap、/usr/bin/ifup_wifi_sta（保持
 原名）、/etc/learn_hostapd.conf、/etc/learn_udhcpd.conf，没有 myir_* 路径。
@@ -7980,7 +7983,7 @@ ifup_wifi_ap 最小 unified diff：
     本节流程：复制 MYIR auto-wifi（ifup_wifi_* 保持原名，配置改 learn 名）→ 改配置路径 → 写 recipe → 构建验证。
 
 
-#### 5.2.2 ppp-quectel-learn
+#### 5.2.2 ppp-quectel
 
 
 作用/应用场景：
@@ -7991,7 +7994,7 @@ ifup_wifi_ap 最小 unified diff：
     可选，仅使用 Quectel 4G 模块时需要。
 删减影响：
     删除后没有 quectel-dial/chat 脚本；需从 core-image-learn 去掉
-    ppp-quectel-learn，并视需要去掉 ppp 包；避免保留无用的 ppp 配置。
+    ppp-quectel，并视需要去掉 ppp 包；避免保留无用的 ppp 配置。
 
 来源（只读）：
     ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/
@@ -8000,7 +8003,7 @@ ifup_wifi_ap 最小 unified diff：
 官方对应：无（MYIR 私有 Quectel PPP 拨号脚本/配置，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel-learn.bb
+    meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel.bb
     meta-learn/recipes-connectivity/ppp-quectel/files/quectel-dial
     meta-learn/recipes-connectivity/ppp-quectel/files/quectel-chat-connect
     meta-learn/recipes-connectivity/ppp-quectel/files/quectel-chat-disconnect
@@ -8064,7 +8067,7 @@ ifup_wifi_ap 最小 unified diff：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel
-    cat > sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel-learn.bb <<'LEARN_EOF'
+    cat > sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel.bb <<'LEARN_EOF'
     SUMMARY = "PPP config file for Quectel EC20"
     LICENSE = "MIT"
     LIC_FILES_CHKSUM = "file://LICENSE;md5=012014e923710289dc42fed1dfa3a267"
@@ -8106,9 +8109,9 @@ ifup_wifi_ap 最小 unified diff：
 操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e ppp-quectel-learn | grep -E '^PN=|^SRC_URI=|^RDEPENDS'
-    bitbake ppp-quectel-learn
-    find tmp/work/*/ppp-quectel-learn/*/image/etc/ppp -type f
+    bitbake -e ppp-quectel | grep -E '^PN=|^SRC_URI=|^RDEPENDS'
+    bitbake ppp-quectel
+    find tmp/work/*/ppp-quectel/*/image/etc/ppp -type f
 
 期望：/etc/ppp/peers/quectel-dial、/etc/ppp/chatscripts/quectel-chat-connect、
 /etc/ppp/chatscripts/quectel-chat-disconnect；dial 文件里的 connect/disconnect
@@ -8117,7 +8120,7 @@ ifup_wifi_ap 最小 unified diff：
     本节流程：复制 MYIR ppp-quectel → 修正 chat 脚本注释路径 → 写 recipe（RDEPENDS ppp）→ 构建验证。
 
 
-#### 5.2.3 autorun-script-learn
+#### 5.2.3 autorun-script
 
 
 作用/应用场景：
@@ -8129,7 +8132,7 @@ ifup_wifi_ap 最小 unified diff：
     可选；不是系统启动必需组件。
 删减影响：
     删除后不会安装 autorun.service/autorun.sh；从
-    core-image-learn 的 IMAGE_INSTALL 去掉 autorun-script-learn 即可。
+    core-image-learn 的 IMAGE_INSTALL 去掉 autorun-script 即可。
 
 来源（只读）：
     ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/autorun-script/
@@ -8138,7 +8141,7 @@ ifup_wifi_ap 最小 unified diff：
 官方对应：无（MYIR 私有开机自动执行服务/示例脚本，没有官方 recipe）。
 
 新文件：
-    meta-learn/recipes-core/autorun-script/autorun-script-learn.bb
+    meta-learn/recipes-core/autorun-script/autorun-script.bb
     meta-learn/recipes-core/autorun-script/files/autorun.service
     meta-learn/recipes-core/autorun-script/files/autorun.sh
     meta-learn/recipes-core/autorun-script/files/licenses/GPL-2
@@ -8162,7 +8165,7 @@ MYIR 源文件不需要修改：autorun.service 的 ExecStart 已是
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/autorun-script
-    cat > sources/meta-imx/meta-learn/recipes-core/autorun-script/autorun-script-learn.bb <<'LEARN_EOF'
+    cat > sources/meta-imx/meta-learn/recipes-core/autorun-script/autorun-script.bb <<'LEARN_EOF'
     SUMMARY = "auto run scripts"
     DESCRIPTION = "sometimes we need scripts auto run with system boot up"
     LICENSE = "GPL-2.0-or-later"
@@ -8209,9 +8212,9 @@ MYIR 源文件不需要修改：autorun.service 的 ExecStart 已是
 操作步骤 3：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e autorun-script-learn | grep -E '^PN=|^SYSTEMD_SERVICE'
-    bitbake autorun-script-learn
-    find tmp/work/*/autorun-script-learn/*/image -type f
+    bitbake -e autorun-script | grep -E '^PN=|^SYSTEMD_SERVICE'
+    bitbake autorun-script
+    find tmp/work/*/autorun-script/*/image -type f
 
 期望：/lib/systemd/system/autorun.service（或 usr/lib/systemd/system，
 取决于 systemd_unitdir）、/usr/bin/autorun.sh；service ExecStart 指向
@@ -8220,7 +8223,7 @@ MYIR 源文件不需要修改：autorun.service 的 ExecStart 已是
     本节流程：复制 MYIR autorun 服务/脚本（保持原名）→ 写 recipe → 验证 service 安装。
 
 
-#### 5.2.4 board-info-learn
+#### 5.2.4 board-info
 
 
 作用/应用场景：
@@ -8228,7 +8231,7 @@ MYIR 源文件不需要修改：autorun.service 的 ExecStart 已是
     和 /etc/learn-swupdate.sh（开机生成 SWUpdate conf.d 配置）；用于
     SWUpdate 硬件/版本校验和 A/B 启动槽切换。
 依赖：
-    bash、fw_env.config（uboot-env-learn）、SWUpdate 运行时配置。
+    bash、fw_env.config（uboot-env）、SWUpdate 运行时配置。
 是否必需：
     使用 SWUpdate / A-B OTA 时必需；不做 OTA 时可选。
 删减影响：
@@ -8266,7 +8269,7 @@ MYIR 文档依据（为什么这些文件存在）：
           99-learn-swupdate.conf 已经生成。
 
 新文件：
-    meta-learn/recipes-core/board-info/board-info-learn.bb
+    meta-learn/recipes-core/board-info/board-info.bb
     meta-learn/recipes-core/board-info/files/board_part_info.conf
     meta-learn/recipes-core/board-info/files/learn-swupdate.service
     meta-learn/recipes-core/board-info/files/learn-swupdate.sh
@@ -8432,7 +8435,7 @@ MYIR 文档依据（为什么这些文件存在）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-core/board-info
-    cat > sources/meta-imx/meta-learn/recipes-core/board-info/board-info-learn.bb <<'LEARN_EOF'
+    cat > sources/meta-imx/meta-learn/recipes-core/board-info/board-info.bb <<'LEARN_EOF'
     SUMMARY = "Learn board info and SWUpdate launcher"
     DESCRIPTION = "Installs hwrevision, sw-versions, board partition info and SWUpdate launcher service"
     LICENSE = "GPL-2.0-only"
@@ -8488,13 +8491,13 @@ MYIR 文档依据（为什么这些文件存在）：
 操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e board-info-learn | grep -E '^PN=|^SRC_URI=|^SYSTEMD_SERVICE=|^RDEPENDS'
-    bitbake board-info-learn
-    find tmp/work/*/board-info-learn/*/image -type f
-    cat tmp/work/*/board-info-learn/*/image/etc/hwrevision
-    cat tmp/work/*/board-info-learn/*/image/etc/sw-versions
-    cat tmp/work/*/board-info-learn/*/image/etc/board_part_info.conf
-    grep -n 'learn-swupdate\|99-learn' tmp/work/*/board-info-learn/*/image/etc/learn-swupdate.sh
+    bitbake -e board-info | grep -E '^PN=|^SRC_URI=|^SYSTEMD_SERVICE=|^RDEPENDS'
+    bitbake board-info
+    find tmp/work/*/board-info/*/image -type f
+    cat tmp/work/*/board-info/*/image/etc/hwrevision
+    cat tmp/work/*/board-info/*/image/etc/sw-versions
+    cat tmp/work/*/board-info/*/image/etc/board_part_info.conf
+    grep -n 'learn-swupdate\|99-learn' tmp/work/*/board-info/*/image/etc/learn-swupdate.sh
 
 期望：
     image 中有 /etc/hwrevision（内容 imx93-11x11-lpddr4x-evk-learn 1.0）、
@@ -8505,7 +8508,7 @@ MYIR 文档依据（为什么这些文件存在）：
     本节流程：复制 MYIR board-info 脚本/配置 → 改名并修正 swupdate 服务 → 写 recipe 安装 hwrevision/sw-versions/分区信息 → 验证。
 
 
-#### 5.2.5 myir-lvgl -> lvgl-demo-learn
+#### 5.2.5 myir-lvgl -> lvgl-learn
 
 
 作用/应用场景：
@@ -8517,20 +8520,20 @@ MYIR 文档依据（为什么这些文件存在）：
     可选；与系统启动、网络、OTA 无依赖关系。
 删减影响：
     删除后不会有 LVGL demo；从 core-image-learn 的 IMAGE_INSTALL
-    去掉 lvgl-demo-learn，并删除 recipe 即可。
+    去掉 lvgl-learn，并删除 recipe 即可。
 
 来源（只读）：
     ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/myir-lvgl/myir-lvgl_1.0.bb
 官方对应：无（源码来自 MYIR 的 github 仓库）。
 
 新文件：
-    meta-learn/recipes-graphics/lvgl-demo/lvgl-demo-learn_1.0.bb
+    meta-learn/recipes-graphics/lvgl-learn/lvgl-learn_1.0.bb
 
 操作步骤 1：创建 recipe（复制执行）：
 
     cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo
-    cat > sources/meta-imx/meta-learn/recipes-graphics/lvgl-demo/lvgl-demo-learn_1.0.bb <<'LEARN_EOF'
+    mkdir -p sources/meta-imx/meta-learn/recipes-graphics/lvgl-learn
+    cat > sources/meta-imx/meta-learn/recipes-graphics/lvgl-learn/lvgl-learn_1.0.bb <<'LEARN_EOF'
     DESCRIPTION = "MEasyLVGL GUI Library"
     LICENSE = "CLOSED"
 
@@ -8577,13 +8580,13 @@ MYIR 文档依据（为什么这些文件存在）：
 操作步骤 2：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e lvgl-demo-learn | grep -E '^PN=|^SRCREV=|^S='
-    bitbake lvgl-demo-learn
-    find tmp/work/*/lvgl-demo-learn/*/image -type f | head
+    bitbake -e lvgl-learn | grep -E '^PN=|^SRCREV=|^S='
+    bitbake lvgl-learn
+    find tmp/work/*/lvgl-learn/*/image -type f | head
 
 期望：/usr/bin/learn_lvgl 和 /usr/share/learn/lv_demos 下资源存在。
 
-    本节流程：复制/改名 recipes 和源码地址 → 写 lvgl-demo-learn_1.0.bb → 构建验证。
+    本节流程：复制/改名 recipes 和源码地址 → 写 lvgl-learn_1.0.bb → 构建验证。
 
 
 #### 5.2.6 test-function-learn
@@ -8824,7 +8827,7 @@ learn_camera_preview、/usr/share/learn/Music/song.mp3、song.wav。
     本节流程：复制 MYIR 测试脚本/音频资源 → 改目录和脚本路径为 learn 名 → 写 recipe → 构建并按需裁剪。
 
 
-#### 5.2.8 uboot-env-learn
+#### 5.2.8 uboot-env
 
 
 作用/应用场景：
@@ -8847,7 +8850,7 @@ learn_camera_preview、/usr/share/learn/Music/song.mp3、song.wav。
 /etc/fw_env.config）。
 
 新文件：
-    meta-learn/recipes-bsp/uboot-env/uboot-env-learn.bb
+    meta-learn/recipes-bsp/uboot-env/uboot-env.bb
     meta-learn/recipes-bsp/uboot-env/files/
         fw_env.config.imx93-11x11-lpddr4x-evk-learn
 
@@ -8870,7 +8873,7 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/uboot-env
-    cat > sources/meta-imx/meta-learn/recipes-bsp/uboot-env/uboot-env-learn.bb <<'LEARN_EOF'
+    cat > sources/meta-imx/meta-learn/recipes-bsp/uboot-env/uboot-env.bb <<'LEARN_EOF'
     SUMMARY = "Learn U-Boot environment configuration"
     DESCRIPTION = "Installs /etc/fw_env.config for the learn machine"
     LICENSE = "MIT"
@@ -8903,16 +8906,16 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
 操作步骤 3：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e uboot-env-learn | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
-    bitbake uboot-env-learn
-    cat tmp/work/*/uboot-env-learn/*/image/etc/fw_env.config
+    bitbake -e uboot-env | grep -E '^PN=|^SRC_URI=|^PACKAGE_ARCH='
+    bitbake uboot-env
+    cat tmp/work/*/uboot-env/*/image/etc/fw_env.config
 
 期望：输出两行 /dev/mmcblk0 0x700000 0x4000 和 0x704000 0x4000。
 
-    本节流程：按 MACHINE 复制 fw_env.config → 写 uboot-env-learn recipe → 验证 /etc/fw_env.config 偏移。
+    本节流程：按 MACHINE 复制 fw_env.config → 写 uboot-env recipe → 验证 /etc/fw_env.config 偏移。
 
 
-#### 5.2.9 cst-signing-tools-learn（可选，默认跳过）
+#### 5.2.9 cst-signing-tools（可选，默认跳过）
 
 
 作用/应用场景：
@@ -9072,7 +9075,7 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
 以下不是独立 recipe，但和上面的 recipe 一起工作：
 
     1) 分区/启动槽一致性：
-       board-info-learn 的 board_part_info.conf
+       board-info 的 board_part_info.conf
            ROOTFS_A_PART=2、ROOTFS_B_PART=4
        udev mount.sh 的过滤规则
            dualA 忽略 p3/p4，dualB 忽略 p1/p2
@@ -9081,7 +9084,7 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        三者必须保持一致；首次同步都取自 MYIR 最终版，不要单独改其中一个。
 
     2) SWUpdate 运行时：
-       board-info-learn 的 learn-swupdate.service 在启动时运行
+       board-info 的 learn-swupdate.service 在启动时运行
        /etc/learn-swupdate.sh，生成 /etc/swupdate/conf.d/99-learn-swupdate.conf；
        /usr/lib/swupdate/swupdate.sh 会 source /etc/swupdate/conf.d/*.conf；
        /etc/swupdate.cfg、/etc/swu_public.pem、/etc/hwrevision、
@@ -9117,10 +9120,10 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
            /root/mfgimage/（fac-burn-learn 内部配套路径）、flash.bin/flash_os.bin。
 
     4) 已在 learn 版本中做的明确修正（相对 MYIR，均不修改官方文件）：
-       - board-info-learn：learn-swupdate.sh 改 #!/bin/bash 并加 RDEPENDS bash；
+       - board-info：learn-swupdate.sh 改 #!/bin/bash 并加 RDEPENDS bash；
          learn-swupdate.service 改 Type=oneshot、Before=swupdate.service；
          recipe 去掉重复 S 赋值；
-       - cst-signing-tools-learn（仅未跳过 6.4 时）：S = ${UNPACKDIR}/crts-key，
+       - cst-signing-tools（仅未跳过 6.4 时）：S = ${UNPACKDIR}/crts-key，
          部署时从 ${UNPACKDIR}/*.txt 读取；部署目录 cst-signing-learn；
        - u-boot-imx-tools：新增 append 与 u-boot-imx 同源；
        - swupdate：用 learn-swupdate.cfg/learn-swu_public.pem 新文件名 +
@@ -9129,11 +9132,11 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        - imx-boot（仅未跳过 6.5 时）：do_compile:append 后置签名，用
          KERNEL_DEVICETREE_BASENAME 推 suffix，cst 缺失 bbfatal。
     5) 留作后续单独提交的问题（不影响首次同步构建）：
-       - ppp-quectel-learn LICENSE 声明与 LICENSE 文本统一；
-       - autorun-script-learn LICENSE 声明与许可文件统一；
-       - auto-wifi-learn COPYING 文本与 MIT 声明统一；
-       - board-info-learn/tools-learn 以及（未跳过 6.4 时）
-         cst-signing-tools-learn 的 licenses/GPL-2 文本内容合规整理；
+       - ppp-quectel LICENSE 声明与 LICENSE 文本统一；
+       - autorun-script LICENSE 声明与许可文件统一；
+       - auto-wifi COPYING 文本与 MIT 声明统一；
+       - board-info/tools-learn 以及（未跳过 6.4 时）
+         cst-signing-tools 的 licenses/GPL-2 文本内容合规整理；
        - learn-swupdate.sh 中 URL/版本号参数化；
        - fac-burn-learn 脚本 faild 拼写、双分区 check_rootfs 比较完善；
        - tools-learn 大音频裁剪；
@@ -9152,30 +9155,30 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
     3) 删减时同时检查四处：recipe 文件、镜像 IMAGE_INSTALL、运行时
        服务/配置、被一起拉进来的依赖包。
 
-以删减 auto-wifi-learn 为例（其他 recipe 按 5.1 总表替换路径和名字）：
+以删减 auto-wifi 为例（其他 recipe 按 5.1 总表替换路径和名字）：
 
 ##### 5.3.1 查找所有引用，确认会影响哪些文件
 
         cd ~/project/learn
-        grep -RIn 'auto-wifi-learn\|ifup_wifi_ap\|ifup_wifi_sta\|learn_hostapd' \
+        grep -RIn 'auto-wifi\|ifup_wifi_ap\|ifup_wifi_sta\|learn_hostapd' \
             sources/meta-imx/meta-learn
 
 ##### 5.3.2 从镜像 recipe 去掉包名
 
         编辑 core-image-learn.bb（以及 core-image-burn-learn.bb 如果有）：
-        从 IMAGE_INSTALL 中删除 auto-wifi-learn；如果同时不需要 Wi-Fi
+        从 IMAGE_INSTALL 中删除 auto-wifi；如果同时不需要 Wi-Fi
         工具，也删除 hostapd 等辅助包。
 
 ##### 5.3.3 清理配套变量/依赖
 
-        - 删 ppp-quectel-learn 时同时去掉 ppp；
+        - 删 ppp-quectel 时同时去掉 ppp；
         - 删 optee-examples-learn 时清空或调整 core-image-learn 的 OPTEE_TEST；
-        - 删 swupdate 配置/board-info-learn 时同时清空 SWUPDATE 变量、
+        - 删 swupdate 配置/board-info 时同时清空 SWUPDATE 变量、
           删除 swupdate append，并确认不再需要 /etc/hwrevision、
           /etc/sw-versions、/etc/board_part_info.conf；
-        - 删 uboot-env-learn 时确认不再使用 fw_printenv/fw_setenv 和
+        - 删 uboot-env 时确认不再使用 fw_printenv/fw_setenv 和
           SWUpdate bootenv，并同步裁剪 libubootenv 等包；
-        - 删 cst-signing-tools-learn 时确认 UBOOT_SIGN_ENABLE=0、
+        - 删 cst-signing-tools 时确认 UBOOT_SIGN_ENABLE=0、
           machine conf 的 secure-boot 仍注释，且 imx-boot 不再依赖 cst。
 
 ##### 5.3.4 删除 recipe/files（确认没有其他 recipe require 它）
@@ -9204,7 +9207,7 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
 ##### 5.3.6 提交并记录
 
         一次删减一个功能，单独 commit（例如
-        "learn: drop auto-wifi-learn and related image packages"），
+        "learn: drop auto-wifi and related image packages"），
         不要和首次同步提交混在一起；以后如需要再加回，按本小节步骤
         反向恢复 recipe 和 IMAGE_INSTALL 即可。
 
@@ -9350,18 +9353,18 @@ MYIR 的 myir-image-emmc.bb 在：
         u-boot-imx-env \
         libubootenv \
         libubootenv-bin \
-        uboot-env-learn \
-        systemd-config-learn \
+        uboot-env \
+        systemd-config \
     "
 
     # ===== 批次 2：网络调试（按需启用） =====
     # IMAGE_INSTALL += "tcpdump iperf3"
 
-    # ===== 批次 3：Wi-Fi（有 Wi-Fi 模块时启用；auto-wifi-learn 已创建） =====
-    # IMAGE_INSTALL += "auto-wifi-learn hostapd"
+    # ===== 批次 3：Wi-Fi（有 Wi-Fi 模块时启用；auto-wifi 已创建） =====
+    # IMAGE_INSTALL += "auto-wifi hostapd"
 
-    # ===== 批次 4：Quectel 4G PPP（有模块时启用；ppp-quectel-learn 已创建） =====
-    # IMAGE_INSTALL += "ppp ppp-quectel-learn"
+    # ===== 批次 4：Quectel 4G PPP（有模块时启用；ppp-quectel 已创建） =====
+    # IMAGE_INSTALL += "ppp ppp-quectel"
 
     # ===== 批次 5：音视频/显示/触摸/串口测试（有对应硬件时启用） =====
     # IMAGE_INSTALL += "v4l-utils alsa-utils serialcheck libdrm-tests sqlite3"
@@ -9370,23 +9373,23 @@ MYIR 的 myir-image-emmc.bb 在：
     # ===== 批次 6：系统工具（按需启用） =====
     # IMAGE_INSTALL += "tzdata"
 
-    # ===== 批次 7：SWUpdate / A-B OTA（需要 OTA 时启用；board-info-learn 已创建） =====
-    # IMAGE_INSTALL += "board-info-learn ${SWUPDATE}"
+    # ===== 批次 7：SWUpdate / A-B OTA（需要 OTA 时启用；board-info 已创建） =====
+    # IMAGE_INSTALL += "board-info ${SWUPDATE}"
 
     # ===== 批次 8：OP-TEE 示例（仅 OP-TEE 测试时启用；recipe 4.4.0） =====
     # IMAGE_INSTALL += "${OPTEE_TEST}"
 
-    # ===== 批次 9：开机自启示例（可选；autorun-script-learn 已创建） =====
-    # IMAGE_INSTALL += "autorun-script-learn"
+    # ===== 批次 9：开机自启示例（可选；autorun-script 已创建） =====
+    # IMAGE_INSTALL += "autorun-script"
 
     # ===== 批次 10：可选测试/演示 recipe（5.2.5~5.2.7 已跳过，recipe 尚未创建） =====
     # 等创建对应 recipe 后再取消注释：
-    # IMAGE_INSTALL += "test-function-learn lvgl-demo-learn tools-learn"
+    # IMAGE_INSTALL += "test-function-learn lvgl-learn tools-learn"
 
     # ===== SWUpdate / A-B OTA 包列表（默认不安装） =====
     # 变量本身只定义包列表，不会把包加入镜像；
     # 需要 OTA 功能时，取消上方“批次 7”的注释：
-    #     IMAGE_INSTALL += "board-info-learn ${SWUPDATE}"
+    #     IMAGE_INSTALL += "board-info ${SWUPDATE}"
     #
     # 启用条件：
     #   1) BBLAYERS 已包含 meta-swupdate 和 meta-swupdate-imx；
@@ -9394,7 +9397,7 @@ MYIR 的 myir-image-emmc.bb 在：
     #      可用 bitbake-layers show-layers 确认；
     #   2) 目标机型的 MACHINEOVERRIDES 包含 mx9-nxp-bsp（imx93 已包含）；
     #      其他机型没有该 override，SWUPDATE 保持空字符串；
-    #   3) board-info-learn 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
+    #   3) board-info 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
     #      learn-swupdate.sh、learn-swupdate.service 等 OTA 运行时文件；
     #      板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.9 配套设置。
     SWUPDATE ?= ""
@@ -9443,20 +9446,20 @@ MYIR 的 myir-image-emmc.bb 在：
        :remove 去掉。
     5) IMAGE_INSTALL 按功能分批，默认只启用批次 1：
        - 批次 1 基础环境/U-Boot env：u-boot-imx-env、libubootenv、
-         libubootenv-bin、uboot-env-learn、systemd-config-learn；
+         libubootenv-bin、uboot-env、systemd-config；
        - 批次 2~9 涉及网络调试、Wi-Fi、4G、音视频/显示/触摸、时区、
          SWUpdate、OP-TEE、autorun 示例，按硬件/功能需求取消注释；
-       - 批次 10 的 test-function-learn、lvgl-demo-learn、tools-learn
+       - 批次 10 的 test-function-learn、lvgl-learn、tools-learn
          对应 5.2.5~5.2.7 已跳过，recipe 尚未创建，先保持注释；创建后再启用；
-       - auto-wifi-learn、ppp-quectel-learn、autorun-script-learn、
-         board-info-learn、uboot-env-learn、systemd-config-learn 已创建；
+       - auto-wifi、ppp-quectel、autorun-script、
+         board-info、uboot-env、systemd-config 已创建；
          optee-examples-learn 见 5.2.10（4.4.0）。
     6) u-boot-imx-env / libubootenv / libubootenv-bin 是官方/MYIR 已有包名，
        不改名（u-boot-imx-env 由 u-boot-imx recipe 的 ${PN}-env 包提供）。
     7) SWUPDATE/OPTEE_TEST 变量保留与 MYIR 一致的定义，但对应 IMAGE_INSTALL
        行默认注释；变量本身只定义包列表，不会把包加入镜像。启用方式：
            OTA：取消批次 7 注释
-               IMAGE_INSTALL += "board-info-learn ${SWUPDATE}"
+               IMAGE_INSTALL += "board-info ${SWUPDATE}"
            OP-TEE 测试：取消批次 8 注释
                IMAGE_INSTALL += "${OPTEE_TEST}"
        启用条件：
@@ -9466,7 +9469,7 @@ MYIR 的 myir-image-emmc.bb 在：
              （版本 4.4.0，见 5.2.10）；
            - 两者都只在 MACHINEOVERRIDES 含 mx9-nxp-bsp 时展开非空；
              imx93-11x11-lpddr4x-evk-learn 已包含 mx9-nxp-bsp；
-           - board-info-learn 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
+           - board-info 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
              learn-swupdate.sh、learn-swupdate.service 等运行时文件；
              板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.9 配套设置。
 
@@ -9550,11 +9553,11 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
         u-boot-imx-env \
         libubootenv \
         libubootenv-bin \
-        uboot-env-learn \
+        uboot-env \
         iperf3 \
         fac-burn-learn \
         mmc-utils \
-        board-info-learn \
+        board-info \
     "
 
     # 烧录镜像启动后不能自动挂载 eMMC 分区，避免干扰烧录脚本
@@ -9566,7 +9569,7 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
 说明：
     1) 直接 inherit core-image，不 require core-image-learn，也不 require
        imx-image-core，因为它是独立裁剪镜像；
-    2) 包名改用 learn 版本：uboot-env-learn、fac-burn-learn、board-info-learn；
+    2) 包名改用 learn 版本：uboot-env、fac-burn-learn、board-info；
     3) fac-burn-learn 的默认 ROOTFS_IMAGE="core-image-learn"，其
        do_install[depends] 会触发 core-image-learn:do_image_complete，
        并把 core-image-learn-${MACHINE}.rootfs.ext4 打包进烧录镜像；
@@ -9578,7 +9581,7 @@ MYIR 该文件是从 imx-image-core.bb 复制后大幅裁剪：
        PACKAGE_CLASSES = "package_deb"，它只决定包格式和 rootfs 组装后端，
        与目标镜像是否安装 dpkg/apt 无关；如烧录镜像确需包管理工具，再在本
        recipe 加 IMAGE_FEATURES += "package-management"；
-    6) board-info-learn 安装 /etc/hwrevision、/etc/sw-versions、
+    6) board-info 安装 /etc/hwrevision、/etc/sw-versions、
        learn 分区配置和 learn-swupdate.service，烧录镜像里也有。
 
 #### 6.2.3 怎么验证
@@ -9882,7 +9885,7 @@ fac-burn-learn.service 创建命令：
     本节流程：复制 MYIR 烧录脚本并只改 MYD_NAME → 写 fac-burn-learn recipe/service → 安装 /root/mfgimage 产物 → 构建并上板验证。
 
 
-### 6.4 cst-signing-tools-learn.bb 与签名材料（可选）
+### 6.4 cst-signing-tools.bb 与签名材料（可选）
 
 
 本节是**可选的安全启动签名配置**，只在需要生成 AHAB 签名镜像、或执行 6.5
@@ -9903,7 +9906,7 @@ imx-boot 默认非签名流程，同样不需要 CST。
 
 注意：
     - 不要跳过 6.4 却开启 secure-boot：若创建了 6.5 的 imx-boot append，
-      UBOOT_SIGN_ENABLE=1 时会依赖 cst-signing-tools-learn:do_deploy 并检查
+      UBOOT_SIGN_ENABLE=1 时会依赖 cst-signing-tools:do_deploy 并检查
       cst，缺少本节的 recipe/材料会导致构建失败；若 6.5 也没创建，则会
       启用 CONFIG_AHAB_BOOT 并要求 os_cntr_signed*.bin，但普通 imx-boot
       不会生成，构建或启动会失败；
@@ -9999,7 +10002,7 @@ recipe 关键点：
 
 
 新增：
-    meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb
+    meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools.bb
     meta-learn/recipes-bsp/cst-signing-tools/files/
         learn-crts-key.tar.gz（从 crts-key.tar.gz 改名，内部顶层目录仍 crts-key/）
         csf_boot_image.txt
@@ -10016,7 +10019,7 @@ recipe 创建命令（复制执行）：
 
     cd ~/project/learn
     mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools
-    cat > sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb <<'LEARN_EOF'
+    cat > sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools.bb <<'LEARN_EOF'
     SUMMARY = "Learn CST signing tools and keys for i.MX AHAB"
     LICENSE = "GPL-2.0-only"
     LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=54859035e4a74627c5fc90dd17a62132"
@@ -10093,7 +10096,7 @@ recipe 创建命令（复制执行）：
         提交 cst 相关内容时只显式 add recipe、txt 和 license：
             cd ~/project/learn
             cd sources/meta-imx
-            git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
+            git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools.bb \
                     meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
                     meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
         提交前执行 git status --short，确认列表中没有 learn-crts-key.tar.gz。
@@ -10103,10 +10106,10 @@ recipe 创建命令（复制执行）：
 
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake-layers show-recipes | grep cst-signing-tools-learn
-    bitbake -c unpack -f cst-signing-tools-learn
-    ls tmp/work/*/cst-signing-tools-learn/*/sources-unpack/
-    bitbake cst-signing-tools-learn
+    bitbake-layers show-recipes | grep cst-signing-tools
+    bitbake -c unpack -f cst-signing-tools
+    ls tmp/work/*/cst-signing-tools/*/sources-unpack/
+    bitbake cst-signing-tools
     find tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn -maxdepth 2
     tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
 
@@ -10140,7 +10143,7 @@ cst --version 输出包含 Code Signing Tool Version: 4.0.1。
 跳过本节不会影响 kernel、U-Boot、rootfs、网络、存储、systemd 或基础启动：
 官方 NXP 的 imx-boot_1.0.bb 仍会生成普通 flash.bin，没有本节的
 meta-learn append 时就是官方默认的非签名构建流程，不依赖
-cst-signing-tools-learn 或任何 CSF 文件。
+cst-signing-tools 或任何 CSF 文件。
 
 注意：
     - 即使按 6.4、6.5 都跳过，也要保持 machine conf 中 secure-boot 行
@@ -10243,7 +10246,7 @@ MYIR 原逻辑的问题：
        cst 缺失报错等；不改 CSF 里的 Target/Version/Source/Offsets，
        也不自己编造 AHAB 字段。
 
-复制命令（内容不变；cst-signing-tools-learn 也会部署同样的文件到
+复制命令（内容不变；cst-signing-tools 也会部署同样的文件到
 ${DEPLOY_DIR_IMAGE}/cst-signing-learn/）：
 
     cd ~/project/learn
@@ -10357,7 +10360,7 @@ bbappend 创建命令（复制执行）：
 
     CST_SIGN_DIR = "${DEPLOY_DIR_IMAGE}/cst-signing-learn"
 
-    do_compile[depends] += "${@bb.utils.contains('UBOOT_SIGN_ENABLE', '1', 'cst-signing-tools-learn:do_deploy', '', d)}"
+    do_compile[depends] += "${@bb.utils.contains('UBOOT_SIGN_ENABLE', '1', 'cst-signing-tools:do_deploy', '', d)}"
     do_compile[depends] += "${@bb.utils.contains('KERNEL_CONTAINER_TARGETS', '1', 'virtual/kernel:do_deploy', '', d)}"
 
     do_compile:append() {
@@ -10516,7 +10519,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     2) 执行：
            cd ~/project/learn
            . setup-environment build-learn
-           bitbake -c cleansstate imx-boot u-boot-imx cst-signing-tools-learn virtual/kernel
+           bitbake -c cleansstate imx-boot u-boot-imx cst-signing-tools virtual/kernel
            bitbake imx-boot
            ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin
            ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/imx-boot
@@ -10540,7 +10543,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         6.1 core-image-learn 主镜像
         → 6.2 core-image-burn-learn 烧录镜像
         → 6.3 fac-burn-learn 烧录脚本/服务
-        → 6.4 cst-signing-tools-learn（可选，非安全启动可跳过）
+        → 6.4 cst-signing-tools（可选，非安全启动可跳过）
         → 6.5 imx-boot 安全启动签名（可选，非安全启动可跳过；
                 回归测试需先完成 6.4）。
         本章完成阶段 5 的镜像 recipe，以及阶段 6 的完整镜像构建、SWUpdate
@@ -10566,7 +10569,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         tools-testapps 默认注释不启用；IMAGE_FSTYPES 含 ext4；
         core-image-burn-learn：IMAGE_BASENAME="core-image-burn-learn"，
         IMAGE_FEATURES 不含 package-management；IMAGE_INSTALL 不含
-        udev-extraconf，含 fac-burn-learn、board-info-learn 等；
+        udev-extraconf，含 fac-burn-learn、board-info 等；
         部署目录出现 core-image-learn-${MACHINE}.rootfs.ext4、
         core-image-burn-learn-${MACHINE}.rootfs.ext4 和 imx-boot；
         rootfs 中固定契约文件存在：/etc/swupdate.cfg、/etc/swu_public.pem、
@@ -10578,7 +10581,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     可选安全启动验证（仅未跳过 6.4/6.5 时执行）：
         CST（6.4，可选）：
         仅当未跳过 6.4 时执行：
-        bitbake cst-signing-tools-learn
+        bitbake cst-signing-tools
         tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
         期望：cst --version 输出 Code Signing Tool Version: 4.0.1。
         跳过 6.4 时不执行本项。
@@ -10604,7 +10607,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         git add meta-learn/recipes-bsp/fac-burn
         git commit -m "learn: add factory burn learn recipe and service"
         # 可选：只有未跳过 6.4 时才提交 CST recipe/材料（私钥 tar 不能提交/推送）：
-        # git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
+        # git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools.bb \
         #         meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
         #         meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
         # git commit -m "learn: add cst signing tools recipe"
@@ -10741,7 +10744,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     # 期望：每个目标都能看到实现中列出的官方 append 以及 meta-learn 的 append。
 
     # 3) 新 recipe 是否存在
-    bitbake-layers show-recipes | grep -E 'core-image-(learn|burn-learn)|systemd-config-learn|board-info-learn|fac-burn-learn|auto-wifi-learn|ppp-quectel-learn|autorun-script-learn|tools-learn|lvgl-demo-learn|test-function-learn|uboot-env-learn|cst-signing-tools-learn|optee-examples-learn'
+    bitbake-layers show-recipes | grep -E 'core-image-(learn|burn-learn)|systemd-config|board-info|fac-burn-learn|auto-wifi|ppp-quectel|autorun-script|tools-learn|lvgl-learn|test-function-learn|uboot-env|cst-signing-tools|optee-examples-learn'
     # 期望：全部列出，且核心/镜像 recipe 来源为 meta-learn。
 
     # 4) 关键变量最终值
@@ -10790,7 +10793,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     imx93-11x11-evk-learn.dtb、-hdmi.dtb、-lvds.dtb、-rgb.dtb
     u-boot-imx93-11x11-lpddr4x-evk-learn.bin-* 等 U-Boot 产物
     imx-boot-tools/ 目录
-    cst-signing-learn/ 目录（构建 cst-signing-tools-learn 后）
+    cst-signing-learn/ 目录（构建 cst-signing-tools 后）
     os_cntr_signed*.bin（仅 secure-boot=1 的测试构建才有，默认没有）
 
 #### 7.3.2 rootfs 文件检查
@@ -11032,7 +11035,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
       检查 psplash-colors.h 中的 PSPLASH_BACKGROUND_COLOR 是否变化，并按
       4.6.3 重新生成 patch。
     - systemd：systemd_unitdir 路径、drop-in 目录读取规则变化；
-      systemd-config-learn 安装路径是否仍有效。
+      systemd-config 安装路径是否仍有效。
     - swupdate：上游 swupdate bbappend 合并方式、defconfig 覆盖机制、
       meta-swupdate-imx 的 append/文件路径变化；重新检查 rootfs 中
       /etc/swupdate.cfg、/etc/swu_public.pem。
@@ -11060,9 +11063,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
        rootfs/上板检查）。
     2) 首次同步验收通过后，再对 5.2.11 第 5) 条的已知遗留问题分别做独立
        提交（每个问题一个提交，不要混入首次同步）：
-           - ppp-quectel-learn / autorun-script-learn / auto-wifi-learn
+           - ppp-quectel / autorun-script / auto-wifi
              LICENSE 声明与文本统一；
-           - board-info-learn / cst-signing-tools-learn / tools-learn 的
+           - board-info / cst-signing-tools / tools-learn 的
              license 文本整理；
            - learn-swupdate.sh URL/版本号参数化；
            - fac-burn-learn 脚本拼写和双分区检查完善；
@@ -11108,8 +11111,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
           git diff base..HEAD 出现 M/D 才是需要修复的问题。
 
 3) 把 MYIR 整个 recipes-myir 复制进 meta-learn
-    症状：文件庞大、旧名字残留、与“统一 -learn”规则冲突。
-    处理：按第五章只创建必要的 *-learn recipe 和 files/ 文件；按 1.3 布局。
+    症状：文件庞大、旧名字残留、与 1.2 命名规则冲突。
+    处理：按第五章只创建必要的私有 recipe 和 files/ 文件；按 1.2 命名规则和
+          1.3 布局。
 
 4) BBLAYERS 混入 hub/旧 imx 工作区或 meta-myir
     症状：collection 重复（fsl-bsp-release / fsl-sdk-release / freescale-layer）、
@@ -11197,15 +11201,18 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 
 13) package 名没同步 -learn 导致 Nothing PROVIDES
     典型：
-        optee-examples-learn 写成 optee-examples；
-        uboot-env-learn 写成 uboot-env；
-        board-info-learn / fac-burn-learn / auto-wifi-learn 等写旧名；
-        tools-learn / test-function-learn / lvgl-demo-learn 写旧名。
-    处理：严格按第五章（5.1/5.2/5.2.11）同步 recipe 文件名/PN、IMAGE_INSTALL、RDEPENDS。
+        optee-examples-learn 误写成 optee-examples（会覆盖 meta-arm 官方 recipe）；
+        uboot-env / board-info / auto-wifi / ppp-quectel / autorun-script /
+        systemd-config 误写成带 -learn 的旧名；
+        lvgl-learn 误写成 lvgl-demo-learn；cst-signing-tools 误写成
+        cst-signing-tools-learn；test-function-learn / tools-learn 误写成
+        test-function / tools。
+    处理：严格按 1.2 命名规则和第五章（5.1/5.2/5.2.11）同步 recipe
+          文件名/PN、IMAGE_INSTALL、RDEPENDS。
 
-14) systemd-config-learn 的 drop-in 没生效
+14) systemd-config 的 drop-in 没生效
     检查：
-        - bitbake -e core-image-learn 的 IMAGE_INSTALL 含 systemd-config-learn；
+        - bitbake -e core-image-learn 的 IMAGE_INSTALL 含 systemd-config；
         - recipe FILES 正确包含两个文件（10-learn-watchdog.conf、10-learn-ntp.conf）；
         - 镜像中路径为 /etc/systemd/system.conf.d/10-learn-watchdog.conf、
           /etc/systemd/timesyncd.conf.d/10-learn-ntp.conf；
@@ -11274,7 +11281,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 
 21) imx-boot 签名失败或产物不对
     检查：
-        - cst-signing-tools-learn 的 S = ${UNPACKDIR}/crts-key 与部署目录
+        - cst-signing-tools 的 S = ${UNPACKDIR}/crts-key 与部署目录
           cst-signing-learn；tar 顶层目录是 crts-key/；
         - bitbake -e imx-boot 的 CST_SIGN_DIR、KERNEL_DEVICETREE、
           KERNEL_DEVICETREE_BASENAME、SECO_FIRMWARE_NAME、ATF_MACHINE_NAME、
@@ -11394,15 +11401,18 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] libubootenv append 的 EXTRA_OECMAKE 生效，默认 env 路径为
         /etc/u-boot-imx-initial-env（不再使用 patch 文件）
     [ ] packagegroup append 移除 connman*
-    [ ] systemd-config-learn、udev mount.sh、busybox 配置已验证；
+    [ ] systemd-config、udev mount.sh、busybox 配置已验证；
         psplash 自定义 logo（启用 4.6 时）已验证，未使用 MYIR 品牌素材
     [ ] swupdate defconfig 覆盖和 /etc/swupdate.cfg、/etc/swu_public.pem 已核对
     [ ] （可选，仅安全启动；跳过 6.5 时不检查）imx-boot 签名 append 默认关闭；
         未跳过时开启测试可生成 4 个 os_cntr_signed*.bin，cst 缺失会 bbfatal
-    [ ] （可选，仅安全启动；跳过 6.4 时不检查）cst-signing-tools-learn 部署到
+    [ ] （可选，仅安全启动；跳过 6.4 时不检查）cst-signing-tools 部署到
         cst-signing-learn，S=UNPACKDIR/crts-key；启用时 learn-crts-key.tar.gz
         已用 .git/info/exclude 忽略，未进入 git 提交
-    [ ] 私有 recipe 全部按 -learn 命名，files/ 布局和安装路径一致
+    [ ] 私有 recipe 按 1.2 新命名规则（auto-wifi、ppp-quectel、autorun-script、
+        board-info、uboot-env、systemd-config、lvgl-learn、cst-signing-tools；
+        optee-examples-learn、fac-burn-learn、test-function-learn、tools-learn
+        保留 -learn），files/ 布局和安装路径一致
     [ ] core-image-learn / core-image-burn-learn 成功构建
     [ ] IMAGE_BASENAME 与部署产物为 core-image-learn / core-image-burn-learn
     [ ] rootfs 固定契约文件存在且内容正确；旧 myir 运行时文件名不存在
