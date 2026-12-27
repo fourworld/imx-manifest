@@ -7158,11 +7158,11 @@ bbappend 创建命令（复制执行）：
     cat > sources/meta-imx/meta-learn/recipes-core/busybox/busybox_%.bbappend <<'LEARN_EOF'
     FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
-    SRC_URI += "file://simple-learn.script;subdir=${BP}"
+    SRC_URI += "file://simple-learn.script"
 
     do_install:append() {
         install -d ${D}${sysconfdir}/udhcpc.d
-        install -m 0755 ${UNPACKDIR}/${BP}/simple-learn.script \
+        install -m 0755 ${UNPACKDIR}/simple-learn.script \
             ${D}${sysconfdir}/udhcpc.d/50default
         sed -i "s:/SBIN_DIR/:${base_sbindir}/:" \
             ${D}${sysconfdir}/udhcpc.d/50default
