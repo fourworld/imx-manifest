@@ -25,7 +25,7 @@
     1) 每个操作代码块先执行 cd ~/project/learn，之后使用相对 learn 的短路径
        （如 sources/meta-imx/...）；旧工作区只读参考路径写为 ../imx/...。
     2) 模板派生文件（如 2.1 layer.conf、2.4 setup 脚本、3.3 board conf、
-       4.5 mount.sh、4.7 simple-learn.script、4.10 swupdate 配置、5.2 私有脚本）：
+       4.5 mount.sh、4.7 simple-learn.script、4.9 swupdate 配置、5.2 私有脚本）：
        目标路径（目录不存在时先 mkdir -p）+ cp 模板 + 改动表（明确到行号/
        变量/新增/删除）+ 最小 unified diff；不提供 patch 命令。
     3) 没有模板母本的全新文件（bbappend、独立 recipe、小配置）：
@@ -149,13 +149,15 @@
     三、machine/include 新文件（meta-freescale）
        含：阶段 1 的首次 bitbake -p、提交和本章总结
     四、Kernel/U-Boot 源码与官方 recipe 增量扩展
-       4.1 Kernel；4.2 U-Boot；4.3~4.12 其他官方 recipe
-       含：阶段 2/3、4.9、4.10、4.11 的验证/提交和本章总结（optee 移至 5.2.10）
+       4.1 Kernel；4.2 U-Boot；4.3~4.10 其他官方 recipe
+       含：阶段 2/3、4.9 SWUpdate 的验证/提交和本章总结（optee 移至 5.2.10；
+       安全启动 CST/imx-boot 可选操作移至第 6 章 6.4/6.5）
     五、MYIR 私有 recipe 的作用、必要性与移植
        5.1 作用/必要性/删减总表；5.2 详细内容；5.3 如何删减；
        5.4 不复制原则
     六、新镜像与 factory burn
-       6.1 core-image-learn；6.2 core-image-burn-learn；6.3 fac-burn-learn
+       6.1 core-image-learn；6.2 core-image-burn-learn；6.3 fac-burn-learn；
+       6.4 cst-signing-tools-learn（可选）；6.5 imx-boot 安全启动签名（可选）
        含：阶段 5/6 的完整构建、验证、提交和本章总结
     七、全量验收、升级与维护
        7.1~7.4 验收与 rebase；7.5 最终提交顺序与后续单独修正
@@ -171,11 +173,12 @@
          a. 4.1 Kernel：只读检查 → 真要改源码时才建本地 -learn 分支（不 push）
             → 复制 NXP 模板并按改动表合入差异 → commit → 有实际提交后才 push → 写 bbappend；
          b. 4.2 U-Boot：同样流程；
-         c. 4.3~4.12：其余官方 recipe 增量（4.10 SWUpdate 等；optee-examples
-            移至第五章 5.2.10；4.9 CST 与 4.11 imx-boot 安全启动按需启用，
-            默认非安全启动最小系统可跳过 4.9 和 4.11）；
+         c. 4.3~4.10：其余官方 recipe 增量（4.9 SWUpdate 等；optee-examples
+            移至第五章 5.2.10）；
          d. 第 5 章：按 5.1 总表决定保留/删减，再创建私有 recipe；
-         e. 第 6 章：创建核心镜像、烧录镜像和 factory burn，完成完整构建。
+         e. 第 6 章：创建核心镜像、烧录镜像和 factory burn，完成完整构建；
+            6.4 CST 与 6.5 imx-boot 安全启动签名为可选操作，按需启用，
+            默认非安全启动最小系统可跳过 6.4 和 6.5。
     4) 第 7 章：零修改验收、全量验证、官方升级/rebase、最终提交顺序。
     5) 第 8 章：常见错误排查和最终检查清单。
 
@@ -310,14 +313,14 @@ recipe/bbappend/layer 会看不懂。
 补充说明：
     - 2.1 的 layer.conf、2.4 的 imx-setup-release-learn.sh、3.3 的
       imx93-11x11-lpddr4x-evk-learn.conf、4.5 的 mount.sh、4.7 的
-      simple-learn.script、4.10 的 swupdate defconfig/learn-swupdate.cfg
+      simple-learn.script、4.9 的 swupdate defconfig/learn-swupdate.cfg
       都是直接复制官方/meta-skeleton/poky/meta-swupdate-imx 模板后再做修改，
       正文分别给出改动表和最小 unified diff；
     - 没有官方模板、但能查到公开上游文档/源码的（如 4.3 libubootenv 直接
       使用上游 CMake 变量，4.6 自定义 logo 素材由用户提供、可选背景色 patch
       按上游 psplash-colors.h 生成），按上游文档写明参考来源；
-    - 没有官方模板、只能参考 MYIR 参考文件的（如 4.10 公钥、
-      4.11 csf 模板、6.3 烧录脚本、5.2 私有脚本等）会明确标注原因，并给出
+    - 没有官方模板、只能参考 MYIR 参考文件的（如 4.9 公钥、
+      6.5 csf 模板、6.3 烧录脚本、5.2 私有脚本等）会明确标注原因，并给出
       改动表/diff，不盲目整目录复制；
     - 纯新增的小配方/配置文件没有母本，保留完整的 heredoc 创建命令；
     - 5.2 中从 MYIR 复制的脚本/配置同时给出目标路径、cp 命令、改动表和
@@ -490,7 +493,7 @@ recipe/bbappend/layer 会看不懂。
         myir-swupdate.sh                learn-swupdate.sh
         99-myir-swupdate.conf           99-learn-swupdate.conf
         board_part_info.conf            保持原名（无 myir 前缀）
-        swupdate cfg/pem/defconfig      见第 4.10 节
+        swupdate cfg/pem/defconfig      见第 4.9 节
 
     固定契约文件名例外（不要随意改，否则要和 SWUpdate/官方接口同步改）：
         /etc/hwrevision
@@ -2182,7 +2185,7 @@ conf/machine 目录在 repo sync 后已存在，不需要 mkdir；复制并保�
        IMAGE_BOOT_FILES 里附加的 os_cntr_signed*.bin 列表为空。
        测试安全启动时临时在 local.conf 加
            DISTRO_FEATURES:append = " secure-boot"
-       测试完必须恢复，见 4.11。
+       测试完必须恢复，见 6.5。
 
     9) M33 demo 文件
        路径仍为官方 NXP demo 资源名 imx93-11x11-evk_m33_*，不是 MYIR
@@ -5973,7 +5976,7 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
 
             它不是 U-Boot 源码树里的文件，也不需要手写或提交到 U-Boot；
             它是开启 secure-boot 后由 Yocto 构建 imx-boot 时生成的构建
-            产物。按本文 4.11.3：
+            产物。按本文 6.5.3：
 
                 生成配方：meta-learn/recipes-bsp/imx-mkimage/
                           imx-boot_1.0.bbappend
@@ -6373,7 +6376,7 @@ ahab.cfg 创建命令（末尾必须有换行）：
     5) ahab.cfg 只有一行 CONFIG_AHAB_BOOT=y：
        i.MX93 启动时由 Boot ROM/ELE 验证 Bootloader 容器；U-Boot 需要
        打开 CONFIG_AHAB_BOOT 才能在启动 Linux 时校验 AHAB 格式的内核
-       容器（os_cntr_signed*.bin）。所以它要和 4.11 的 imx-boot 签名、
+       容器（os_cntr_signed*.bin）。所以它要和 6.5 的 imx-boot 签名、
        kernel container 签名一起考虑，单独打开或单独签名都不完整。
 
 #### 4.2.4 怎么验证
@@ -7352,252 +7355,10 @@ recipe 创建命令（复制执行）：
     本节流程：新建 systemd-config-learn 独立 recipe，安装 watchdog/NTP drop-in；触摸屏规则由官方 systemd-conf 提供，不改官方 systemd_%.bbappend。
 
 
-### 4.9 cst-signing-tools-learn.bb 与签名材料
+### 4.9 swupdate_%.bbappend 与配置覆盖
 
 
-本节是**可选的安全启动签名配置**，只在需要生成 AHAB 签名镜像、或执行 4.11
-安全启动回归测试时才需要（4.11 默认关闭时不会调用 CST）。
-
-如果当前阶段先做无屏、非安全启动的最小系统，可以整体跳过本节：
-
-    - 不创建 meta-learn/recipes-bsp/cst-signing-tools/；
-    - 不复制 learn-crts-key.tar.gz、csf_*.txt、Release_Notes.txt 等材料；
-    - 不需要在 sources/meta-imx/.git/info/exclude 中添加 learn-crts-key.tar.gz；
-    - 不做 4.9.3 的 recipe 解析/unpack/cst --version 验证。
-
-跳过本节不会影响 kernel、U-Boot、rootfs、网络、存储、systemd 或基础启动：
-machine conf 中 secure-boot 行默认注释，UBOOT_SIGN_ENABLE=0、
-KERNEL_CONTAINER_TARGETS=0 时，即使保留 4.11 的 imx-boot_1.0.bbappend，
-其 cst 依赖和签名逻辑也都不会触发；若 4.11 也一并跳过，则使用官方
-imx-boot 默认非签名流程，同样不需要 CST。
-
-注意：
-    - 不要跳过 4.9 却开启 secure-boot：若创建了 4.11 的 imx-boot append，
-      UBOOT_SIGN_ENABLE=1 时会依赖 cst-signing-tools-learn:do_deploy 并检查
-      cst，缺少本节的 recipe/材料会导致构建失败；若 4.11 也没创建，则会
-      启用 CONFIG_AHAB_BOOT 并要求 os_cntr_signed*.bin，但普通 imx-boot
-      不会生成，构建或启动会失败；
-    - 后续需要 signed-flash.bin、os_cntr_signed*.bin 或执行 4.11 安全启动
-      回归测试时，先按本节补齐再开启 secure-boot；
-    - learn-crts-key.tar.gz 内含私钥和 key_pass.txt，跳过本节也能避免把
-      私钥材料带入工作区或误提交到仓库。
-
-
-#### 4.9.1 官方和 MYIR 怎么做
-
-
-官方 meta-imx/meta-freescale 中没有对应 recipe（CST 是 NXP 单独发布的
-签名工具）。MYIR 在 meta-myir-bsp/recipes-myir/cst-signing-tools 新增：
-    cst-signing-tools.bb
-    files/crts-key.tar.gz（含 keys/、crts/、linux64/ 与 key_pass.txt）
-    files/csf_boot_image.txt、csf_uboot_atf.txt、csf_linux_img.txt、
-          csf_linux_hdmi_img.txt、csf_linux_lvds_img.txt、csf_linux_rgb_img.txt
-    files/Release_Notes.txt、Software_Content_Register_CST.txt
-    files/licenses/GPL-2
-recipe 关键点：
-    SRC_URI 引入上述文件；S = "${WORKDIR}/crts-key"；
-    do_compile/do_install 设 noexec；
-    do_deploy 把 ${S}/keys、crts、linux64 和 ${THISDIR}/files/*.txt
-    部署到 ${DEPLOYDIR}/cst-signing/；
-    addtask deploy after do_unpack before do_build。
-
-为什么直接使用 MYIR 的 cst-signing-tools 材料：
-
-    1) 官方没有对应 recipe，也没有可直接套用的 i.MX93 AHAB CSF 模板：
-       - NXP 的 CST 是单独发布的工具包，不在 meta-imx/meta-freescale 中；
-       - 本地资料中：
-           ~/project/doc/nxp/AN14471.pdf
-               说明 CST 可用于 HAB/AHAB 签名、需要 PKI/证书/私钥/CMS，
-               但示例平台是 i.MX RT1170，不能当 i.MX93 模板；
-           ~/project/doc/nxp/AN14902.pdf
-               是 HAB4 CSF 规范，明确只覆盖 HAB 4.x，不能用于
-               MYIR 的 Target = AHAB 文件；
-           ~/project/doc/nxp/LF6.12.49_2.2.0-docs/RM00284_ELE_HSM_API.pdf
-               是 ELE HSM 运行时 API，不是 CST CLI/CSF 模板；
-       - MYIR 最终版（提交 922e0f02a3）已经放弃在线拉 cst-tools 现场生成
-         密钥，改为本地 crts-key.tar.gz + 本地 csf_*.txt；这是一套自包含、
-         离线、与 MYIR imx-boot 配方配套的材料，直接复用风险最低。
-
-    2) 材料逐项用途：
-       linux64/bin/cst
-           CST 4.0.1（Release_Notes.txt 标 June 2025），支持 HAB4/AHAB；
-           使用 -i 读 CSF 文本、-o 输出签名后的容器。同目录还有 srktool、
-           ahab_pki_tree、ahab_image_verifier、hab_csf_parser 等工具；
-           recipe 当前只调用 cst，其余保留供排查/后续换密钥使用。
-       crts/
-           公钥证书（SRK1..4 的 .pem/.der）、SRK_1_2_3_4_table.bin
-           （SRK table）、SRK_1_2_3_4_fuse.bin（SRK hash fuse 参考数据）。
-           csf_*.txt 里的 crts/... 相对路径就是指向这里。其中
-           SRK_1_2_3_4_fuse.bin 只是 MYIR 包内自带的参考文件，学习流程
-           只把它当作目录中的资料保留，不读取也不烧写。
-       keys/
-           私钥（与 crts/ 中证书配对）、key_pass.txt、PKI 生成脚本
-           （ahab_pki_tree.sh 等）。CST 签名时在本地读取私钥，私钥不会
-           写进签名镜像。
-       csf_*.txt
-           6 个 CSF 描述文件，字段含义和偏移解释见 4.11.3。
-       Release_Notes.txt、Software_Content_Register_CST.txt
-           证明工具包版本为 CST 4.0.1 及组件许可证来源；Release_Notes
-           提示预编译二进制按 Ubuntu 20.04 的 glibc 链接，较新构建机若
-           出现 GLIBC_2.xx not found，需要兼容 host 或自行重编译 CST。
-
-    3) 为什么 recipe 只做部署、不做编译/安装：
-       - cst 是预编译的 x86_64 工具，不需要交叉编译；构建阶段只把它和
-         证书/密钥/CSF 放到 ${DEPLOY_DIR_IMAGE}/cst-signing-learn，供
-         imx-boot 的 do_compile 调用；
-       - do_compile/do_install 设 noexec 且不打包进 rootfs，避免签名私钥
-         进入目标镜像；
-       - 与 MYIR 的差异只在构建适配：S 改为 ${UNPACKDIR}/crts-key、
-         do_deploy 从 ${UNPACKDIR} 取 txt、部署目录改 cst-signing-learn；
-         签名材料内容保持不变。
-
-    4) 为什么用 MYIR 的固定开发密钥而不是构建时重新生成：
-       - 现有 csf_*.txt 引用的 SRK table/证书/私钥是一套完整配对；
-         如果构建时随机生成密钥而不改 CSF 和签名流程，会与镜像内的
-         SRK table、crts 中的参考资料不一致；
-       - 首次同步目标是先把构建和签名流程打通，密钥轮换/量产 PKI 另章
-         说明，不要混在首次同步里，也不要在学习流程中触碰 fuse/OTP。
-
-安全边界（必须理解）：
-    - keys/ 和 key_pass.txt 是私钥材料，crts-key.tar.gz 已包含它们；
-      学习仓库里必须用 .git/info/exclude 隔离，不能推到公开远端；
-    - 这套 SRK/证书是 MYIR 参考材料，只适合学习/验证；本文学习流程
-      只在构建主机上生成签名镜像，不修改开发板 fuse/OTP。量产 PKI 替换
-      和可能的 fuse 配置另章单独说明，不在本文执行。
-
-#### 4.9.2 meta-learn 怎么做
-
-
-新增：
-    meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb
-    meta-learn/recipes-bsp/cst-signing-tools/files/
-        learn-crts-key.tar.gz（从 crts-key.tar.gz 改名，内部顶层目录仍 crts-key/）
-        csf_boot_image.txt
-        csf_uboot_atf.txt
-        csf_linux_img.txt
-        csf_linux_hdmi_img.txt
-        csf_linux_lvds_img.txt
-        csf_linux_rgb_img.txt
-        Release_Notes.txt
-        Software_Content_Register_CST.txt
-        licenses/GPL-2
-
-recipe 创建命令（复制执行）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools
-    cat > sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb <<'LEARN_EOF'
-    SUMMARY = "Learn CST signing tools and keys for i.MX AHAB"
-    LICENSE = "GPL-2.0-only"
-    LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=54859035e4a74627c5fc90dd17a62132"
-
-    inherit deploy
-
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-
-    SRC_URI = " \
-        file://learn-crts-key.tar.gz \
-        file://licenses/GPL-2;subdir=${BP} \
-        file://csf_boot_image.txt \
-        file://csf_uboot_atf.txt \
-        file://csf_linux_img.txt \
-        file://csf_linux_hdmi_img.txt \
-        file://csf_linux_lvds_img.txt \
-        file://csf_linux_rgb_img.txt \
-        file://Release_Notes.txt \
-        file://Software_Content_Register_CST.txt \
-    "
-
-    S = "${UNPACKDIR}/crts-key"
-
-    do_compile[noexec] = "1"
-    do_install[noexec] = "1"
-
-    do_deploy() {
-        install -d ${DEPLOYDIR}/cst-signing-learn
-        cp -r ${S}/keys ${DEPLOYDIR}/cst-signing-learn/
-        cp -r ${S}/crts ${DEPLOYDIR}/cst-signing-learn/
-        cp -r ${S}/linux64 ${DEPLOYDIR}/cst-signing-learn/
-        for f in ${UNPACKDIR}/*.txt; do
-            install -m 0644 "$f" ${DEPLOYDIR}/cst-signing-learn/
-        done
-    }
-
-    addtask deploy after do_unpack before do_build
-    LEARN_EOF
-
-相对 MYIR 的明确修正：
-    1) S 从 ${WORKDIR}/crts-key 改为 ${UNPACKDIR}/crts-key；
-       当前 walnascar 的 do_unpack 把本地文件解到 ${UNPACKDIR}
-       （默认 ${WORKDIR}/sources-unpack），继续用 ${WORKDIR}/crts-key
-       会找不到解压目录。
-    2) do_deploy 中 ${THISDIR}/files/*.txt 改为 ${UNPACKDIR}/*.txt；
-       安装任务只使用解包产物，不再直接读源目录。
-    3) 部署目录改名为 cst-signing-learn，与 imx-boot append 的
-       CST_SIGN_DIR="${DEPLOY_DIR_IMAGE}/cst-signing-learn" 一致。
-    4) 其余文件内容/文件名按 learn 命名规则：tar 包改名为
-       learn-crts-key.tar.gz，内部顶层目录保持 crts-key/（先验证
-       `tar tzf learn-crts-key.tar.gz | head` 顶层是 crts-key/）。
-
-操作步骤（从 MYIR 复制签名材料并按 learn 规则改名；除 tar 包文件名外
-其余文件内容不变）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/files/licenses
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files
-    dst=sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/files
-    cp "$src/crts-key.tar.gz" "$dst/learn-crts-key.tar.gz"
-    cp "$src"/csf_*.txt "$src/Release_Notes.txt" \
-       "$src/Software_Content_Register_CST.txt" "$dst/"
-    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
-    tar tzf "$dst/learn-crts-key.tar.gz" | head -5
-    # 确认输出第一项是 crts-key/
-
-    私钥文件隔离（必须做，避免 push 到公开 fork）：
-        在 meta-imx 仓库根目录执行（后面提交也要在这里执行）：
-            cd ~/project/learn
-            cd sources/meta-imx
-            mkdir -p .git/info
-            echo 'meta-learn/recipes-bsp/cst-signing-tools/files/learn-crts-key.tar.gz' >> .git/info/exclude
-        该文件仍保留在工作区供 bitbake 使用，但 git status/add 会忽略它。
-        提交 cst 相关内容时只显式 add recipe、txt 和 license：
-            cd ~/project/learn
-            cd sources/meta-imx
-            git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
-                    meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
-                    meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
-        提交前执行 git status --short，确认列表中没有 learn-crts-key.tar.gz。
-
-#### 4.9.3 怎么验证
-
-
-    cd ~/project/learn
-    . setup-environment build-learn
-    bitbake-layers show-recipes | grep cst-signing-tools-learn
-    bitbake -c unpack -f cst-signing-tools-learn
-    ls tmp/work/*/cst-signing-tools-learn/*/sources-unpack/
-    bitbake cst-signing-tools-learn
-    find tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn -maxdepth 2
-    tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
-
-期望：unpack 目录下有 crts-key/ 以及 csf_*.txt；部署目录有
-cst-signing-learn/{keys,crts,linux64} 和 csf_*.txt 等文件；
-cst --version 输出包含 Code Signing Tool Version: 4.0.1。
-
-安全提醒：
-    - learn-crts-key.tar.gz 内含私钥和 key_pass.txt，只放在本地/内部
-      仓库，不要 push 到公开远端；量产必须使用自己的 PKI 重新生成
-      （量产另章说明）；
-    - LICENSE 声明（GPL-2.0-only）与文件 GPL-2 内容来自 MYIR 原样；
-      后续若要做合规清理，单独提交，不和首次同步混在一起。
-
-    本节流程：复制 MYIR 的 CST/密钥/证书/CSF 并改名部署 → 隔离私钥 tar 不进 git → 构建验证 cst 版本和部署目录；默认不执行任何 fuse/OTP 烧写。
-
-
-### 4.10 swupdate_%.bbappend 与配置覆盖
-
-
-#### 4.10.1 官方怎么做（两层叠起来）
+#### 4.9.1 官方怎么做（两层叠起来）
 
 
 上游 meta-swupdate：
@@ -7627,7 +7388,7 @@ meta-swupdate-imx（NXP 对 SWUpdate 的适配层，collection meta-swupdate-ad�
     CONFIG_ENCRYPTED_IMAGES=y、CONFIG_UBOOT_FWENV、CONFIG_HW_COMPATIBILITY_FILE
     等配置）。
 
-#### 4.10.2 MYIR 怎么做
+#### 4.9.2 MYIR 怎么做
 
 
 MYIR 在 meta-myir-bsp 新增：
@@ -7689,7 +7450,7 @@ swu_public.pem 是 9 行测试公钥（来自 MYIR），量产必须替换。
           的配置；首次同步不改算法，量产再按自己的密钥和包格式统一调整；
         - 测试公钥 learn-swu_public.pem 只用于学习验证，量产必须替换。
 
-#### 4.10.3 meta-learn 怎么做
+#### 4.9.3 meta-learn 怎么做
 
 
 新增 4 个文件：
@@ -7826,7 +7587,7 @@ bbappend 创建命令（复制执行）：
         /etc/swupdate.cfg、/etc/swu_public.pem、/etc/hwrevision、
         /etc/sw-versions、/etc/fw_env.config、/etc/u-boot-imx-initial-env。
 
-#### 4.10.4 怎么验证
+#### 4.9.4 怎么验证
 
 
     cd ~/project/learn
@@ -7849,416 +7610,7 @@ bbappend 创建命令（复制执行）：
     本节流程：按官方模板复制 defconfig 并追加 1 个空行和 5 行配置 → 复制 cfg/公钥并改为 learn 文件名（公钥 chmod 0644）→ 用 do_install:append 覆盖固定契约路径 → 验证 swupdate 配置。
 
 
-### 4.11 imx-boot_1.0.bbappend 与安全启动签名
-
-
-本节是**可选的安全启动签名配置**，与 4.9 配套使用，只在需要生成签名
-启动镜像、或执行 4.11.4 安全启动回归测试时才需要。
-
-如果当前阶段先做无屏、非安全启动的最小系统，可以整体跳过本节：
-
-    - 不创建 meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend；
-    - 不创建 meta-learn/recipes-bsp/imx-mkimage/files/csf_*.txt；
-    - 不做 4.11.4 的 bitbake -e imx-boot、默认关闭验证和安全启动回归测试；
-    - 4.13 中 4.11 相关的验证和提交项跳过。
-
-跳过本节不会影响 kernel、U-Boot、rootfs、网络、存储、systemd 或基础启动：
-官方 NXP 的 imx-boot_1.0.bb 仍会生成普通 flash.bin，没有本节的
-meta-learn append 时就是官方默认的非签名构建流程，不依赖
-cst-signing-tools-learn 或任何 CSF 文件。
-
-注意：
-    - 即使按 4.9、4.11 都跳过，也要保持 machine conf 中 secure-boot 行
-      注释（UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0）；不要开启
-      secure-boot，否则 U-Boot 会启用 CONFIG_AHAB_BOOT、镜像会要求
-      os_cntr_signed*.bin，但构建出的 imx-boot 并没有签名流程；
-    - 若只跳过 4.9 而保留本节 append，默认关闭时不会触发 cst 依赖和签名
-      逻辑，可保留作为后续签名准备（需按 4.9/4.11 一起补齐后再开启）；
-    - 后续需要 signed-flash.bin、os_cntr_signed*.bin 或执行 4.11.4 安全启动
-      回归测试时，先按 4.9 补齐 CST，再按本节补齐 imx-boot append/CSF，
-      然后开启 secure-boot。
-
-
-#### 4.11.1 官方怎么做
-
-
-官方文件：
-    learn/sources/meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
-官方已有 append：
-    learn/sources/meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
-    （处理 mx8/mx8m 等的 M4/M33 demo 文件、do_compile:prepend/do_deploy:append）
-官方 recipe 的 do_compile 大致流程：
-    对每个 type in ${UBOOT_CONFIG}：
-        计算 UBOOT_CONFIG_EXTRA、UBOOT_DTB_NAME_EXTRA、UBOOT_NAME_EXTRA、
-             BOOT_CONFIG_MACHINE_EXTRA
-        对每个 target in ${IMXBOOT_TARGETS}：
-            compile_${SOC_FAMILY}    （mx93 时调用 compile_mx93，复制 DDR
-                                      firmware、SECO firmware、bl31.bin、
-                                      u-boot.bin、u-boot-spl.bin 到 BOOT_STAGING）
-            make SOC=${IMX_BOOT_SOC_TARGET} ... ${target}
-    cd ~/project/learn
-            cp ${BOOT_STAGING}/flash.bin ${S}/${BOOT_CONFIG_MACHINE_EXTRA}-${target}
-官方 do_deploy 把 ${S}/${BOOT_CONFIG_MACHINE_EXTRA}-${target} 安装到
-${DEPLOYDIR} 并创建 imx-boot 符号链接。官方默认不签名。
-
-#### 4.11.2 MYIR 怎么做
-
-
-MYIR 直接修改官方 imx-boot_1.0.bb（在原 do_compile 的 target 循环内插入
-大量签名代码），主要效果：
-    - do_compile[depends] 条件依赖 cst-signing-tools:do_deploy 和
-      virtual/kernel:do_deploy；
-    - UBOOT_SIGN_ENABLE=1 时，对 KERNEL_DEVICETREE 中每个 dtb：
-        复制 Image 到 BOOT_STAGING；把 dtb 复制成固定中间名
-        imx93-11x11-evk.dtb；make ... dtbs=imx93-11x11-evk.dtb flash_kernel；
-        把 flash.bin 重命名为 flash_os*.bin；在 BOOT_STAGING 里用 cst 按
-        csf_linux_*_img.txt 签名，输出到 ${S}/os_cntr_signed*.bin；
-    - 对每个 target：
-        第一次 make 生成 flash.bin；
-        若存在 u-boot-atf-container.img，用 csf_uboot_atf.txt 签它，mv 覆盖；
-        第二次 make 重建 flash.bin；
-        用 csf_boot_image.txt 签 flash.bin -> signed-flash.bin；
-    cd ~/project/learn
-        cp signed-flash.bin 覆盖为 ${S}/${BOOT_CONFIG_MACHINE_EXTRA}-${target}；
-    - do_deploy 在 UBOOT_SIGN_ENABLE=1 时把 ${S}/os_cntr_signed* 安装到
-      ${DEPLOYDIR}。
-MYIR 签名材料来自 recipes-myir/cst-signing-tools（部署目录 cst-signing）。
-
-MYIR 原逻辑的问题：
-    1) 直接用 `${MACHINE}` 推导 dtb 后缀：
-       suffix=${dtb_base#${MACHINE}}
-       当 MACHINE 改成新名字而 dtb basename 是 imx93-11x11-evk-learn... 时，
-       若两者不匹配，suffix 变成整段 basename，或所有 dtb 都落到同一个
-       os_cntr_signed.bin；必须改成用 KERNEL_DEVICETREE_BASENAME 推导。
-    2) cst 不存在时静默跳过签名，可能产出未签名镜像；learn 版本直接 bbfatal。
-    3) 在官方循环中间插入代码，难以维护；learn 版本改为 do_compile:append
-       后置处理，不改官方文件。
-
-#### 4.11.3 meta-learn 怎么做
-
-
-新增文件：
-    meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
-    meta-learn/recipes-bsp/imx-mkimage/files/csf_boot_image.txt
-    meta-learn/recipes-bsp/imx-mkimage/files/csf_uboot_atf.txt
-    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_img.txt
-    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_hdmi_img.txt
-    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_lvds_img.txt
-    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_rgb_img.txt
-为什么直接使用 MYIR 的 6 个 csf_*.txt：
-
-    1) 没有官方模板可用：
-       - 官方 meta-imx/meta-freescale 中没有 AHAB 签名 CSF 模板；
-       - ~/project/doc/nxp/AN14902.pdf 是 HAB4 CSF 定义，明确写着只覆盖
-         HAB 4.x；它讲的是 0xD4/0xBE/0xCA 等 HAB4 tag/命令、key slot、
-         SRK fuse 等，而 MYIR 的 CSF 是 [Header] Target = AHAB，字段和
-         容器格式不同，不能按 AN14902 改写；
-       - ~/project/doc/nxp/AN14471.pdf 讲 CST + HSM 做代码签名，确认 CST
-         支持 HAB/AHAB、依赖 PKI/证书/私钥/CMS 签名、私钥不能暴露；
-         它举的是 i.MX RT1170 的 HAB 例子，不是 i.MX93 AHAB CSF 模板；
-       - ~/project/doc/nxp/LF6.12.49_2.2.0-docs/RM00284_ELE_HSM_API.pdf
-         是 ELE HSM 运行时 API，不是 CST 命令行或 CSF 文件格式文档；
-       - 所以本地资料中没有可以直接替代 MYIR csf_*.txt 的 i.MX93 AHAB
-         官方模板。MYIR 的 6 个文件与 MYIR 的 imx-mkimage/U-Boot 流程
-         配套，MYIR 的 imx-boot 配方就是按这些文件名和 Offsets 调 CST；
-    2) 直接沿用、内容不改，是为了保持与 imx-mkimage 生成的容器完全匹配：
-       CSF 里的 File/Offsets 是二进制层面的约定，偏移或容器头位置猜错
-       一个值就会导致签名写错位置或安全启动验签失败；
-    3) 我们的适配只放在 bbappend 层：改 dtb 后缀推导、产物名、路径、
-       cst 缺失报错等；不改 CSF 里的 Target/Version/Source/Offsets，
-       也不自己编造 AHAB 字段。
-
-复制命令（内容不变；cst-signing-tools-learn 也会部署同样的文件到
-${DEPLOY_DIR_IMAGE}/cst-signing-learn/）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files
-    cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/csf_*.txt \
-       sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files/
-
-6 个 CSF 文件逐项解释（为什么这样写）：
-
-    6 个文件的开头都相同：
-        [Header]
-        Target = AHAB
-        Version = 1.0
-
-        [Install SRK]
-        File = "crts/SRK_1_2_3_4_table.bin"
-        Source = "crts/SRK1_sha384_secp384r1_v3_usr_crt.pem"
-        Source index = 0
-        Source set = OEM
-        Revocations = 0x0
-
-    字段/段落                 值                                  作用与原因
-    ------------------------- ----------------------------------- ----------------------------------------------
-    [Header] Target           AHAB                                i.MX93 走 AHAB/ELE 启动；CST 4.0.1
-                                                                  用 AHAB 语法签容器，不能用
-                                                                  AN14902 的 HAB4 命令
-    [Header] Version          1.0                                 MYIR 的 CST 4.0.1 示例格式统一为
-                                                                  AHAB CSF 1.0，且 MYIR 没有启用
-                                                                  容器 v2 的新 flags；照抄即可，
-                                                                  不要自行改版本
-    [Install SRK] File        crts/SRK_1_2_3_4_table.bin          srktool 用 4 个 SRK 证书生成的
-                                                                  SRK table；芯片用其中公钥验证
-                                                                  签名，并与 crts/ 中的
-                                                                  SRK_1_2_3_4_fuse.bin 对应
-                                                                  （学习流程只用该文件做对照，
-                                                                  不执行 fuse/OTP 烧写）
-    [Install SRK] Source      crts/SRK1_sha384_secp384r1_v3_usr_crt.pem
-                                                                  指定用哪把 SRK 公钥证书验证；
-                                                                  CST 在本地用 keys/ 中配对私钥
-                                                                  生成 CMS 签名
-    Source index               0                                   选 SRK table 中第 1 个 SRK
-                                                                  （0..3），必须与 Source 对应
-    Source set                 OEM                                 CSF 声明使用 OEM 信任集（客户
-                                                                  自己的 SRK），不是 NXP 出厂
-                                                                  密钥集；学习流程只生成签名，
-                                                                  不烧写 fuse/OTP
-    Revocations                0x0                                 不吊销任何 SRK；4 个 bit 对应
-                                                                  SRK1..4，只有确实要吊销某把
-                                                                  SRK 时才改
-    [Authenticate Data] File   flash.bin                           SPL/U-Boot 顶层启动容器
-                               flash_os.bin（及 hdmi/lvds/rgb）    对应 DTB 的 Linux kernel+DTB 容器
-                               u-boot-atf-container.img            ATF/U-Boot 中间容器
-    Offsets                    0x400 0x490（boot）                 来自 imx-mkimage 打印的第一个
-                                                                  “CST: CONTAINER ...” 偏移和第二个
-                                                                  “Signature Block: offset” 偏移；
-                                                                  boot 容器在 imx-boot 文件中从
-                                                                  0x400 开始
-                               0x0 0x110（kernel）                 内核容器从文件 0 开始，头部+镜像
-                                                                  数组布局对应签名块在 0x110
-                               0x0 0x190（uboot-atf）              ATF/U-Boot 容器从 0 开始，容器布局
-                                                                  对应签名块在 0x190
-
-    为什么 boot 签名要分两步：
-        - imx-mkimage 先做出 flash.bin（顶层 SPL 容器），再通过
-          append_container 把 u-boot-atf-container.img 追加到后面；
-        - u-boot-atf-container.img 是独立容器，必须先用
-          csf_uboot_atf.txt 签名并替换原中间文件；
-        - 重新追加后再用 csf_boot_image.txt 签最终 flash.bin，得到
-          signed-flash.bin；
-        - 只签其中一个会导致另一个容器没有有效签名，安全启动链不完整。
-
-    为什么 Linux 内核也要签：
-        - secure-boot 打开后，machine 的 SECURE_BOOT_FILES 把
-          os_cntr_signed*.bin 加入 IMAGE_BOOT_FILES；
-        - U-Boot 打开 CONFIG_AHAB_BOOT 后，启动 Linux 前会校验这些 AHAB
-          容器；每个 DTB（基础/hdmi/lvds/rgb）对应一个容器和一个 CSF。
-
-    运行 CST 时的路径为什么这样安排：
-        - CSF 里写的是相对路径 crts/... 和 File = flash.bin；
-        - 所以 bbappend 在 BOOT_STAGING 中创建
-          keys -> cst-signing-learn/keys、crts -> cst-signing-learn/crts
-          两个符号链接，并先 cd BOOT_STAGING 再执行 cst；这样既不用把
-          私钥复制进 staging，也能让相对路径生效；
-        - cst -i <csf> -o <输出> 读取 CSF 和 File 指定的容器，用 keys/
-          中的私钥签名，把签名块写入输出文件；输入容器本身不被覆盖。
-
-    密钥/证书目录的作用与边界：
-        - crts/ 放公钥证书、SRK table、SRK fuse bin；keys/ 放私钥、
-          key_pass.txt 和生成脚本；CST 本地签名两者都需要；
-        - keys/ crts/ linux64/ 只部署到 ${DEPLOY_DIR_IMAGE}/cst-signing-learn，
-          供 imx-boot 在构建期签名使用；recipe 不 do_install，不会进 rootfs；
-        - 这些是 MYIR 提供的开发/学习密钥；Source set = OEM 只是 CSF
-          中声明的信任集，并不表示已经做任何 fuse 配置。本文学习流程
-          不执行、也不提供任何 fuse/OTP 烧写操作，只生成签名镜像；
-          量产密钥替换和 fuse 配置另章单独说明。
-
-bbappend 创建命令（复制执行）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage
-    cat > sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend <<'LEARN_EOF'
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-    SRC_URI += " \
-        file://csf_boot_image.txt \
-        file://csf_uboot_atf.txt \
-        file://csf_linux_img.txt \
-        file://csf_linux_hdmi_img.txt \
-        file://csf_linux_lvds_img.txt \
-        file://csf_linux_rgb_img.txt \
-    "
-
-    CST_SIGN_DIR = "${DEPLOY_DIR_IMAGE}/cst-signing-learn"
-
-    do_compile[depends] += "${@bb.utils.contains('UBOOT_SIGN_ENABLE', '1', 'cst-signing-tools-learn:do_deploy', '', d)}"
-    do_compile[depends] += "${@bb.utils.contains('KERNEL_CONTAINER_TARGETS', '1', 'virtual/kernel:do_deploy', '', d)}"
-
-    do_compile:append() {
-        if [ "${UBOOT_SIGN_ENABLE}" != "1" ]; then
-            return 0
-        fi
-        if [ ! -x "${CST_SIGN_DIR}/linux64/bin/cst" ]; then
-            bbfatal "cst not found in ${CST_SIGN_DIR}"
-        fi
-
-        CST="${CST_SIGN_DIR}/linux64/bin/cst"
-        ln -sfn "${CST_SIGN_DIR}/keys" "${BOOT_STAGING}/keys"
-        ln -sfn "${CST_SIGN_DIR}/crts" "${BOOT_STAGING}/crts"
-
-        # 1) kernel container: 每个 dtb 生成一个 os_cntr_signed*.bin
-        cp "${DEPLOY_DIR_IMAGE}/Image" "${BOOT_STAGING}/Image"
-        for dtb in ${KERNEL_DEVICETREE}; do
-            dtb_name=$(basename "$dtb")
-            dtb_base=$(basename "$dtb" .dtb)
-            if [ "$dtb_base" = "${KERNEL_DEVICETREE_BASENAME}" ]; then
-                suffix=""
-            else
-                suffix=$(printf '%s' "$dtb_base" | sed "s/^${KERNEL_DEVICETREE_BASENAME}-//")
-                if [ "$suffix" = "$dtb_base" ]; then
-                    bbfatal "unexpected dtb basename: $dtb_base"
-                fi
-            fi
-            if [ -z "$suffix" ]; then
-                outname="flash_os.bin"
-                signedname="os_cntr_signed.bin"
-                csfname="csf_linux_img.txt"
-            else
-                outname="flash_os_$suffix.bin"
-                signedname="os_cntr_signed_$suffix.bin"
-                csfname=$(printf 'csf_linux_%s_img.txt' "$suffix")
-            fi
-
-            cd "${S}"
-            cp "${DEPLOY_DIR_IMAGE}/$dtb_name" "${BOOT_STAGING}/imx93-11x11-evk.dtb"
-            make SOC=${IMX_BOOT_SOC_TARGET} ${REV_OPTION} ${MKIMAGE_EXTRA_ARGS} \
-                dtbs=imx93-11x11-evk.dtb KERNEL_DTB=imx93-11x11-evk.dtb flash_kernel
-            mv "${BOOT_STAGING}/flash.bin" "${BOOT_STAGING}/$outname"
-            (
-                cd "${BOOT_STAGING}"
-                "$CST" -i "${CST_SIGN_DIR}/$csfname" -o "${S}/$signedname"
-            )
-        done
-
-        # 2) bootloader container + final flash.bin
-        for type in ${UBOOT_CONFIG}; do
-            for target in ${IMXBOOT_TARGETS}; do
-                # 等价于官方 compile_mx93 的 staging 准备
-                for ddr in ${DDR_FIRMWARE_NAME}; do
-                    cp "${DEPLOY_DIR_IMAGE}/$ddr" "${BOOT_STAGING}/"
-                done
-                cp "${DEPLOY_DIR_IMAGE}/${SECO_FIRMWARE_NAME}" "${BOOT_STAGING}/"
-                cp "${DEPLOY_DIR_IMAGE}/${ATF_MACHINE_NAME}" "${BOOT_STAGING}/bl31.bin"
-                cp "${DEPLOY_DIR_IMAGE}/u-boot-${MACHINE}.bin-$type" "${BOOT_STAGING}/u-boot.bin"
-                if [ -e "${DEPLOY_DIR_IMAGE}/u-boot-spl.bin-${MACHINE}-$type" ]; then
-                    cp "${DEPLOY_DIR_IMAGE}/u-boot-spl.bin-${MACHINE}-$type" \
-                        "${BOOT_STAGING}/u-boot-spl.bin"
-                fi
-                if [ -e "${DEPLOY_DIR_IMAGE}/tee.bin" ]; then
-                    cp "${DEPLOY_DIR_IMAGE}/tee.bin" "${BOOT_STAGING}/"
-                fi
-
-                cd "${S}"
-                make SOC=${IMX_BOOT_SOC_TARGET} ${REV_OPTION} ${MKIMAGE_EXTRA_ARGS} \
-                    dtbs=${UBOOT_DTB_NAME} $target
-                if [ -f "${BOOT_STAGING}/u-boot-atf-container.img" ]; then
-                    (
-                        cd "${BOOT_STAGING}"
-                        "$CST" -i "${CST_SIGN_DIR}/csf_uboot_atf.txt" \
-                            -o signed-u-boot-atf-container.img
-                        mv signed-u-boot-atf-container.img u-boot-atf-container.img
-                    )
-                    cd "${S}"
-                    make SOC=${IMX_BOOT_SOC_TARGET} ${REV_OPTION} ${MKIMAGE_EXTRA_ARGS} \
-                        dtbs=${UBOOT_DTB_NAME} $target
-                fi
-                (
-                    cd "${BOOT_STAGING}"
-                    "$CST" -i "${CST_SIGN_DIR}/csf_boot_image.txt" -o signed-flash.bin
-                    cp signed-flash.bin \
-                        "${S}/imx-boot-${MACHINE}-$type.bin-$target"
-                )
-            done
-        done
-    }
-
-    do_deploy:append() {
-        if [ "${UBOOT_SIGN_ENABLE}" = "1" ]; then
-            install -m 0644 ${S}/os_cntr_signed*.bin ${DEPLOYDIR}/
-        fi
-    }
-    LEARN_EOF
-
-关键说明：
-    1) 为什么不用 `${MACHINE}` 推 suffix：
-       DTB basename 的基础部分是 KERNEL_DEVICETREE_BASENAME
-       （imx93-11x11-evk-learn），而不是 MACHINE
-       （imx93-11x11-lpddr4x-evk-learn）。用 KERNEL_DEVICETREE_BASENAME
-       比较：等于它 -> 基础 os_cntr_signed.bin；等于它加 "-hdmi" ->
-       suffix=hdmi -> os_cntr_signed_hdmi.bin。其他 basename 直接 bbfatal。
-    2) 固定中间名 imx93-11x11-evk.dtb：
-       这是 imx-mkimage 的 iMX93/soc.mak 里 KERNEL_DTB 的默认值，只作为
-       输入给 flash_kernel 的临时名字，不是最终产物契约；最终产物名仍是
-       os_cntr_signed*.bin（NXP AHAB 容器约定）和
-       imx-boot-${MACHINE}-${type}.bin-${target}。CSF 模板里的
-       File = "flash_os*.bin"/"flash.bin"/"u-boot-atf-container.img" 是
-       相对 BOOT_STAGING 的名字，不能改。
-    3) 为什么在 do_compile:append 里做而不能直接调用官方中间变量：
-       官方 do_compile 结束后 BOOT_STAGING 只保留最后一次循环的文件；
-       所以脚本按官方 compile_mx93 的内容重新复制一遍 staging 输入
-       （DDR、SECO、ATF、u-boot、spl、tee），保证每个 type/target 都基于
-       当前配置构建。
-    4) cst 缺失直接 bbfatal：避免 secure-boot 打开时悄悄产出未签名镜像。
-    5) 默认关闭/可跳过：machine conf 中 secure-boot 行保持注释，
-       UBOOT_SIGN_ENABLE=0 时 do_compile:append 立即 return，不依赖 cst；
-       do_deploy:append 也不安装 os_cntr_signed*.bin。当前阶段可整体跳过
-       本节（不创建以下 append/csf 文件），官方 imx-boot 仍生成普通
-       flash.bin；若保留本节 append，只要不开启 secure-boot 也不会触发 cst
-       依赖。执行 4.11.4 安全启动回归测试前必须先补齐 4.9 和本节。
-    6) 签名私钥只在 DEPLOY_DIR_IMAGE/cst-signing-learn 用于构建机签名，
-       不会被打包进 rootfs；learn-crts-key.tar.gz 含私钥，绝不能推到公开
-       远端，量产必须换自己的 PKI（量产另章说明）。
-    7) 代码里 ${VAR} 是 BitBake 变量（解析配方时替换，如 ${S}、
-       ${KERNEL_DEVICETREE}），$var 是 shell 变量（运行时使用，如
-       $dtb、$type、$suffix）；照抄时不要把两类变量写混。
-
-#### 4.11.4 怎么验证
-
-
-以下验证仅在本节未跳过、已创建 meta-learn 的 imx-boot append 时执行；
-跳过 4.11 时不执行任何一项（官方 imx-boot 默认构建仍可正常工作）。
-
-默认关闭状态（不需要先完成 4.9）：
-    cd ~/project/learn
-    . setup-environment build-learn
-    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
-    bitbake imx-boot
-    ls -ld tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/ 2>&1
-    ls tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin 2>&1
-
-期望：UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0；
-跳过 4.9 时 cst-signing-learn 目录不存在，但不影响 bitbake imx-boot 和
-非签名启动镜像；若已按 4.9 创建 recipe，则该目录存在（包含
-keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不存在
-（因为未签名的默认构建不部署）。
-
-安全启动回归测试（测试完必须恢复；需先完成 4.9 和 4.11）：
-    该测试只改 local.conf 和构建产物，不修改开发板 fuse/OTP；不要执行
-    任何 fuse/OTP 烧写命令。
-    1) 在 build-learn/conf/local.conf 临时加入：
-           DISTRO_FEATURES:append = " secure-boot"
-    2) 执行：
-           cd ~/project/learn
-           . setup-environment build-learn
-           bitbake -c cleansstate imx-boot u-boot-imx cst-signing-tools-learn virtual/kernel
-           bitbake imx-boot
-           ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin
-           ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/imx-boot
-    3) 期望生成 4 个文件：
-           os_cntr_signed.bin
-           os_cntr_signed_hdmi.bin
-           os_cntr_signed_lvds.bin
-           os_cntr_signed_rgb.bin
-       以及 3 个 target 的签名 imx-boot-${MACHINE}-sd_2g.bin-flash_singleboot*
-       文件（imx-boot 符号链接指向第一 target）。
-    4) 删除 local.conf 中那行，执行 bitbake -c cleansstate 相关 recipe 后
-       重新正常构建；确认 bitbake -e 里 UBOOT_SIGN_ENABLE 恢复 0。
-
-    本节流程：复制 6 个 CSF → 在 do_compile:append 中按 DTB 后缀签 kernel container、签 u-boot-atf 中间容器、再签最终 flash.bin；默认关闭，测试只构建签名镜像。
-
-
-### 4.12 源码 patch 的放法约定
+### 4.10 源码 patch 的放法约定
 
 
 本文方案允许的最小源码 patch 一律满足：
@@ -8273,7 +7625,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     本节约定：需要 patch 时放对应 recipe 的 files/，由 bbappend/recipe 引入，头信息完整且只做最小改动；能配置实现的不写 patch。
 
 
-### 4.13 本章流程、验证与提交总结
+### 4.11 本章流程、验证与提交总结
 
 
     本章流程（按执行顺序）：
@@ -8282,14 +7634,11 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         → 4.3 libubootenv → 4.4 packagegroup
         → 4.5 udev-extraconf/mount.sh → 4.6 psplash 自定义 logo（可选）
         → 4.7 busybox → 4.8 systemd-config-learn
-        → 4.9 cst-signing-tools-learn（可选，非安全启动可跳过）
-        → 4.10 swupdate 配置
-        → 4.11 imx-boot 安全启动签名（可选，非安全启动可跳过；
-                回归测试需先完成 4.9）
-        → 4.12 patch 约定。
-        对应原阶段 2/3、阶段 4 中的 CST、阶段 6 的配置部分、
-        阶段 7 安全启动签名；镜像完整构建放到第 6 章。
-        默认 secure-boot 关闭，不执行任何 fuse/OTP 烧写。
+        → 4.9 swupdate 配置
+        → 4.10 patch 约定。
+        对应原阶段 2/3、阶段 6 的配置部分；镜像完整构建放到第 6 章。
+        默认 secure-boot 关闭，不执行任何 fuse/OTP 烧写；
+        安全启动与签名可选操作见第 6 章 6.4/6.5。
 
     本章验证（对应小节已有详细命令，这里列总检查）：
         1) Kernel/U-Boot/libubootenv/packagegroup（4.1~4.4）：
@@ -8321,14 +7670,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         4.6 为可选：未启用时 psplash 保持官方默认 logo；启用时
         SPLASH_IMAGES 指向 learn_logo.png，按 4.6.4 验证。
 
-        2.1) CST（4.9，可选）：
-        仅当未跳过 4.9 时执行：
-        bitbake cst-signing-tools-learn
-        tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
-        期望：cst --version 输出 Code Signing Tool Version: 4.0.1。
-        跳过 4.9 时不执行本项。
-
-        3) SWUpdate 配置（4.10）：
+        3) SWUpdate 配置（4.9）：
         bitbake -e swupdate | grep -E '^SRC_URI=|^FILESEXTRAPATHS=|^DEPENDS='
         bitbake -c unpack -f swupdate
         diff -u ~/project/learn/sources/meta-imx/meta-learn/recipes-support/swupdate/swupdate/defconfig \
@@ -8337,20 +7679,6 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         grep -RIn 'CONFIG_SIGALG_RAWRSA\|CONFIG_DOWNLOAD_SSL\|CONFIG_HW_COMPATIBILITY_FILE\|CONFIG_SW_VERSIONS_FILE' \
             tmp/work/*/swupdate/*/build/.config
         期望：defconfig diff 为空；build/.config 含上述 CONFIG 项。
-
-        4) imx-boot 签名（4.11，可选）：
-        仅当未跳过 4.11 时执行默认关闭验证：
-        bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
-        bitbake imx-boot
-        期望：UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0；无 os_cntr_signed*.bin。
-        安全启动回归测试（测试完必须恢复；需先完成 4.9 和 4.11）：
-        只改 build-learn/conf/local.conf 和构建产物，不修改开发板 fuse/OTP；
-        不要执行任何 fuse/OTP 烧写命令。
-        临时加 DISTRO_FEATURES:append = " secure-boot"，cleansstate 相关 recipe 后
-        bitbake imx-boot，期望生成 4 个 os_cntr_signed*.bin 和 3 个签名
-        imx-boot-${MACHINE}-sd_2g.bin-flash_singleboot*；测试完删除该行并
-        cleansstate 恢复，确认 UBOOT_SIGN_ENABLE 回到 0。
-        跳过 4.11 时不执行本项；官方 imx-boot 默认非签名构建不依赖本节。
 
     提交（按主题拆分；只提交实际创建/修改的 learn 文件）：
         cd ~/project/learn/sources/meta-imx
@@ -8363,19 +7691,11 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         git add meta-learn/recipes-core/systemd meta-learn/recipes-core/udev \
                 meta-learn/recipes-core/psplash meta-learn/recipes-core/busybox
         git commit -m "learn: add system integration config (systemd/udev/psplash/busybox)"
-        # 可选：只有未跳过 4.9 时才提交 CST recipe/材料（私钥 tar 不能提交/推送）：
-        # git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
-        #         meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
-        #         meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
-        # git commit -m "learn: add cst signing tools recipe"
         git add meta-learn/recipes-support/swupdate
         git commit -m "learn: add SWUpdate config override and runtime files"
-        # 可选：只有未跳过 4.11 时才提交 imx-boot 签名 append 和 csf 文件：
-        # git add meta-learn/recipes-bsp/imx-mkimage
-        # git commit -m "learn: add imx-boot signing append with KERNEL_DEVICETREE_BASENAME suffix"
-        # 每次 commit 后 git push -u fourworld_dev walnascar-6.12.49-2.2.0-learn；
-        # 可选：未跳过 4.9 时，learn-crts-key.tar.gz 必须先按 4.9.2 用
-        # .git/info/exclude 忽略，不能提交/推送。
+        # 每次 commit 后 git push -u fourworld_dev walnascar-6.12.49-2.2.0-learn
+        # 可选：只有未跳过第 6 章 6.4/6.5 时，才按 6.4/6.5 提交 CST 和 imx-boot
+        # 签名材料（含私钥 tar，不能提交/推送）。
 
     下一章：
         第 5 章按 5.1 总表决定私有 recipe 的保留/删减，再创建私有 recipe。
@@ -8384,14 +7704,14 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
 
 
 本章的 recipe 大多没有官方对应（systemd-config-learn 已在 4.8、
-cst-signing-tools-learn 在 4.9、optee-examples-learn 在本章 5.2.10、
+cst-signing-tools-learn 在 6.4、optee-examples-learn 在本章 5.2.10、
 镜像在第六章）。
 每个 recipe 的“模板/参考来源”都是 MYIR 的对应 recipe（只读参考，不改），
 再按本文规则重命名 PN、文件名、安装路径和运行时文件名。
 
 当前阶段按“无屏、非安全启动最小系统”推进时，本章相关默认选择为：
 systemd-config-learn 只安装 watchdog/NTP（触摸屏规则由官方 systemd-conf 提供）；
-cst-signing-tools-learn（4.9）和 imx-boot 安全启动签名（4.11）默认跳过，
+cst-signing-tools-learn（6.4）和 imx-boot 安全启动签名（6.5）默认跳过，
 需要生成签名镜像时再补。
 
 每个私有 recipe 都要遵守：
@@ -8405,9 +7725,9 @@ cst-signing-tools-learn（4.9）和 imx-boot 安全启动签名（4.11）默认�
 
 
 先判断“要不要这个 recipe”，再决定是否复制/创建。下表中
-systemd-config-learn、cst-signing-tools-learn 的 recipe 定义在第 4 章，
-optee-examples-learn 在本章 5.2.10，swupdate 配置在第 4 章，fac-burn-learn
-在第 6 章；
+systemd-config-learn 的 recipe 定义在第 4 章 4.8，
+cst-signing-tools-learn 在第 6 章 6.4（可选），optee-examples-learn 在本章
+5.2.10，swupdate 配置在第 4 章 4.9，fac-burn-learn 在第 6 章 6.3；
 这里一并列出，方便按功能裁剪镜像和 meta-learn 层。
 
 recipe / 配置             作用/应用场景                     是否建议保留       删减影响/联动清理
@@ -8433,13 +7753,13 @@ tools-learn          MYIR 测试脚本、音视频示例          可选        
                                                                              可删镜像包和 recipe
 cst-signing-tools-learn   CST 4.0.1、密钥/证书、CSF         可选/默认跳过     仅安全启动签名时保留；默认
                           签名材料                                          secure-boot 关闭，非签名最小系统
-                                                                             直接跳过 4.9；启用签名前补齐，
+                                                                             直接跳过 6.4；启用签名前补齐，
                                                                              保持 UBOOT_SIGN_ENABLE=0 时不
                                                                              引用 cst；含私钥，不能进公开仓库
 optee-examples-learn      OP-TEE 示例程序                   仅 OP-TEE 示例    删时把 core-image-learn 的
                                                             或测试时保留      OPTEE_TEST/相关包去掉；注意
                                                                              meta-arm 层依赖
-swupdate 配置（4.10）     SWUpdate defconfig、cfg、公钥     仅 OTA 时需要     不用 OTA 时删 swupdate append、
+swupdate 配置（4.9）     SWUpdate defconfig、cfg、公钥     仅 OTA 时需要     不用 OTA 时删 swupdate append、
                                                                              cfg/公钥和 SWUPDATE 镜像包
 fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜像需要    普通 core-image-learn 不使用；
                                                                              不做烧录镜像可删 6.2/6.3 相关
@@ -8453,7 +7773,7 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
     功能启用：
         auto-wifi-learn、ppp-quectel-learn、optee-examples-learn、swupdate 配置
     默认跳过（后续安全启动再补）：
-        cst-signing-tools-learn（4.9）、imx-boot 安全启动签名（4.11）
+        cst-signing-tools-learn（6.4）、imx-boot 安全启动签名（6.5）
     可选示例/测试/工具：
         autorun-script-learn、lvgl-demo-learn、test-function-learn、
         tools-learn
@@ -8481,8 +7801,8 @@ systemd 配置（官方 systemd append 改造而来）     systemd-config-learn 
 swupdate 配置（官方 recipe 扩展）               swupdate（保持官方 PN）       recipes-support/swupdate/
 
 其中 fac-burn-learn 在第六章 6.3 已给完整内容，cst-signing-tools-learn 在
-4.9，optee-examples-learn 在本章 5.2.10，systemd-config-learn 在 4.8，
-swupdate 在 4.10；本章 5.2.1~5.2.8 给出其余 8 个私有 recipe 的完整内容，
+6.4，optee-examples-learn 在本章 5.2.10，systemd-config-learn 在 4.8，
+swupdate 在 4.9；本章 5.2.1~5.2.8 给出其余 8 个私有 recipe 的完整内容，
 5.2.10 给出 optee-examples-learn_4.4.0 的说明和交叉编译流程。
 
     本节流程：先用作用/必要性总表决定保留哪些私有 recipe，再查路径映射；不要求全部盲目加入。
@@ -8519,7 +7839,7 @@ learn_audio_play）。最终安装到 rootfs 的运行时文件名仍按 learn �
       复制本地文件，直接从“操作步骤 1：创建 recipe”开始；
     - 5.2.4 board-info-learn 的 learn-swupdate.service 在步骤 1 用 heredoc
       创建，步骤 2 对照其内容并修改 learn-swupdate.sh，其余文件从 MYIR 复制；
-    - 5.2.9 cst-signing-tools-learn 的完整文件在 4.9 已给出；
+    - 5.2.9 cst-signing-tools-learn 的完整文件在 6.4 已给出；
       optee-examples-learn 的完整说明见 5.2.10。
 
 
@@ -9599,22 +8919,22 @@ fw_env.config.imx93-11x11-lpddr4x-evk-learn 完整内容（两行，与 MYIR 一
     部署 CST 4.0.1、keys/crts 和 csf_*.txt，供 imx-boot 在构建时做
     AHAB 签名；仅在开启 secure-boot 构建时需要。
 依赖：
-    imx-boot_1.0.bbappend（4.11）在 UBOOT_SIGN_ENABLE=1 时依赖本 recipe；
+    imx-boot_1.0.bbappend（6.5）在 UBOOT_SIGN_ENABLE=1 时依赖本 recipe；
     默认 machine conf 中 secure-boot 关闭时不会调用 cst。
 是否必需：
-    默认构建不需要，未启用安全启动时 4.9 和 4.11 都可整体跳过；需要
-    生成签名镜像或执行 4.11 安全启动回归测试时，先补本节 recipe，再补
-    4.11 的 imx-boot 签名 append。
+    默认构建不需要，未启用安全启动时 6.4 和 6.5 都可整体跳过；需要
+    生成签名镜像或执行 6.5 安全启动回归测试时，先补本节 recipe，再补
+    6.5 的 imx-boot 签名 append。
 删减影响：
-    跳过/删除后无法执行 4.11 的安全启动签名；必须保持
-    UBOOT_SIGN_ENABLE=0 且不要启用 secure-boot。4.11 的 append 在默认
-    关闭时仍可保留（不触发 cst 依赖和签名逻辑），也可与 4.9 一并不做。
+    跳过/删除后无法执行 6.5 的安全启动签名；必须保持
+    UBOOT_SIGN_ENABLE=0 且不要启用 secure-boot。6.5 的 append 在默认
+    关闭时仍可保留（不触发 cst 依赖和签名逻辑），也可与 6.4 一并不做。
     recipe 内含私钥材料，不能推到公开仓库；学习流程不执行任何 fuse/OTP
-    烧写。详细内容见 4.9。
+    烧写。详细内容见 6.4。
 
-见 4.9（recipe 完整内容、文件复制、部署目录 cst-signing-learn、安全提醒）。
+见 6.4（recipe 完整内容、文件复制、部署目录 cst-signing-learn、安全提醒）。
 
-    本节流程：默认跳过；需要安全启动签名时按 4.9 创建 CST/密钥/CSF recipe 并部署到 cst-signing-learn；学习流程只构建，不烧写 fuse/OTP。
+    本节流程：默认跳过；需要安全启动签名时按 6.4 创建 CST/密钥/CSF recipe 并部署到 cst-signing-learn；学习流程只构建，不烧写 fuse/OTP。
 
 
 #### 5.2.10 optee-examples-learn_4.4.0.bb
@@ -9800,19 +9120,19 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        - board-info-learn：learn-swupdate.sh 改 #!/bin/bash 并加 RDEPENDS bash；
          learn-swupdate.service 改 Type=oneshot、Before=swupdate.service；
          recipe 去掉重复 S 赋值；
-       - cst-signing-tools-learn（仅未跳过 4.9 时）：S = ${UNPACKDIR}/crts-key，
+       - cst-signing-tools-learn（仅未跳过 6.4 时）：S = ${UNPACKDIR}/crts-key，
          部署时从 ${UNPACKDIR}/*.txt 读取；部署目录 cst-signing-learn；
        - u-boot-imx-tools：新增 append 与 u-boot-imx 同源；
        - swupdate：用 learn-swupdate.cfg/learn-swu_public.pem 新文件名 +
          do_install:append 覆盖固定路径；
        - busybox：用 simple-learn.script + do_install:append 覆盖 50default；
-       - imx-boot（仅未跳过 4.11 时）：do_compile:append 后置签名，用
+       - imx-boot（仅未跳过 6.5 时）：do_compile:append 后置签名，用
          KERNEL_DEVICETREE_BASENAME 推 suffix，cst 缺失 bbfatal。
     5) 留作后续单独提交的问题（不影响首次同步构建）：
        - ppp-quectel-learn LICENSE 声明与 LICENSE 文本统一；
        - autorun-script-learn LICENSE 声明与许可文件统一；
        - auto-wifi-learn COPYING 文本与 MIT 声明统一；
-       - board-info-learn/tools-learn 以及（未跳过 4.9 时）
+       - board-info-learn/tools-learn 以及（未跳过 6.4 时）
          cst-signing-tools-learn 的 licenses/GPL-2 文本内容合规整理；
        - learn-swupdate.sh 中 URL/版本号参数化；
        - fac-burn-learn 脚本 faild 拼写、双分区 check_rootfs 比较完善；
@@ -10076,7 +9396,7 @@ MYIR 的 myir-image-emmc.bb 在：
     #      其他机型没有该 override，SWUPDATE 保持空字符串；
     #   3) board-info-learn 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
     #      learn-swupdate.sh、learn-swupdate.service 等 OTA 运行时文件；
-    #      板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.10 配套设置。
+    #      板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.9 配套设置。
     SWUPDATE ?= ""
     SWUPDATE:mx9-nxp-bsp = "lua swupdate swupdate-www swupdate-progress swupdate-client swupdate-tools-ipc systemd-swusys json-c"
 
@@ -10148,7 +9468,7 @@ MYIR 的 myir-image-emmc.bb 在：
              imx93-11x11-lpddr4x-evk-learn 已包含 mx9-nxp-bsp；
            - board-info-learn 提供 /etc/swupdate.cfg、/etc/swu_public.pem、
              learn-swupdate.sh、learn-swupdate.service 等运行时文件；
-             板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.10 配套设置。
+             板上 A/B 分区和 U-Boot 环境需按 5.2.4/4.9 配套设置。
 
 #### 6.1.4 怎么验证
 
@@ -10562,15 +9882,670 @@ fac-burn-learn.service 创建命令：
     本节流程：复制 MYIR 烧录脚本并只改 MYD_NAME → 写 fac-burn-learn recipe/service → 安装 /root/mfgimage 产物 → 构建并上板验证。
 
 
-### 6.4 本章流程、验证与提交总结
+### 6.4 cst-signing-tools-learn.bb 与签名材料（可选）
+
+
+本节是**可选的安全启动签名配置**，只在需要生成 AHAB 签名镜像、或执行 6.5
+安全启动回归测试时才需要（6.5 默认关闭时不会调用 CST）。
+
+如果当前阶段先做无屏、非安全启动的最小系统，可以整体跳过本节：
+
+    - 不创建 meta-learn/recipes-bsp/cst-signing-tools/；
+    - 不复制 learn-crts-key.tar.gz、csf_*.txt、Release_Notes.txt 等材料；
+    - 不需要在 sources/meta-imx/.git/info/exclude 中添加 learn-crts-key.tar.gz；
+    - 不做 6.4.3 的 recipe 解析/unpack/cst --version 验证。
+
+跳过本节不会影响 kernel、U-Boot、rootfs、网络、存储、systemd 或基础启动：
+machine conf 中 secure-boot 行默认注释，UBOOT_SIGN_ENABLE=0、
+KERNEL_CONTAINER_TARGETS=0 时，即使保留 6.5 的 imx-boot_1.0.bbappend，
+其 cst 依赖和签名逻辑也都不会触发；若 6.5 也一并跳过，则使用官方
+imx-boot 默认非签名流程，同样不需要 CST。
+
+注意：
+    - 不要跳过 6.4 却开启 secure-boot：若创建了 6.5 的 imx-boot append，
+      UBOOT_SIGN_ENABLE=1 时会依赖 cst-signing-tools-learn:do_deploy 并检查
+      cst，缺少本节的 recipe/材料会导致构建失败；若 6.5 也没创建，则会
+      启用 CONFIG_AHAB_BOOT 并要求 os_cntr_signed*.bin，但普通 imx-boot
+      不会生成，构建或启动会失败；
+    - 后续需要 signed-flash.bin、os_cntr_signed*.bin 或执行 6.5 安全启动
+      回归测试时，先按本节补齐再开启 secure-boot；
+    - learn-crts-key.tar.gz 内含私钥和 key_pass.txt，跳过本节也能避免把
+      私钥材料带入工作区或误提交到仓库。
+
+
+#### 6.4.1 官方和 MYIR 怎么做
+
+
+官方 meta-imx/meta-freescale 中没有对应 recipe（CST 是 NXP 单独发布的
+签名工具）。MYIR 在 meta-myir-bsp/recipes-myir/cst-signing-tools 新增：
+    cst-signing-tools.bb
+    files/crts-key.tar.gz（含 keys/、crts/、linux64/ 与 key_pass.txt）
+    files/csf_boot_image.txt、csf_uboot_atf.txt、csf_linux_img.txt、
+          csf_linux_hdmi_img.txt、csf_linux_lvds_img.txt、csf_linux_rgb_img.txt
+    files/Release_Notes.txt、Software_Content_Register_CST.txt
+    files/licenses/GPL-2
+recipe 关键点：
+    SRC_URI 引入上述文件；S = "${WORKDIR}/crts-key"；
+    do_compile/do_install 设 noexec；
+    do_deploy 把 ${S}/keys、crts、linux64 和 ${THISDIR}/files/*.txt
+    部署到 ${DEPLOYDIR}/cst-signing/；
+    addtask deploy after do_unpack before do_build。
+
+为什么直接使用 MYIR 的 cst-signing-tools 材料：
+
+    1) 官方没有对应 recipe，也没有可直接套用的 i.MX93 AHAB CSF 模板：
+       - NXP 的 CST 是单独发布的工具包，不在 meta-imx/meta-freescale 中；
+       - 本地资料中：
+           ~/project/doc/nxp/AN14471.pdf
+               说明 CST 可用于 HAB/AHAB 签名、需要 PKI/证书/私钥/CMS，
+               但示例平台是 i.MX RT1170，不能当 i.MX93 模板；
+           ~/project/doc/nxp/AN14902.pdf
+               是 HAB4 CSF 规范，明确只覆盖 HAB 4.x，不能用于
+               MYIR 的 Target = AHAB 文件；
+           ~/project/doc/nxp/LF6.12.49_2.2.0-docs/RM00284_ELE_HSM_API.pdf
+               是 ELE HSM 运行时 API，不是 CST CLI/CSF 模板；
+       - MYIR 最终版（提交 922e0f02a3）已经放弃在线拉 cst-tools 现场生成
+         密钥，改为本地 crts-key.tar.gz + 本地 csf_*.txt；这是一套自包含、
+         离线、与 MYIR imx-boot 配方配套的材料，直接复用风险最低。
+
+    2) 材料逐项用途：
+       linux64/bin/cst
+           CST 4.0.1（Release_Notes.txt 标 June 2025），支持 HAB4/AHAB；
+           使用 -i 读 CSF 文本、-o 输出签名后的容器。同目录还有 srktool、
+           ahab_pki_tree、ahab_image_verifier、hab_csf_parser 等工具；
+           recipe 当前只调用 cst，其余保留供排查/后续换密钥使用。
+       crts/
+           公钥证书（SRK1..4 的 .pem/.der）、SRK_1_2_3_4_table.bin
+           （SRK table）、SRK_1_2_3_4_fuse.bin（SRK hash fuse 参考数据）。
+           csf_*.txt 里的 crts/... 相对路径就是指向这里。其中
+           SRK_1_2_3_4_fuse.bin 只是 MYIR 包内自带的参考文件，学习流程
+           只把它当作目录中的资料保留，不读取也不烧写。
+       keys/
+           私钥（与 crts/ 中证书配对）、key_pass.txt、PKI 生成脚本
+           （ahab_pki_tree.sh 等）。CST 签名时在本地读取私钥，私钥不会
+           写进签名镜像。
+       csf_*.txt
+           6 个 CSF 描述文件，字段含义和偏移解释见 6.5.3。
+       Release_Notes.txt、Software_Content_Register_CST.txt
+           证明工具包版本为 CST 4.0.1 及组件许可证来源；Release_Notes
+           提示预编译二进制按 Ubuntu 20.04 的 glibc 链接，较新构建机若
+           出现 GLIBC_2.xx not found，需要兼容 host 或自行重编译 CST。
+
+    3) 为什么 recipe 只做部署、不做编译/安装：
+       - cst 是预编译的 x86_64 工具，不需要交叉编译；构建阶段只把它和
+         证书/密钥/CSF 放到 ${DEPLOY_DIR_IMAGE}/cst-signing-learn，供
+         imx-boot 的 do_compile 调用；
+       - do_compile/do_install 设 noexec 且不打包进 rootfs，避免签名私钥
+         进入目标镜像；
+       - 与 MYIR 的差异只在构建适配：S 改为 ${UNPACKDIR}/crts-key、
+         do_deploy 从 ${UNPACKDIR} 取 txt、部署目录改 cst-signing-learn；
+         签名材料内容保持不变。
+
+    4) 为什么用 MYIR 的固定开发密钥而不是构建时重新生成：
+       - 现有 csf_*.txt 引用的 SRK table/证书/私钥是一套完整配对；
+         如果构建时随机生成密钥而不改 CSF 和签名流程，会与镜像内的
+         SRK table、crts 中的参考资料不一致；
+       - 首次同步目标是先把构建和签名流程打通，密钥轮换/量产 PKI 另章
+         说明，不要混在首次同步里，也不要在学习流程中触碰 fuse/OTP。
+
+安全边界（必须理解）：
+    - keys/ 和 key_pass.txt 是私钥材料，crts-key.tar.gz 已包含它们；
+      学习仓库里必须用 .git/info/exclude 隔离，不能推到公开远端；
+    - 这套 SRK/证书是 MYIR 参考材料，只适合学习/验证；本文学习流程
+      只在构建主机上生成签名镜像，不修改开发板 fuse/OTP。量产 PKI 替换
+      和可能的 fuse 配置另章单独说明，不在本文执行。
+
+#### 6.4.2 meta-learn 怎么做
+
+
+新增：
+    meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb
+    meta-learn/recipes-bsp/cst-signing-tools/files/
+        learn-crts-key.tar.gz（从 crts-key.tar.gz 改名，内部顶层目录仍 crts-key/）
+        csf_boot_image.txt
+        csf_uboot_atf.txt
+        csf_linux_img.txt
+        csf_linux_hdmi_img.txt
+        csf_linux_lvds_img.txt
+        csf_linux_rgb_img.txt
+        Release_Notes.txt
+        Software_Content_Register_CST.txt
+        licenses/GPL-2
+
+recipe 创建命令（复制执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools
+    cat > sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb <<'LEARN_EOF'
+    SUMMARY = "Learn CST signing tools and keys for i.MX AHAB"
+    LICENSE = "GPL-2.0-only"
+    LIC_FILES_CHKSUM = "file://${THISDIR}/files/licenses/GPL-2;md5=54859035e4a74627c5fc90dd17a62132"
+
+    inherit deploy
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SRC_URI = " \
+        file://learn-crts-key.tar.gz \
+        file://licenses/GPL-2;subdir=${BP} \
+        file://csf_boot_image.txt \
+        file://csf_uboot_atf.txt \
+        file://csf_linux_img.txt \
+        file://csf_linux_hdmi_img.txt \
+        file://csf_linux_lvds_img.txt \
+        file://csf_linux_rgb_img.txt \
+        file://Release_Notes.txt \
+        file://Software_Content_Register_CST.txt \
+    "
+
+    S = "${UNPACKDIR}/crts-key"
+
+    do_compile[noexec] = "1"
+    do_install[noexec] = "1"
+
+    do_deploy() {
+        install -d ${DEPLOYDIR}/cst-signing-learn
+        cp -r ${S}/keys ${DEPLOYDIR}/cst-signing-learn/
+        cp -r ${S}/crts ${DEPLOYDIR}/cst-signing-learn/
+        cp -r ${S}/linux64 ${DEPLOYDIR}/cst-signing-learn/
+        for f in ${UNPACKDIR}/*.txt; do
+            install -m 0644 "$f" ${DEPLOYDIR}/cst-signing-learn/
+        done
+    }
+
+    addtask deploy after do_unpack before do_build
+    LEARN_EOF
+
+相对 MYIR 的明确修正：
+    1) S 从 ${WORKDIR}/crts-key 改为 ${UNPACKDIR}/crts-key；
+       当前 walnascar 的 do_unpack 把本地文件解到 ${UNPACKDIR}
+       （默认 ${WORKDIR}/sources-unpack），继续用 ${WORKDIR}/crts-key
+       会找不到解压目录。
+    2) do_deploy 中 ${THISDIR}/files/*.txt 改为 ${UNPACKDIR}/*.txt；
+       安装任务只使用解包产物，不再直接读源目录。
+    3) 部署目录改名为 cst-signing-learn，与 imx-boot append 的
+       CST_SIGN_DIR="${DEPLOY_DIR_IMAGE}/cst-signing-learn" 一致。
+    4) 其余文件内容/文件名按 learn 命名规则：tar 包改名为
+       learn-crts-key.tar.gz，内部顶层目录保持 crts-key/（先验证
+       `tar tzf learn-crts-key.tar.gz | head` 顶层是 crts-key/）。
+
+操作步骤（从 MYIR 复制签名材料并按 learn 规则改名；除 tar 包文件名外
+其余文件内容不变）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/files/licenses
+    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files
+    dst=sources/meta-imx/meta-learn/recipes-bsp/cst-signing-tools/files
+    cp "$src/crts-key.tar.gz" "$dst/learn-crts-key.tar.gz"
+    cp "$src"/csf_*.txt "$src/Release_Notes.txt" \
+       "$src/Software_Content_Register_CST.txt" "$dst/"
+    cp "$src/licenses/GPL-2" "$dst/licenses/GPL-2"
+    tar tzf "$dst/learn-crts-key.tar.gz" | head -5
+    # 确认输出第一项是 crts-key/
+
+    私钥文件隔离（必须做，避免 push 到公开 fork）：
+        在 meta-imx 仓库根目录执行（后面提交也要在这里执行）：
+            cd ~/project/learn
+            cd sources/meta-imx
+            mkdir -p .git/info
+            echo 'meta-learn/recipes-bsp/cst-signing-tools/files/learn-crts-key.tar.gz' >> .git/info/exclude
+        该文件仍保留在工作区供 bitbake 使用，但 git status/add 会忽略它。
+        提交 cst 相关内容时只显式 add recipe、txt 和 license：
+            cd ~/project/learn
+            cd sources/meta-imx
+            git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
+                    meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
+                    meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
+        提交前执行 git status --short，确认列表中没有 learn-crts-key.tar.gz。
+
+#### 6.4.3 怎么验证
+
+
+    cd ~/project/learn
+    . setup-environment build-learn
+    bitbake-layers show-recipes | grep cst-signing-tools-learn
+    bitbake -c unpack -f cst-signing-tools-learn
+    ls tmp/work/*/cst-signing-tools-learn/*/sources-unpack/
+    bitbake cst-signing-tools-learn
+    find tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn -maxdepth 2
+    tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
+
+期望：unpack 目录下有 crts-key/ 以及 csf_*.txt；部署目录有
+cst-signing-learn/{keys,crts,linux64} 和 csf_*.txt 等文件；
+cst --version 输出包含 Code Signing Tool Version: 4.0.1。
+
+安全提醒：
+    - learn-crts-key.tar.gz 内含私钥和 key_pass.txt，只放在本地/内部
+      仓库，不要 push 到公开远端；量产必须使用自己的 PKI 重新生成
+      （量产另章说明）；
+    - LICENSE 声明（GPL-2.0-only）与文件 GPL-2 内容来自 MYIR 原样；
+      后续若要做合规清理，单独提交，不和首次同步混在一起。
+
+    本节流程：复制 MYIR 的 CST/密钥/证书/CSF 并改名部署 → 隔离私钥 tar 不进 git → 构建验证 cst 版本和部署目录；默认不执行任何 fuse/OTP 烧写。
+
+
+### 6.5 imx-boot_1.0.bbappend 与安全启动签名（可选）
+
+
+本节是**可选的安全启动签名配置**，与 6.4 配套使用，只在需要生成签名
+启动镜像、或执行 6.5.4 安全启动回归测试时才需要。
+
+如果当前阶段先做无屏、非安全启动的最小系统，可以整体跳过本节：
+
+    - 不创建 meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend；
+    - 不创建 meta-learn/recipes-bsp/imx-mkimage/files/csf_*.txt；
+    - 不做 6.5.4 的 bitbake -e imx-boot、默认关闭验证和安全启动回归测试；
+    - 6.6 中 6.5 相关的验证和提交项跳过。
+
+跳过本节不会影响 kernel、U-Boot、rootfs、网络、存储、systemd 或基础启动：
+官方 NXP 的 imx-boot_1.0.bb 仍会生成普通 flash.bin，没有本节的
+meta-learn append 时就是官方默认的非签名构建流程，不依赖
+cst-signing-tools-learn 或任何 CSF 文件。
+
+注意：
+    - 即使按 6.4、6.5 都跳过，也要保持 machine conf 中 secure-boot 行
+      注释（UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0）；不要开启
+      secure-boot，否则 U-Boot 会启用 CONFIG_AHAB_BOOT、镜像会要求
+      os_cntr_signed*.bin，但构建出的 imx-boot 并没有签名流程；
+    - 若只跳过 6.4 而保留本节 append，默认关闭时不会触发 cst 依赖和签名
+      逻辑，可保留作为后续签名准备（需按 6.4/6.5 一起补齐后再开启）；
+    - 后续需要 signed-flash.bin、os_cntr_signed*.bin 或执行 6.5.4 安全启动
+      回归测试时，先按 6.4 补齐 CST，再按本节补齐 imx-boot append/CSF，
+      然后开启 secure-boot。
+
+
+#### 6.5.1 官方怎么做
+
+
+官方文件：
+    learn/sources/meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bb
+官方已有 append：
+    learn/sources/meta-imx/meta-imx-bsp/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
+    （处理 mx8/mx8m 等的 M4/M33 demo 文件、do_compile:prepend/do_deploy:append）
+官方 recipe 的 do_compile 大致流程：
+    对每个 type in ${UBOOT_CONFIG}：
+        计算 UBOOT_CONFIG_EXTRA、UBOOT_DTB_NAME_EXTRA、UBOOT_NAME_EXTRA、
+             BOOT_CONFIG_MACHINE_EXTRA
+        对每个 target in ${IMXBOOT_TARGETS}：
+            compile_${SOC_FAMILY}    （mx93 时调用 compile_mx93，复制 DDR
+                                      firmware、SECO firmware、bl31.bin、
+                                      u-boot.bin、u-boot-spl.bin 到 BOOT_STAGING）
+            make SOC=${IMX_BOOT_SOC_TARGET} ... ${target}
+    cd ~/project/learn
+            cp ${BOOT_STAGING}/flash.bin ${S}/${BOOT_CONFIG_MACHINE_EXTRA}-${target}
+官方 do_deploy 把 ${S}/${BOOT_CONFIG_MACHINE_EXTRA}-${target} 安装到
+${DEPLOYDIR} 并创建 imx-boot 符号链接。官方默认不签名。
+
+#### 6.5.2 MYIR 怎么做
+
+
+MYIR 直接修改官方 imx-boot_1.0.bb（在原 do_compile 的 target 循环内插入
+大量签名代码），主要效果：
+    - do_compile[depends] 条件依赖 cst-signing-tools:do_deploy 和
+      virtual/kernel:do_deploy；
+    - UBOOT_SIGN_ENABLE=1 时，对 KERNEL_DEVICETREE 中每个 dtb：
+        复制 Image 到 BOOT_STAGING；把 dtb 复制成固定中间名
+        imx93-11x11-evk.dtb；make ... dtbs=imx93-11x11-evk.dtb flash_kernel；
+        把 flash.bin 重命名为 flash_os*.bin；在 BOOT_STAGING 里用 cst 按
+        csf_linux_*_img.txt 签名，输出到 ${S}/os_cntr_signed*.bin；
+    - 对每个 target：
+        第一次 make 生成 flash.bin；
+        若存在 u-boot-atf-container.img，用 csf_uboot_atf.txt 签它，mv 覆盖；
+        第二次 make 重建 flash.bin；
+        用 csf_boot_image.txt 签 flash.bin -> signed-flash.bin；
+    cd ~/project/learn
+        cp signed-flash.bin 覆盖为 ${S}/${BOOT_CONFIG_MACHINE_EXTRA}-${target}；
+    - do_deploy 在 UBOOT_SIGN_ENABLE=1 时把 ${S}/os_cntr_signed* 安装到
+      ${DEPLOYDIR}。
+MYIR 签名材料来自 recipes-myir/cst-signing-tools（部署目录 cst-signing）。
+
+MYIR 原逻辑的问题：
+    1) 直接用 `${MACHINE}` 推导 dtb 后缀：
+       suffix=${dtb_base#${MACHINE}}
+       当 MACHINE 改成新名字而 dtb basename 是 imx93-11x11-evk-learn... 时，
+       若两者不匹配，suffix 变成整段 basename，或所有 dtb 都落到同一个
+       os_cntr_signed.bin；必须改成用 KERNEL_DEVICETREE_BASENAME 推导。
+    2) cst 不存在时静默跳过签名，可能产出未签名镜像；learn 版本直接 bbfatal。
+    3) 在官方循环中间插入代码，难以维护；learn 版本改为 do_compile:append
+       后置处理，不改官方文件。
+
+#### 6.5.3 meta-learn 怎么做
+
+
+新增文件：
+    meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_boot_image.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_uboot_atf.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_img.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_hdmi_img.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_lvds_img.txt
+    meta-learn/recipes-bsp/imx-mkimage/files/csf_linux_rgb_img.txt
+为什么直接使用 MYIR 的 6 个 csf_*.txt：
+
+    1) 没有官方模板可用：
+       - 官方 meta-imx/meta-freescale 中没有 AHAB 签名 CSF 模板；
+       - ~/project/doc/nxp/AN14902.pdf 是 HAB4 CSF 定义，明确写着只覆盖
+         HAB 4.x；它讲的是 0xD4/0xBE/0xCA 等 HAB4 tag/命令、key slot、
+         SRK fuse 等，而 MYIR 的 CSF 是 [Header] Target = AHAB，字段和
+         容器格式不同，不能按 AN14902 改写；
+       - ~/project/doc/nxp/AN14471.pdf 讲 CST + HSM 做代码签名，确认 CST
+         支持 HAB/AHAB、依赖 PKI/证书/私钥/CMS 签名、私钥不能暴露；
+         它举的是 i.MX RT1170 的 HAB 例子，不是 i.MX93 AHAB CSF 模板；
+       - ~/project/doc/nxp/LF6.12.49_2.2.0-docs/RM00284_ELE_HSM_API.pdf
+         是 ELE HSM 运行时 API，不是 CST 命令行或 CSF 文件格式文档；
+       - 所以本地资料中没有可以直接替代 MYIR csf_*.txt 的 i.MX93 AHAB
+         官方模板。MYIR 的 6 个文件与 MYIR 的 imx-mkimage/U-Boot 流程
+         配套，MYIR 的 imx-boot 配方就是按这些文件名和 Offsets 调 CST；
+    2) 直接沿用、内容不改，是为了保持与 imx-mkimage 生成的容器完全匹配：
+       CSF 里的 File/Offsets 是二进制层面的约定，偏移或容器头位置猜错
+       一个值就会导致签名写错位置或安全启动验签失败；
+    3) 我们的适配只放在 bbappend 层：改 dtb 后缀推导、产物名、路径、
+       cst 缺失报错等；不改 CSF 里的 Target/Version/Source/Offsets，
+       也不自己编造 AHAB 字段。
+
+复制命令（内容不变；cst-signing-tools-learn 也会部署同样的文件到
+${DEPLOY_DIR_IMAGE}/cst-signing-learn/）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files
+    cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/cst-signing-tools/files/csf_*.txt \
+       sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/files/
+
+6 个 CSF 文件逐项解释（为什么这样写）：
+
+    6 个文件的开头都相同：
+        [Header]
+        Target = AHAB
+        Version = 1.0
+
+        [Install SRK]
+        File = "crts/SRK_1_2_3_4_table.bin"
+        Source = "crts/SRK1_sha384_secp384r1_v3_usr_crt.pem"
+        Source index = 0
+        Source set = OEM
+        Revocations = 0x0
+
+    字段/段落                 值                                  作用与原因
+    ------------------------- ----------------------------------- ----------------------------------------------
+    [Header] Target           AHAB                                i.MX93 走 AHAB/ELE 启动；CST 4.0.1
+                                                                  用 AHAB 语法签容器，不能用
+                                                                  AN14902 的 HAB4 命令
+    [Header] Version          1.0                                 MYIR 的 CST 4.0.1 示例格式统一为
+                                                                  AHAB CSF 1.0，且 MYIR 没有启用
+                                                                  容器 v2 的新 flags；照抄即可，
+                                                                  不要自行改版本
+    [Install SRK] File        crts/SRK_1_2_3_4_table.bin          srktool 用 4 个 SRK 证书生成的
+                                                                  SRK table；芯片用其中公钥验证
+                                                                  签名，并与 crts/ 中的
+                                                                  SRK_1_2_3_4_fuse.bin 对应
+                                                                  （学习流程只用该文件做对照，
+                                                                  不执行 fuse/OTP 烧写）
+    [Install SRK] Source      crts/SRK1_sha384_secp384r1_v3_usr_crt.pem
+                                                                  指定用哪把 SRK 公钥证书验证；
+                                                                  CST 在本地用 keys/ 中配对私钥
+                                                                  生成 CMS 签名
+    Source index               0                                   选 SRK table 中第 1 个 SRK
+                                                                  （0..3），必须与 Source 对应
+    Source set                 OEM                                 CSF 声明使用 OEM 信任集（客户
+                                                                  自己的 SRK），不是 NXP 出厂
+                                                                  密钥集；学习流程只生成签名，
+                                                                  不烧写 fuse/OTP
+    Revocations                0x0                                 不吊销任何 SRK；4 个 bit 对应
+                                                                  SRK1..4，只有确实要吊销某把
+                                                                  SRK 时才改
+    [Authenticate Data] File   flash.bin                           SPL/U-Boot 顶层启动容器
+                               flash_os.bin（及 hdmi/lvds/rgb）    对应 DTB 的 Linux kernel+DTB 容器
+                               u-boot-atf-container.img            ATF/U-Boot 中间容器
+    Offsets                    0x400 0x490（boot）                 来自 imx-mkimage 打印的第一个
+                                                                  “CST: CONTAINER ...” 偏移和第二个
+                                                                  “Signature Block: offset” 偏移；
+                                                                  boot 容器在 imx-boot 文件中从
+                                                                  0x400 开始
+                               0x0 0x110（kernel）                 内核容器从文件 0 开始，头部+镜像
+                                                                  数组布局对应签名块在 0x110
+                               0x0 0x190（uboot-atf）              ATF/U-Boot 容器从 0 开始，容器布局
+                                                                  对应签名块在 0x190
+
+    为什么 boot 签名要分两步：
+        - imx-mkimage 先做出 flash.bin（顶层 SPL 容器），再通过
+          append_container 把 u-boot-atf-container.img 追加到后面；
+        - u-boot-atf-container.img 是独立容器，必须先用
+          csf_uboot_atf.txt 签名并替换原中间文件；
+        - 重新追加后再用 csf_boot_image.txt 签最终 flash.bin，得到
+          signed-flash.bin；
+        - 只签其中一个会导致另一个容器没有有效签名，安全启动链不完整。
+
+    为什么 Linux 内核也要签：
+        - secure-boot 打开后，machine 的 SECURE_BOOT_FILES 把
+          os_cntr_signed*.bin 加入 IMAGE_BOOT_FILES；
+        - U-Boot 打开 CONFIG_AHAB_BOOT 后，启动 Linux 前会校验这些 AHAB
+          容器；每个 DTB（基础/hdmi/lvds/rgb）对应一个容器和一个 CSF。
+
+    运行 CST 时的路径为什么这样安排：
+        - CSF 里写的是相对路径 crts/... 和 File = flash.bin；
+        - 所以 bbappend 在 BOOT_STAGING 中创建
+          keys -> cst-signing-learn/keys、crts -> cst-signing-learn/crts
+          两个符号链接，并先 cd BOOT_STAGING 再执行 cst；这样既不用把
+          私钥复制进 staging，也能让相对路径生效；
+        - cst -i <csf> -o <输出> 读取 CSF 和 File 指定的容器，用 keys/
+          中的私钥签名，把签名块写入输出文件；输入容器本身不被覆盖。
+
+    密钥/证书目录的作用与边界：
+        - crts/ 放公钥证书、SRK table、SRK fuse bin；keys/ 放私钥、
+          key_pass.txt 和生成脚本；CST 本地签名两者都需要；
+        - keys/ crts/ linux64/ 只部署到 ${DEPLOY_DIR_IMAGE}/cst-signing-learn，
+          供 imx-boot 在构建期签名使用；recipe 不 do_install，不会进 rootfs；
+        - 这些是 MYIR 提供的开发/学习密钥；Source set = OEM 只是 CSF
+          中声明的信任集，并不表示已经做任何 fuse 配置。本文学习流程
+          不执行、也不提供任何 fuse/OTP 烧写操作，只生成签名镜像；
+          量产密钥替换和 fuse 配置另章单独说明。
+
+bbappend 创建命令（复制执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage
+    cat > sources/meta-imx/meta-learn/recipes-bsp/imx-mkimage/imx-boot_1.0.bbappend <<'LEARN_EOF'
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+    SRC_URI += " \
+        file://csf_boot_image.txt \
+        file://csf_uboot_atf.txt \
+        file://csf_linux_img.txt \
+        file://csf_linux_hdmi_img.txt \
+        file://csf_linux_lvds_img.txt \
+        file://csf_linux_rgb_img.txt \
+    "
+
+    CST_SIGN_DIR = "${DEPLOY_DIR_IMAGE}/cst-signing-learn"
+
+    do_compile[depends] += "${@bb.utils.contains('UBOOT_SIGN_ENABLE', '1', 'cst-signing-tools-learn:do_deploy', '', d)}"
+    do_compile[depends] += "${@bb.utils.contains('KERNEL_CONTAINER_TARGETS', '1', 'virtual/kernel:do_deploy', '', d)}"
+
+    do_compile:append() {
+        if [ "${UBOOT_SIGN_ENABLE}" != "1" ]; then
+            return 0
+        fi
+        if [ ! -x "${CST_SIGN_DIR}/linux64/bin/cst" ]; then
+            bbfatal "cst not found in ${CST_SIGN_DIR}"
+        fi
+
+        CST="${CST_SIGN_DIR}/linux64/bin/cst"
+        ln -sfn "${CST_SIGN_DIR}/keys" "${BOOT_STAGING}/keys"
+        ln -sfn "${CST_SIGN_DIR}/crts" "${BOOT_STAGING}/crts"
+
+        # 1) kernel container: 每个 dtb 生成一个 os_cntr_signed*.bin
+        cp "${DEPLOY_DIR_IMAGE}/Image" "${BOOT_STAGING}/Image"
+        for dtb in ${KERNEL_DEVICETREE}; do
+            dtb_name=$(basename "$dtb")
+            dtb_base=$(basename "$dtb" .dtb)
+            if [ "$dtb_base" = "${KERNEL_DEVICETREE_BASENAME}" ]; then
+                suffix=""
+            else
+                suffix=$(printf '%s' "$dtb_base" | sed "s/^${KERNEL_DEVICETREE_BASENAME}-//")
+                if [ "$suffix" = "$dtb_base" ]; then
+                    bbfatal "unexpected dtb basename: $dtb_base"
+                fi
+            fi
+            if [ -z "$suffix" ]; then
+                outname="flash_os.bin"
+                signedname="os_cntr_signed.bin"
+                csfname="csf_linux_img.txt"
+            else
+                outname="flash_os_$suffix.bin"
+                signedname="os_cntr_signed_$suffix.bin"
+                csfname=$(printf 'csf_linux_%s_img.txt' "$suffix")
+            fi
+
+            cd "${S}"
+            cp "${DEPLOY_DIR_IMAGE}/$dtb_name" "${BOOT_STAGING}/imx93-11x11-evk.dtb"
+            make SOC=${IMX_BOOT_SOC_TARGET} ${REV_OPTION} ${MKIMAGE_EXTRA_ARGS} \
+                dtbs=imx93-11x11-evk.dtb KERNEL_DTB=imx93-11x11-evk.dtb flash_kernel
+            mv "${BOOT_STAGING}/flash.bin" "${BOOT_STAGING}/$outname"
+            (
+                cd "${BOOT_STAGING}"
+                "$CST" -i "${CST_SIGN_DIR}/$csfname" -o "${S}/$signedname"
+            )
+        done
+
+        # 2) bootloader container + final flash.bin
+        for type in ${UBOOT_CONFIG}; do
+            for target in ${IMXBOOT_TARGETS}; do
+                # 等价于官方 compile_mx93 的 staging 准备
+                for ddr in ${DDR_FIRMWARE_NAME}; do
+                    cp "${DEPLOY_DIR_IMAGE}/$ddr" "${BOOT_STAGING}/"
+                done
+                cp "${DEPLOY_DIR_IMAGE}/${SECO_FIRMWARE_NAME}" "${BOOT_STAGING}/"
+                cp "${DEPLOY_DIR_IMAGE}/${ATF_MACHINE_NAME}" "${BOOT_STAGING}/bl31.bin"
+                cp "${DEPLOY_DIR_IMAGE}/u-boot-${MACHINE}.bin-$type" "${BOOT_STAGING}/u-boot.bin"
+                if [ -e "${DEPLOY_DIR_IMAGE}/u-boot-spl.bin-${MACHINE}-$type" ]; then
+                    cp "${DEPLOY_DIR_IMAGE}/u-boot-spl.bin-${MACHINE}-$type" \
+                        "${BOOT_STAGING}/u-boot-spl.bin"
+                fi
+                if [ -e "${DEPLOY_DIR_IMAGE}/tee.bin" ]; then
+                    cp "${DEPLOY_DIR_IMAGE}/tee.bin" "${BOOT_STAGING}/"
+                fi
+
+                cd "${S}"
+                make SOC=${IMX_BOOT_SOC_TARGET} ${REV_OPTION} ${MKIMAGE_EXTRA_ARGS} \
+                    dtbs=${UBOOT_DTB_NAME} $target
+                if [ -f "${BOOT_STAGING}/u-boot-atf-container.img" ]; then
+                    (
+                        cd "${BOOT_STAGING}"
+                        "$CST" -i "${CST_SIGN_DIR}/csf_uboot_atf.txt" \
+                            -o signed-u-boot-atf-container.img
+                        mv signed-u-boot-atf-container.img u-boot-atf-container.img
+                    )
+                    cd "${S}"
+                    make SOC=${IMX_BOOT_SOC_TARGET} ${REV_OPTION} ${MKIMAGE_EXTRA_ARGS} \
+                        dtbs=${UBOOT_DTB_NAME} $target
+                fi
+                (
+                    cd "${BOOT_STAGING}"
+                    "$CST" -i "${CST_SIGN_DIR}/csf_boot_image.txt" -o signed-flash.bin
+                    cp signed-flash.bin \
+                        "${S}/imx-boot-${MACHINE}-$type.bin-$target"
+                )
+            done
+        done
+    }
+
+    do_deploy:append() {
+        if [ "${UBOOT_SIGN_ENABLE}" = "1" ]; then
+            install -m 0644 ${S}/os_cntr_signed*.bin ${DEPLOYDIR}/
+        fi
+    }
+    LEARN_EOF
+
+关键说明：
+    1) 为什么不用 `${MACHINE}` 推 suffix：
+       DTB basename 的基础部分是 KERNEL_DEVICETREE_BASENAME
+       （imx93-11x11-evk-learn），而不是 MACHINE
+       （imx93-11x11-lpddr4x-evk-learn）。用 KERNEL_DEVICETREE_BASENAME
+       比较：等于它 -> 基础 os_cntr_signed.bin；等于它加 "-hdmi" ->
+       suffix=hdmi -> os_cntr_signed_hdmi.bin。其他 basename 直接 bbfatal。
+    2) 固定中间名 imx93-11x11-evk.dtb：
+       这是 imx-mkimage 的 iMX93/soc.mak 里 KERNEL_DTB 的默认值，只作为
+       输入给 flash_kernel 的临时名字，不是最终产物契约；最终产物名仍是
+       os_cntr_signed*.bin（NXP AHAB 容器约定）和
+       imx-boot-${MACHINE}-${type}.bin-${target}。CSF 模板里的
+       File = "flash_os*.bin"/"flash.bin"/"u-boot-atf-container.img" 是
+       相对 BOOT_STAGING 的名字，不能改。
+    3) 为什么在 do_compile:append 里做而不能直接调用官方中间变量：
+       官方 do_compile 结束后 BOOT_STAGING 只保留最后一次循环的文件；
+       所以脚本按官方 compile_mx93 的内容重新复制一遍 staging 输入
+       （DDR、SECO、ATF、u-boot、spl、tee），保证每个 type/target 都基于
+       当前配置构建。
+    4) cst 缺失直接 bbfatal：避免 secure-boot 打开时悄悄产出未签名镜像。
+    5) 默认关闭/可跳过：machine conf 中 secure-boot 行保持注释，
+       UBOOT_SIGN_ENABLE=0 时 do_compile:append 立即 return，不依赖 cst；
+       do_deploy:append 也不安装 os_cntr_signed*.bin。当前阶段可整体跳过
+       本节（不创建以下 append/csf 文件），官方 imx-boot 仍生成普通
+       flash.bin；若保留本节 append，只要不开启 secure-boot 也不会触发 cst
+       依赖。执行 6.5.4 安全启动回归测试前必须先补齐 6.4 和本节。
+    6) 签名私钥只在 DEPLOY_DIR_IMAGE/cst-signing-learn 用于构建机签名，
+       不会被打包进 rootfs；learn-crts-key.tar.gz 含私钥，绝不能推到公开
+       远端，量产必须换自己的 PKI（量产另章说明）。
+    7) 代码里 ${VAR} 是 BitBake 变量（解析配方时替换，如 ${S}、
+       ${KERNEL_DEVICETREE}），$var 是 shell 变量（运行时使用，如
+       $dtb、$type、$suffix）；照抄时不要把两类变量写混。
+
+#### 6.5.4 怎么验证
+
+
+以下验证仅在本节未跳过、已创建 meta-learn 的 imx-boot append 时执行；
+跳过 6.5 时不执行任何一项（官方 imx-boot 默认构建仍可正常工作）。
+
+默认关闭状态（不需要先完成 6.4）：
+    cd ~/project/learn
+    . setup-environment build-learn
+    bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
+    bitbake imx-boot
+    ls -ld tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/ 2>&1
+    ls tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin 2>&1
+
+期望：UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0；
+跳过 6.4 时 cst-signing-learn 目录不存在，但不影响 bitbake imx-boot 和
+非签名启动镜像；若已按 6.4 创建 recipe，则该目录存在（包含
+keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不存在
+（因为未签名的默认构建不部署）。
+
+安全启动回归测试（测试完必须恢复；需先完成 6.4 和 6.5）：
+    该测试只改 local.conf 和构建产物，不修改开发板 fuse/OTP；不要执行
+    任何 fuse/OTP 烧写命令。
+    1) 在 build-learn/conf/local.conf 临时加入：
+           DISTRO_FEATURES:append = " secure-boot"
+    2) 执行：
+           cd ~/project/learn
+           . setup-environment build-learn
+           bitbake -c cleansstate imx-boot u-boot-imx cst-signing-tools-learn virtual/kernel
+           bitbake imx-boot
+           ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/os_cntr_signed*.bin
+           ls -l tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/imx-boot
+    3) 期望生成 4 个文件：
+           os_cntr_signed.bin
+           os_cntr_signed_hdmi.bin
+           os_cntr_signed_lvds.bin
+           os_cntr_signed_rgb.bin
+       以及 3 个 target 的签名 imx-boot-${MACHINE}-sd_2g.bin-flash_singleboot*
+       文件（imx-boot 符号链接指向第一 target）。
+    4) 删除 local.conf 中那行，执行 bitbake -c cleansstate 相关 recipe 后
+       重新正常构建；确认 bitbake -e 里 UBOOT_SIGN_ENABLE 恢复 0。
+
+    本节流程：复制 6 个 CSF → 在 do_compile:append 中按 DTB 后缀签 kernel container、签 u-boot-atf 中间容器、再签最终 flash.bin；默认关闭，测试只构建签名镜像。
+
+
+### 6.6 本章流程、验证与提交总结
 
 
     本章流程：
         6.1 core-image-learn 主镜像
         → 6.2 core-image-burn-learn 烧录镜像
-        → 6.3 fac-burn-learn 烧录脚本/服务。
+        → 6.3 fac-burn-learn 烧录脚本/服务
+        → 6.4 cst-signing-tools-learn（可选，非安全启动可跳过）
+        → 6.5 imx-boot 安全启动签名（可选，非安全启动可跳过；
+                回归测试需先完成 6.4）。
         本章完成阶段 5 的镜像 recipe，以及阶段 6 的完整镜像构建、SWUpdate
-        配置落盘和 factory burn 验证。
+        配置落盘和 factory burn 验证；6.4/6.5 为可选安全启动签名操作，
+        默认 secure-boot 关闭，不执行 fuse/OTP 烧写。
 
     本章验证：
         cd ~/project/learn
@@ -10600,13 +10575,45 @@ fac-burn-learn.service 创建命令：
         fac-burn-learn 安装成功，BURN_SCRIPT 指向
         burn_emmc_imx93-11x11-lpddr4x-evk-learn.sh（默认单分区）。
 
+    可选安全启动验证（仅未跳过 6.4/6.5 时执行）：
+        CST（6.4，可选）：
+        仅当未跳过 6.4 时执行：
+        bitbake cst-signing-tools-learn
+        tmp/deploy/images/imx93-11x11-lpddr4x-evk-learn/cst-signing-learn/linux64/bin/cst --version
+        期望：cst --version 输出 Code Signing Tool Version: 4.0.1。
+        跳过 6.4 时不执行本项。
+
+        imx-boot 签名（6.5，可选）：
+        仅当未跳过 6.5 时执行默认关闭验证：
+        bitbake -e imx-boot | grep -E '^UBOOT_SIGN_ENABLE=|^KERNEL_CONTAINER_TARGETS=|^CST_SIGN_DIR='
+        bitbake imx-boot
+        期望：UBOOT_SIGN_ENABLE=0、KERNEL_CONTAINER_TARGETS=0；无 os_cntr_signed*.bin。
+        安全启动回归测试（测试完必须恢复；需先完成 6.4 和 6.5）：
+        只改 build-learn/conf/local.conf 和构建产物，不修改开发板 fuse/OTP；
+        不要执行任何 fuse/OTP 烧写命令。
+        临时加 DISTRO_FEATURES:append = " secure-boot"，cleansstate 相关 recipe 后
+        bitbake imx-boot，期望生成 4 个 os_cntr_signed*.bin 和 3 个签名
+        imx-boot-${MACHINE}-sd_2g.bin-flash_singleboot*；测试完删除该行并
+        cleansstate 恢复，确认 UBOOT_SIGN_ENABLE 回到 0。
+        跳过 6.5 时不执行本项；官方 imx-boot 默认非签名构建不依赖本节。
+
     提交：
         cd ~/project/learn/sources/meta-imx
         git add meta-learn/recipes-fsl/images
         git commit -m "learn: add core-image-learn and core-image-burn-learn"
         git add meta-learn/recipes-bsp/fac-burn
         git commit -m "learn: add factory burn learn recipe and service"
+        # 可选：只有未跳过 6.4 时才提交 CST recipe/材料（私钥 tar 不能提交/推送）：
+        # git add meta-learn/recipes-bsp/cst-signing-tools/cst-signing-tools-learn.bb \
+        #         meta-learn/recipes-bsp/cst-signing-tools/files/*.txt \
+        #         meta-learn/recipes-bsp/cst-signing-tools/files/licenses/GPL-2
+        # git commit -m "learn: add cst signing tools recipe"
+        # 可选：只有未跳过 6.5 时才提交 imx-boot 签名 append 和 csf 文件：
+        # git add meta-learn/recipes-bsp/imx-mkimage
+        # git commit -m "learn: add imx-boot signing append with KERNEL_DEVICETREE_BASENAME suffix"
         # 每次 commit 后 git push -u fourworld_dev walnascar-6.12.49-2.2.0-learn
+        # 可选：未跳过 6.4 时，learn-crts-key.tar.gz 必须先按 6.4.2 用
+        # .git/info/exclude 忽略，不能提交/推送。
 
     下一章：
         第 7 章做零修改验收、全量验证、官方升级/rebase 和最终提交顺序；
@@ -11352,7 +11359,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         git -C ~/project/learn/sources/meta-imx ls-files | grep learn-crts-key
         git -C ~/project/learn/sources/meta-imx status --short | grep learn-crts-key
     处理：
-        - 尚未 push：按 4.9.2 把它加入 .git/info/exclude，执行
+        - 尚未 push：按 6.4.2 把它加入 .git/info/exclude，执行
           `git rm --cached meta-learn/recipes-bsp/cst-signing-tools/files/learn-crts-key.tar.gz`，
           重新提交；确认 git status 不再显示它；
         - 已经 push：视为私钥泄露，立即更换/重新生成签名密钥（PKI），
@@ -11390,9 +11397,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] systemd-config-learn、udev mount.sh、busybox 配置已验证；
         psplash 自定义 logo（启用 4.6 时）已验证，未使用 MYIR 品牌素材
     [ ] swupdate defconfig 覆盖和 /etc/swupdate.cfg、/etc/swu_public.pem 已核对
-    [ ] （可选，仅安全启动；跳过 4.11 时不检查）imx-boot 签名 append 默认关闭；
+    [ ] （可选，仅安全启动；跳过 6.5 时不检查）imx-boot 签名 append 默认关闭；
         未跳过时开启测试可生成 4 个 os_cntr_signed*.bin，cst 缺失会 bbfatal
-    [ ] （可选，仅安全启动；跳过 4.9 时不检查）cst-signing-tools-learn 部署到
+    [ ] （可选，仅安全启动；跳过 6.4 时不检查）cst-signing-tools-learn 部署到
         cst-signing-learn，S=UNPACKDIR/crts-key；启用时 learn-crts-key.tar.gz
         已用 .git/info/exclude 忽略，未进入 git 提交
     [ ] 私有 recipe 全部按 -learn 命名，files/ 布局和安装路径一致
