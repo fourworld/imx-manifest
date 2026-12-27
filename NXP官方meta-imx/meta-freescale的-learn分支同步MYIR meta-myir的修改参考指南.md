@@ -5154,6 +5154,10 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
                 -----------  -----  --------------------------------------------------------
                 第 7 行      修改   -obj-y += imx93_evk.o
                                     +obj-y += imx93_evk_learn.o
+                第 8 行后    新增   正式 U-Boot 链接 NXP 公共 mmc 对象：
+                                    ifndef CONFIG_XPL_BUILD
+                                    obj-y += ../../freescale/common/mmc.o
+                                    endif
                 第 11~15 行  修改   在 NXP 原 ECC/IMX93_EVK_LPDDR4X 条件块每行前加 #
                                     （用 # 注释保留，效果与删除等价）
                 第 15 行后   新增   按 LMX9X_LEARN_LPDDR4X_1G/2G 选择 timing 对象：
@@ -5166,12 +5170,16 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
 
             --- board/freescale/imx93_evk/Makefile
             +++ board/learn/imx93_evk_learn/Makefile
-            @@ -4,13 +4,15 @@
+            @@ -4,13 +4,19 @@
              # SPDX-License-Identifier:      GPL-2.0+
              #
 
             -obj-y += imx93_evk.o
             +obj-y += imx93_evk_learn.o
+            +
+            +ifndef CONFIG_XPL_BUILD
+            +obj-y += ../../freescale/common/mmc.o
+            +endif
 
              ifdef CONFIG_XPL_BUILD
              obj-y += spl.o
@@ -5188,6 +5196,14 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_1G) += lpddr4x_timing_1g.o lpddr4x_timing_1866mts_1g.o
             +obj-$(CONFIG_LMX9X_LEARN_LPDDR4X_2G) += lpddr4x_timing_2g.o lpddr4x_timing_1866mts_2g.o
              endif
+
+            说明：SYS_VENDOR 从 freescale 改为 learn 后，顶层 Makefile 不会再
+            自动编译 board/freescale/common/mmc.c，必须显式链接
+            board/freescale/common/mmc.o（路径为
+            ../../freescale/common/mmc.o）；否则 U-Boot 链接阶段会报
+            board_late_mmc_env_init 和 mmc_map_to_kernel_blk 未定义。
+            SPL 不使用这两个符号，因此用 ifndef CONFIG_XPL_BUILD 只在正式
+            U-Boot 中链接。
 
 ###### 4.2.3.5.8 board/learn/imx93_evk_learn/imx93_evk_learn.c
 
@@ -6212,7 +6228,7 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
                 24fae6971f1bb32989e9c170ec7276f43368954927a6999c4fdcb3023cbb64d2  board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_1g.c
                 7aec5c3503bcc334a1f96ec7a84cce5edc308640f10419432efee3274c5d13d5  board/learn/imx93_evk_learn/lpddr4x_timing_2g.c
                 594e2dcaf191c40b97ba755a3c662c14b07e61b99b08731c49b4debe08cfc0bf  board/learn/imx93_evk_learn/lpddr4x_timing_1866mts_2g.c
-                a33890e51c3d17846473abf09c45ff69706369eddabd3e0e80d3d21410c71674  board/learn/imx93_evk_learn/Makefile
+                814094092131e8af2e92b7d3023a7aeada9e9bbc7c4b80b2e814c23ba42a7343  board/learn/imx93_evk_learn/Makefile
                 105599416d7cec2372fe46f08c73d8a00450ee134dc33f8c4c1876fc8c59f257  board/learn/imx93_evk_learn/imx93_evk_learn.c
                 76f1a06190b1b85ef0bdb3d7c6969f539c5e55434e9cdaa00ffe6be4990869f5  board/learn/imx93_evk_learn/imx93_evk_learn.env
                 37408ef7bd687c5a1dab654476394a3ea2d250a87e0d03de16e50ae2578b970c  board/learn/imx93_evk_learn/spl.c
