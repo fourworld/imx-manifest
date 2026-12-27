@@ -299,6 +299,8 @@ recipe/bbappend/layer 会看不懂。
                                     myir-image-burn.bb（参照其包集合）
     systemd-config-learn.bb        poky systemd 的 drop-in 配置机制 /
                                     官方 systemd_%.bbappend（参考其改动点）
+    psplash_git.bbappend           poky psplash_git.bb 的 SPLASH_IMAGES 机制；
+                                    logo 使用用户自有素材，不复制 MYIR 素材
     optee-examples-learn_4.4.0.bb  meta-arm/recipes-security/optee/
                                     optee-examples_4.4.0.bb + optee-examples.inc
                                     + MYIR optee-examples_4.8.0.bb
@@ -312,9 +314,9 @@ recipe/bbappend/layer 会看不懂。
       都是直接复制官方/meta-skeleton/poky/meta-swupdate-imx 模板后再做修改，
       正文分别给出改动表和最小 unified diff；
     - 没有官方模板、但能查到公开上游文档/源码的（如 4.3 libubootenv 直接
-      使用上游 CMake 变量，4.6 psplash patch 依据上游源码生成），按上游文档
-      写明参考来源；
-    - 没有官方模板、只能参考 MYIR 参考文件的（如 4.6 logo 素材、4.11 公钥、
+      使用上游 CMake 变量，4.6 自定义 logo 素材由用户提供、可选背景色 patch
+      按上游 psplash-colors.h 生成），按上游文档写明参考来源；
+    - 没有官方模板、只能参考 MYIR 参考文件的（如 4.11 公钥、
       4.12 csf 模板、6.3 烧录脚本、5.2 私有脚本等）会明确标注原因，并给出
       改动表/diff，不盲目整目录复制；
     - 纯新增的小配方/配置文件没有母本，保留完整的 heredoc 创建命令；
@@ -572,7 +574,8 @@ recipe/bbappend/layer 会看不懂。
                 psplash_git.bbappend
                 files/
                     learn_logo.png
-                    0001-learn-set-psplash-background-black.patch
+                    # 可选：自定义背景色时新增
+                    # 0001-learn-set-psplash-background-black.patch
             busybox/
                 busybox_%.bbappend
                 files/
@@ -722,8 +725,9 @@ recipe/bbappend/layer 会看不懂。
     5) core-image-learn 和 core-image-burn-learn 可以成功构建；
     6) bitbake -e 中官方 recipe 的变量被 meta-learn 层正确扩展；
     7) 功能上等价于 MYIR 的有效修改（看门狗、NTP、触摸屏、udev 过滤、
-       psplash、udhcpc metric、libubootenv、SWUpdate、安全启动（默认关）、
-       烧录、私有工具）。
+       udhcpc metric、libubootenv、SWUpdate、安全启动（默认关）、
+       烧录、私有工具）；psplash 仅保留可选的自定义 logo 教程，
+       不复制 MYIR 品牌素材。
 
 
 ## 二、工作区准备（hub 前期 → learn 唯一工作区）与 meta-learn 接入
@@ -2334,8 +2338,9 @@ meta-imx-sdk/recipes-fsl/packagegroup/        meta-myir-bsp 新增 append 移除
 meta-imx-bsp/recipes-core/udev/               新增 append + 同名 mount.sh        recipes-core/udev/
   udev-extraconf_%.bbappend                   （优先级覆盖 poky）               udev-extraconf_%.bbappend
                                                                                  udev-extraconf/mount.sh
-meta-imx-bsp/recipes-core/psplash/            新增 logo + 黑色背景 patch         recipes-core/psplash/
-  psplash_git.bbappend                                                          psplash_git.bbappend + files/logo+patch
+meta-imx-bsp/recipes-core/psplash/            官方 append 提供 imx.conf 等；   recipes-core/psplash/
+  psplash_git.bbappend                          learn 只加自定义 logo（可选背景色 psplash_git.bbappend + files/learn_logo.png
+                                                patch，不复用 MYIR 素材）         （可选背景色 patch）
 meta-imx-bsp/recipes-core/busybox/            放一个同名 simple.script 覆盖      recipes-core/busybox/
   busybox_%.bbappend                          poky 的 simple.script              busybox_%.bbappend + files/simple-learn.script
 meta-swupdate-imx/recipes-support/swupdate/   同名覆盖 defconfig/swupdate.cfg/  recipes-support/swupdate/
@@ -6821,21 +6826,23 @@ unpack 后的 mount.sh 中 grep 到函数定义和 ACTION=add 调用；构建成
     本节流程：复制 poky mount.sh → 按改动表加入双分区过滤 → 通过同名 append 替换安装文件 → unpack/rootfs 验证。
 
 
-### 4.6 psplash_git.bbappend、logo 和背景 patch
+### 4.6 psplash_git.bbappend 与自定义启动 logo
 
 
-本节是**可选的屏幕显示美化配置**，只有在系统需要屏幕输出并希望在启动阶段显示
-自定义启动 logo/黑色背景时才需要执行（通常与 4.1.5 显示驱动配合使用）。
+本节是**可选的屏幕显示配置**，只有在系统需要屏幕输出并希望把启动 logo
+替换成自己的图片时才需要执行（通常与 4.1.5 显示驱动配合使用）。
+本节使用你自己的、有合法授权的 PNG 素材，不复制第三方品牌 logo 或 patch。
 
 如果当前阶段没有使用屏幕显示，或者先做无界面最小系统，可以整体跳过本节：
 
     - 不创建 meta-learn/recipes-core/psplash/psplash_git.bbappend；
-    - 不创建 learn_logo.png 和背景 patch；
+    - 不创建 learn_logo.png；
+    - 不创建可选的背景色 patch；
     - 不做 4.6.4 的 psplash 配置验证。
 
 跳过本节不会影响 kernel、U-Boot、网络、存储、systemd 或基础 rootfs 启动。
 官方 imx-image-core 镜像本身仍包含 splash 特性；跳过本节只是保持官方/默认
-psplash 行为，不修改 logo 和背景色。后续需要屏幕显示时，再按本节补上即可。
+psplash 行为，不修改默认 logo 和背景色。后续需要屏幕显示时，再按本节补上。
 
 
 #### 4.6.1 官方怎么做
@@ -6851,103 +6858,35 @@ psplash 行为，不修改 logo 和背景色。后续需要屏幕显示时，再
     do_install:append:imx-generic-bsp() { ...安装 imx.conf 到 systemd drop-in... }
     PACKAGE_ARCH:imx-generic-bsp = "${MACHINE_SOCARCH}"
     FILES:${PN}:append:imx-generic-bsp = " ${systemd_system_unitdir}/psplash-start@.service.d"
+官方该 append 负责：
+    - 安装 imx.conf 到 systemd drop-in；
+    - Wayland distro 下移除 progress-bar；
+    - 设置 PACKAGE_ARCH 和 FILES；
+    - 我们不改它，只在其基础上追加自己的 logo/可选背景色配置。
+
 poky recipe：
     sources/poky/meta/recipes-core/psplash/psplash_git.bb
     SPLASH_IMAGES = "file://psplash-poky-img.png;outsuffix=default"
     SRC_URI 包含 ${SPLASH_IMAGES}，anonymous python 根据 SPLASH_IMAGES
-    生成名称为 psplash-img-default 的包/图片；背景色来自源码 psplash-colors.h。
+    生成 psplash-img-default 的包/图片；背景色来自源码 psplash-colors.h。
+    PACKAGECONFIG 默认包含 systemd progress-bar fullscreen。
 
-#### 4.6.2 MYIR 怎么做
-
-
-MYIR 在自己的 meta-myir-bsp 复制了官方 append，并增加两行：
-    SPLASH_IMAGES = "file://myir_logo.png;outsuffix=default"
-    SRC_URI += "file://0001-FEAT-set-psplash-backgroup-black.patch"
-并新增文件 files/myir_logo.png 和背景 patch：
-    -#define PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1
-    +#define PSPLASH_BACKGROUND_COLOR 0x0,0x0,0x0
-（MYIR 的 append 同样有 imx.conf、progress-bar 移除、systemd drop-in 等行）
-
-#### 4.6.3 meta-learn 怎么做
+上游绘制逻辑：
+    psplash.c / psplash-fb.c / psplash-colors.h / psplash-config.h
+    默认背景色宏：
+        #define PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1
+    psplash 启动时先用该颜色填充 framebuffer，再绘制 logo、文字和进度条。
 
 
-公开上游参考：
+#### 4.6.2 自定义 logo 素材要求
 
-    psplash 上游源码：
-        http://git.yoctoproject.org/cgit/cgit.cgi/psplash
-    poky 配方：
-        sources/poky/meta/recipes-core/psplash/psplash_git.bb
-        SRC_URI = "git://git.yoctoproject.org/${BPN};branch=master;protocol=https ..."
-        SRCREV  = "1f64c654129fdb6a1b75d8c16e3bcdd986468083"
-    logo 图片转换脚本（psplash 源码仓库）：
-        make-image-header.sh
-        内部调用：gdk-pixbuf-csource --macros <png>，再用 sed 生成 C 头文件
-    psplash 源码中的绘制逻辑：
-        psplash.c / psplash-fb.c / psplash-colors.h / psplash-config.h
-    poky 默认 logo 示例：
-        sources/poky/meta/recipes-core/psplash/files/psplash-poky-img.png
 
-新增 3 个文件：
-    meta-learn/recipes-core/psplash/psplash_git.bbappend
-    meta-learn/recipes-core/psplash/files/learn_logo.png
-    meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch
-
-bbappend 创建命令（复制执行）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/psplash
-    cat > sources/meta-imx/meta-learn/recipes-core/psplash/psplash_git.bbappend <<'LEARN_EOF'
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-
-    SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
-    SRC_URI += "file://0001-learn-set-psplash-background-black.patch"
-    LEARN_EOF
-
-psplash 背景色 patch（依据上游源码 psplash-colors.h 生成，不需要复制 MYIR
-patch；上游第 15 行是 PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/psplash/files
-    cat > sources/meta-imx/meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch <<'LEARN_EOF'
-    From: learn <learn@example.com>
-    Date: Sun, 20 Dec 2026 00:00:00 +0800
-    Subject: [PATCH] learn: set psplash background color to black
-    Upstream-Status: Inappropriate [learn board configuration]
-
-    ---
-     psplash-colors.h | 2 +-
-     1 file changed, 1 insertion(+), 1 deletion(-)
-
-    diff --git a/psplash-colors.h b/psplash-colors.h
-    --- a/psplash-colors.h
-    +++ b/psplash-colors.h
-    @@ -15 +15 @@
-    -#define PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1
-    +#define PSPLASH_BACKGROUND_COLOR 0x0,0x0,0x0
-    --
-    2.25.1
-    LEARN_EOF
-
-psplash logo 图片：
-
-    当前 MYIR 的 myir_logo.png 属于 MYIR 品牌素材，没有官方模板，只能从
-    MYIR 参考文件复制并改名为 learn_logo.png；后续替换为自有/授权 logo 时，
-    按本节下方的“logo 图片要求与注意事项”制作。
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/psplash/files
-    cp ../imx/sources/meta-myir/meta-myir-bsp/recipes-core/psplash/files/myir_logo.png \
-       sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
-    chmod 0644 sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
-
-psplash logo 图片要求与注意事项（供后续替换素材时遵守）：
+准备自己的启动 logo 时遵守以下要求：
 
     1) 格式与编码：
        - 使用 PNG；poky 配方在 do_compile 中对 .png 调用上游
          make-image-header.sh，内部使用 gdk-pixbuf-csource --macros 生成 C 头文件；
-       - 推荐 8-bit/color RGBA、非隔行（non-interlaced）PNG；poky 自带
-         psplash-poky-img.png（1280x800）和 MYIR myir_logo.png（748x98）
-         都是 8-bit RGBA、non-interlaced；
+       - 推荐 8-bit/color RGBA、非隔行（non-interlaced）PNG；
        - 源码中会生成 LOGO_IMG_WIDTH / HEIGHT / ROWSTRIDE /
          BYTES_PER_PIXEL / RLE 数据并编进 psplash 可执行文件；不建议用
          大照片/复杂渐变，避免二进制体积过大；纯色/透明背景 RLE 压缩更好。
@@ -6955,9 +6894,10 @@ psplash logo 图片要求与注意事项（供后续替换素材时遵守）：
     2) 透明背景与底色：
        - psplash_fb_draw_image() 对 4 字节 RGBA 像素会检查 alpha，
          alpha=0 的像素不绘制，透出 PSPLASH_BACKGROUND_COLOR 背景色；
-       - 当前 patch 把背景色改为黑色 0x0,0x0,0x0；如果 logo 需要透明，
-         请保留透明背景（不要填充白色/其他底块），否则会覆盖整个矩形区域；
-       - logo 内部文字/图形颜色要与黑色背景有足够对比度。
+       - 默认背景色是米白/浅灰 0xec,0xec,0xe1；如果使用透明 logo 且希望
+         黑色/自定义背景，需要按 4.6.3 方案 B 增加背景色 patch；
+       - 如果使用方案 A 且不加背景色 patch，透明区域会显示默认背景色；
+       - 如果使用方案 C 全屏不透明图片，则图片自身覆盖整个屏幕，不需要背景色 patch。
 
     3) 尺寸和位置（psplash.c / psplash-fb.c 的绘制逻辑）：
        - 图片按 1:1 原始尺寸绘制，不自动缩放；PNG 尺寸就是
@@ -6975,13 +6915,13 @@ psplash logo 图片要求与注意事项（供后续替换素材时遵守）：
        - 若启用进度条（PSPLASH_SHOW_PROGRESS_BAR=1），进度条位于屏幕下方
          约 1/6 区域（split = 5/6 高度），logo 不要与该区域重叠；
        - 两种画布思路：
-           * 小尺寸 logo（如 748x98）：由 psplash 自动居中，适合单纯启动 logo；
-           * 全屏透明画布（如 poky 的 1280x800，透明区域 alpha=0）：
-             画布尺寸等于 framebuffer 时 x/y=0，logo 按画布内位置显示；
+           * 小尺寸透明 logo：由 psplash 自动居中，适合单纯启动 logo；
+           * 全屏画布（如 poky 默认 psplash-poky-img.png 为 1280x800 RGBA）：
+             画布尺寸等于 framebuffer 时 x/y=0，适合方案 C 的整屏启动图；
          新素材必须与目标屏幕分辨率/进度条配置一起考虑。
 
     4) 文件名、outsuffix 与打包：
-       - 当前 bbappend 使用：
+       - bbappend 使用：
              SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
        - 保留 outsuffix=default，poky psplash recipe 会生成 psplash-default
          包和 /usr/bin/psplash-default，并设置 psplash alternative 与
@@ -6989,45 +6929,146 @@ psplash logo 图片要求与注意事项（供后续替换素材时遵守）：
        - 替换素材时保持文件名 learn_logo.png（或同步修改 bbappend 的
          SPLASH_IMAGES）。
 
-    5) 替换后验证：
-       - 检查素材属性（应看到 PNG image data, ... 8-bit/color RGBA）：
-             file ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
-       - 检查 BitBake 解析到的图片路径：
-             cd ~/project/learn
-             . setup-environment build-learn
-             bitbake -e psplash | grep '^SPLASH_IMAGES='
-       - 构建并检查产物：
-             bitbake psplash
-             ls -l tmp/work/*/psplash/*/image/usr/bin/psplash-default
-       - 上板检查：在 fbdev 启动时观察 logo 是否居中、无裁剪、无进度条
-         重叠、透明区域显示黑色背景；需要更换不同分辨率屏幕时重新确认尺寸。
+    5) 如何制作自定义 logo：
+       - 用 GIMP、Inkscape、Illustrator 等工具设计并导出 PNG，背景需要
+         透明时导出 RGBA；导出后按 4.6.4 检查格式和尺寸；
+       - 如果构建主机装有 ImageMagick（convert）或 librsvg（rsvg-convert），
+         可以用命令行转换，示例（尺寸按实际屏幕调整）：
+             convert logo_src.png -resize 400x120 -background none \
+                 -gravity center -extent 400x120 \
+                 sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
+             或：
+             rsvg-convert -w 400 -h 120 logo.svg -o \
+                 sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
+         这些工具只用于准备素材，不是 Yocto 构建依赖；没有安装时用图形工具
+         或自有脚本导出 PNG 即可。
 
     6) 素材版权：
-       - 替换 logo 必须是自有或已获授权的图片；MYIR logo 版权归 MYIR，
-         仅作学习参考，量产/发布前应替换为你的合法素材。
+       - 必须使用自有或已获授权的图片；不要复制其他厂商的品牌素材，
+         量产/发布前确认版权归属。
+
+
+#### 4.6.3 meta-learn 怎么做
+
+
+建议按方案 A 做最小配置；如果透明 logo 需要黑色/自定义背景，再加方案 B；
+如果需要整屏启动图，可用方案 C 代替方案 B。
+
+##### 4.6.3.1 方案 A：只替换自定义 logo（默认方案）
+
+新增文件：
+    meta-learn/recipes-core/psplash/psplash_git.bbappend
+    meta-learn/recipes-core/psplash/files/learn_logo.png
+
+bbappend 创建命令（复制执行）：
+
+    cd ~/project/learn
+    mkdir -p sources/meta-imx/meta-learn/recipes-core/psplash/files
+    cat > sources/meta-imx/meta-learn/recipes-core/psplash/psplash_git.bbappend <<'LEARN_EOF'
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
+    LEARN_EOF
+
+准备 learn_logo.png：
+
+    使用你自己设计/授权的 PNG 放到：
+        ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
+    按 4.6.2 的要求检查格式：
+        file ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
+    期望看到类似：
+        PNG image data, 400 x 120, 8-bit/color RGBA, non-interlaced
+    （尺寸按目标屏幕/设计需要调整；如果系统装了 ImageMagick，可用
+     identify -verbose <png> 进一步查看 alpha/尺寸信息。）
+
+##### 4.6.3.2 方案 B：可选背景色 patch（透明 logo + 黑色/自定义背景时）
+
+默认不需要；只有需要修改 PSPLASH_BACKGROUND_COLOR 时才执行。
+先在 bbappend 中取消/增加 SRC_URI 行：
+
+    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+    SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
+    SRC_URI += "file://0001-learn-set-psplash-background-black.patch"
+
+背景色 patch 从上游 psplash 源码在临时目录生成，不复制第三方 patch：
+
+    cd ~/project/learn
+    . setup-environment build-learn
+    bitbake -c unpack psplash
+    PS_H=$(find tmp/work -type f -path '*/psplash/*/psplash-colors.h' | head -1)
+    echo "PS_H=$PS_H"
+    PS_DIR=${PS_H%/psplash-colors.h}
+    rm -rf /tmp/opencode/psplash-patch
+    cp -a "$PS_DIR" /tmp/opencode/psplash-patch
+    cd /tmp/opencode/psplash-patch
+    sed -i 's/#define PSPLASH_BACKGROUND_COLOR 0xec,0xec,0xe1/#define PSPLASH_BACKGROUND_COLOR 0x0,0x0,0x0/' psplash-colors.h
+    git -c user.name=learn -c user.email=learn@example.com \
+        commit -am "learn: set psplash background color to black" \
+        -m "Upstream-Status: Inappropriate [learn board configuration]"
+    git format-patch -1 --stdout > \
+        ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/0001-learn-set-psplash-background-black.patch
+    cd ~/project/learn
+
+说明：
+    - /tmp/opencode/psplash-patch 只是临时生成 patch 的副本，不要放入
+      meta-learn，也不要提交；原 tmp/work 中的 psplash 源码保持干净；
+    - 生成后的 patch 应包含 From / Date / Subject / Upstream-Status 以及
+      带上下文的 diff hunk（index、---、+++、@@）；
+    - 需要其他背景色时，修改 sed 中的目标颜色（保持 0xRR,0xGG,0xBB 格式），
+      或直接编辑临时副本后重新 git format-patch；
+    - 不要复制第三方厂商的 patch 文件或品牌素材，按上述流程从上游源码生成。
+
+##### 4.6.3.3 方案 C：全屏启动图（不加背景色 patch）
+
+    1) 按目标屏幕分辨率制作整屏 PNG，例如 1280x800 或实际面板分辨率；
+       整屏图片需要不透明背景（或背景色直接画在图片里），包含 logo 和
+       需要的布局；
+    2) 将该 PNG 放在：
+           ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
+    3) bbappend 仍只用方案 A 的一行：
+           SPLASH_IMAGES = "file://learn_logo.png;outsuffix=default"
+       不加 SRC_URI 背景色 patch；
+    4) 全屏图片按 1:1 绘制覆盖整个 framebuffer，不需要修改
+       PSPLASH_BACKGROUND_COLOR；更换不同分辨率屏幕时需重新制作图片；
+    5) 如果启用进度条（PSPLASH_SHOW_PROGRESS_BAR=1），注意底部约 1/6 区域；
+       当前 fsl-imx-xwayland distro 下官方 append 已移除 progress-bar（见 4.6.1）。
 
 说明：
     - 不修改官方 meta-imx-bsp 的 psplash_git.bbappend；它仍然生效，
       负责 imx.conf、progress-bar、systemd drop-in；
-    - 我们只负责 learn logo 和黑色背景 patch；
+    - 我们的 append 只负责 SPLASH_IMAGES（以及可选的背景色 patch）；
     - SPLASH_IMAGES 用强赋值覆盖 poky 默认的 psplash-poky-img.png；
-      我们的 append 优先级高于 poky，最终值需 bitbake -e 验证。
+      我们的 append 优先级高于 poky，最终值需 bitbake -e 验证；
+    - 4.6 是可选章节；跳过时不创建上述文件，镜像保持官方默认 psplash 行为。
+
 
 #### 4.6.4 怎么验证
 
 
     cd ~/project/learn
     . setup-environment build-learn
+    file ~/project/learn/sources/meta-imx/meta-learn/recipes-core/psplash/files/learn_logo.png
     bitbake -e psplash | grep -E '^SPLASH_IMAGES=|^SRC_URI=|^FILESEXTRAPATHS='
+    bitbake psplash
+    ls -l tmp/work/*/psplash/*/image/usr/bin/psplash-default
+
+仅当启用方案 B 的背景色 patch 时，再执行：
+
     bitbake -c patch -f psplash
     grep -n 'PSPLASH_BACKGROUND_COLOR' tmp/work/*/psplash/*/git/psplash-colors.h
-    bitbake psplash
 
-期望：SPLASH_IMAGES 为 file://learn_logo.png;outsuffix=default；
-SRC_URI 包含 file://0001-learn-set-psplash-background-black.patch；
-patch 后源码宏值为 0x0,0x0,0x0；编译成功。
+期望：
+    learn_logo.png 为 PNG 图片，推荐 8-bit/color RGBA、non-interlaced；
+    SPLASH_IMAGES 为 file://learn_logo.png;outsuffix=default；
+    FILESEXTRAPATHS 指向 meta-learn/recipes-core/psplash/files；
+    方案 A/C 的 SRC_URI 不含背景色 patch，背景色保持默认 0xec,0xec,0xe1；
+    方案 B 的 SRC_URI 包含 file://0001-learn-set-psplash-background-black.patch，
+    patch 后 psplash-colors.h 中 PSPLASH_BACKGROUND_COLOR 为 0x0,0x0,0x0；
+    bitbake psplash 成功并生成 image/usr/bin/psplash-default；
+    上板检查 logo 居中、无裁剪、无进度条重叠，透明/背景色符合所选方案。
 
-    本节流程：基于上游 psplash 源码写最小黑色背景 patch → 复制/准备 logo → 写 bbappend 指定 SPLASH_IMAGES → 构建验证。
+    本节流程：准备自有 learn_logo.png → 写 psplash_git.bbappend 指定 SPLASH_IMAGES →（方案 B 可选）从上游源码生成背景色 patch → 构建并上板验证。
 
 
 ### 4.7 busybox_%.bbappend 与 udhcpc metric 脚本
@@ -8248,7 +8289,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         4.1 Kernel 源码 + linux-imx_6.12.bbappend
         → 4.2 U-Boot 源码 + u-boot-imx/u-boot-imx-tools bbappend + ahab.cfg
         → 4.3 libubootenv → 4.4 packagegroup
-        → 4.5 udev-extraconf/mount.sh → 4.6 psplash
+        → 4.5 udev-extraconf/mount.sh → 4.6 psplash 自定义 logo（可选）
         → 4.7 busybox → 4.8 systemd-config-learn
         → 4.10 cst-signing-tools-learn（可选，非安全启动可跳过）
         → 4.11 swupdate 配置
@@ -8285,7 +8326,9 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         bitbake -c unpack -f udev-extraconf
         grep -n 'should_ignore_mmcblk0_partition' tmp/work/*/udev-extraconf/*/sources-unpack/mount.sh
         bitbake busybox psplash udev-extraconf systemd-config-learn
-        期望：show-appends 同时列出官方与 meta-learn append；脚本/logo 生效。
+        期望：show-appends 同时列出官方与 meta-learn append；脚本生效。
+        4.6 为可选：未启用时 psplash 保持官方默认 logo；启用时
+        SPLASH_IMAGES 指向 learn_logo.png，按 4.6.4 验证。
 
         2.1) CST（4.10，可选）：
         仅当未跳过 4.10 时执行：
@@ -10985,8 +11028,9 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
       UNPACKDIR 用法是否变化；我们的 mount.sh 是否需要同步上游改动。
     - busybox：do_install 安装 simple.script 的方式是否仍为
       ${UNPACKDIR}/simple.script -> /etc/udhcpc.d/50default 并 sed /SBIN_DIR/。
-    - psplash：SPLASH_IMAGES 机制、psplash-colors.h 中的
-      PSPLASH_BACKGROUND_COLOR 是否变化；patch 是否需要重做。
+    - psplash：SPLASH_IMAGES 机制是否变化；如启用 4.6 的可选背景色 patch，
+      检查 psplash-colors.h 中的 PSPLASH_BACKGROUND_COLOR 是否变化，并按
+      4.6.3 重新生成 patch。
     - systemd：systemd_unitdir 路径、drop-in 目录读取规则变化；
       systemd-config-learn 安装路径是否仍有效。
     - swupdate：上游 swupdate bbappend 合并方式、defconfig 覆盖机制、
@@ -11178,12 +11222,19 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         - bitbake -c unpack -f udev-extraconf 后 grep 到过滤函数；
         - 不要写 SRC_URI:remove = "file://mount.sh"。
 
-16) psplash logo/背景没生效
+16) psplash 自定义 logo/背景没生效
     检查：
+        - 是否已按 4.6 创建 psplash_git.bbappend 和 learn_logo.png（未创建时
+          psplash 仍使用官方默认 logo，这是正常现象）；
         - bitbake -e psplash 的 ^SPLASH_IMAGES= 为
           file://learn_logo.png;outsuffix=default；
-        - SRC_URI 含 patch，FILESEXTRAPATHS 指向 meta-learn/files；
-        - bitbake -c patch -f psplash 后 psplash-colors.h 是 0x0,0x0,0x0；
+        - FILESEXTRAPATHS 指向 meta-learn/recipes-core/psplash/files，且该目录
+          下存在 learn_logo.png；
+        - file 检查 learn_logo.png 为 PNG（推荐 8-bit/color RGBA）；
+        - 如启用方案 B 背景色 patch：SRC_URI 含 patch，
+          bitbake -c patch -f psplash 后 psplash-colors.h 是 0x0,0x0,0x0；
+        - 如使用方案 A/C，未启用背景色 patch 时背景色保持默认
+          0xec,0xec,0xe1，这是预期行为；
         - 文件名与 bbappend 中一致（learn_logo.png）。
 
 17) busybox 的 /SBIN_DIR 没被替换
@@ -11342,7 +11393,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] libubootenv append 的 EXTRA_OECMAKE 生效，默认 env 路径为
         /etc/u-boot-imx-initial-env（不再使用 patch 文件）
     [ ] packagegroup append 移除 connman*
-    [ ] systemd-config-learn、udev mount.sh、psplash、busybox 配置已验证
+    [ ] systemd-config-learn、udev mount.sh、busybox 配置已验证；
+        psplash 自定义 logo（启用 4.6 时）已验证，未使用 MYIR 品牌素材
     [ ] swupdate defconfig 覆盖和 /etc/swupdate.cfg、/etc/swu_public.pem 已核对
     [ ] （可选，仅安全启动；跳过 4.12 时不检查）imx-boot 签名 append 默认关闭；
         未跳过时开启测试可生成 4 个 os_cntr_signed*.bin，cst 缺失会 bbfatal
