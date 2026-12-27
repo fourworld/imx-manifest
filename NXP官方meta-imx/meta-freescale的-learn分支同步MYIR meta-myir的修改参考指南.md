@@ -25,7 +25,7 @@
     1) 每个操作代码块先执行 cd ~/project/learn，之后使用相对 learn 的短路径
        （如 sources/meta-imx/...）；旧工作区只读参考路径写为 ../imx/...。
     2) 模板派生文件（如 2.1 layer.conf、2.4 setup 脚本、3.3 board conf、
-       4.5 mount.sh、4.7 simple-learn.script、4.9 swupdate 配置、5.2 私有脚本）：
+       4.5 mount.sh、4.9 swupdate 配置、5.2 私有脚本）：
        目标路径（目录不存在时先 mkdir -p）+ cp 模板 + 改动表（明确到行号/
        变量/新增/删除）+ 最小 unified diff；不提供 patch 命令。
     3) 没有模板母本的全新文件（bbappend、独立 recipe、小配置）：
@@ -316,8 +316,8 @@ recipe/bbappend/layer 会看不懂。
 
 补充说明：
     - 2.1 的 layer.conf、2.4 的 imx-setup-release-learn.sh、3.3 的
-      imx93-11x11-lpddr4x-evk-learn.conf、4.5 的 mount.sh、4.7 的
-      simple-learn.script、4.9 的 swupdate defconfig/learn-swupdate.cfg
+      imx93-11x11-lpddr4x-evk-learn.conf、4.5 的 mount.sh、4.9 的
+      swupdate defconfig/learn-swupdate.cfg
       都是直接复制官方/meta-skeleton/poky/meta-swupdate-imx 模板后再做修改，
       正文分别给出改动表和最小 unified diff；
     - 没有官方模板、但能查到公开上游文档/源码的（如 4.3 libubootenv 直接
@@ -586,10 +586,6 @@ recipe/bbappend/layer 会看不懂。
                     learn_logo.png
                     # 可选：自定义背景色时新增
                     # 0001-learn-set-psplash-background-black.patch
-            busybox/
-                busybox_%.bbappend
-                files/
-                    simple-learn.script
             packagegroups/
                 packagegroup-core-tools-testapps.bbappend
             board-info/
@@ -735,7 +731,7 @@ recipe/bbappend/layer 会看不懂。
     5) core-image-learn 和 core-image-burn-learn 可以成功构建；
     6) bitbake -e 中官方 recipe 的变量被 meta-learn 层正确扩展；
     7) 功能上等价于 MYIR 的有效修改（看门狗、NTP、触摸屏、udev 过滤、
-       udhcpc metric、libubootenv、SWUpdate、安全启动（默认关）、
+       systemd-networkd 路由优先级、libubootenv、SWUpdate、安全启动（默认关）、
        烧录、私有工具）；psplash 仅保留可选的自定义 logo 教程，
        不复制 MYIR 品牌素材。
 
@@ -2352,8 +2348,9 @@ meta-imx-bsp/recipes-core/udev/               新增 append + 同名 mount.sh   
 meta-imx-bsp/recipes-core/psplash/            官方 append 提供 imx.conf 等；   recipes-core/psplash/
   psplash_git.bbappend                          learn 只加自定义 logo（可选背景色 psplash_git.bbappend + files/learn_logo.png
                                                 patch，不复用 MYIR 素材）         （可选背景色 patch）
-meta-imx-bsp/recipes-core/busybox/            放一个同名 simple.script 覆盖      recipes-core/busybox/
-  busybox_%.bbappend                          poky 的 simple.script              busybox_%.bbappend + files/simple-learn.script
+meta-imx-bsp/recipes-core/busybox/            MYIR 增加 udhcpc metric；        不创建（改用官方 busybox，由
+  busybox_%.bbappend                          现在由 systemd-networkd            systemd-networkd RouteMetric 管理
+                                              管理路由优先级                     eth=10 / wlan=20）
 meta-swupdate-imx/recipes-support/swupdate/   同名覆盖 defconfig/swupdate.cfg/  recipes-support/swupdate/
   swupdate_%.bbappend                         swu_public.pem                    swupdate_%.bbappend + swupdate/{defconfig,
                                                                                  learn-swupdate.cfg, learn-swu_public.pem}
@@ -2391,8 +2388,8 @@ meta-arm/.../optee-examples_4.4.0.bb          MYIR 新增 4.8.0 包装 recipe   
     情况 B：官方 recipe 安装了文件，但要在安装后覆盖/修改内容
         做法：在 meta-learn 同名 .bbappend 里用 `do_install:append()`
               在官方安装任务之后覆盖固定路径。
-        例子：busybox 的 /etc/udhcpc.d/50default、swupdate 的
-              /etc/swupdate.cfg 和 /etc/swu_public.pem、imx-boot 的签名产物。
+        例子：swupdate 的 /etc/swupdate.cfg 和 /etc/swu_public.pem、
+              imx-boot 的签名产物。
         注意：层优先级 meta-learn=20 高于官方层（8/7/6/5），所以我们的
               append 在官方 append 之后拼接，`do_install:append` 后执行。
 
@@ -7148,148 +7145,63 @@ bbappend 创建命令（复制执行）：
     本节流程：准备自有 learn_logo.png → 写 psplash_git.bbappend 指定 SPLASH_IMAGES →（方案 B 可选）从上游源码生成背景色 patch → 构建并上板验证。
 
 
-### 4.7 busybox_%.bbappend 与 udhcpc metric 脚本
+### 4.7 busybox_%.bbappend 与 udhcpc metric 脚本（不采用，已删除）
 
 
 #### 4.7.1 官方怎么做
 
+poky 的 busybox recipe 安装官方 simple.script：
 
-官方文件：
-    learn/sources/meta-imx/meta-imx-bsp/recipes-core/busybox/busybox_%.bbappend
-内容：
-    FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
-    SRC_URI += "file://ftpget.cfg"
-poky recipe：
-    sources/poky/meta/recipes-core/busybox/busybox_1.37.0.bb
-    SRC_URI 包含 file://simple.script；poky 的 simple.script 在
-    sources/poky/meta/recipes-core/busybox/files/simple.script
-    busybox.inc 的 do_install 里：
-        install -d ${D}${sysconfdir}/udhcpc.d
-        install -m 0755 ${UNPACKDIR}/simple.script ${D}${sysconfdir}/udhcpc.d/50default
-    cd ~/project/learn
-        sed -i "s:/SBIN_DIR/:${base_sbindir}/:" ${D}${sysconfdir}/udhcpc.d/50default
+    install -d ${D}${sysconfdir}/udhcpc.d
+    install -m 0755 ${UNPACKDIR}/simple.script ${D}${sysconfdir}/udhcpc.d/50default
+    sed -i "s:/SBIN_DIR/:${base_sbindir}/:" ${D}${sysconfdir}/udhcpc.d/50default
+
+meta-imx-bsp 的 busybox append 只追加 ftpget.cfg，不修改 metric。
 
 #### 4.7.2 MYIR 怎么做
 
+MYIR 在 busybox append 的 files 目录放了一份修改过的 simple.script，
+在默认路由命令中按接口加 metric：
 
-MYIR 的 busybox_%.bbappend 与官方相同（只启用 ftpget.cfg），但它改了
-FILESEXTRAPATHS 指向的目录里放了一个同名文件：
-    meta-myir-bsp/recipes-core/busybox/busybox/simple.script
-内容 = poky simple.script + 默认路由 metric 逻辑：
-    metric=10
-    case "$interface" in
-        eth*)  metric=10 ;;
-        wlan0) metric=20 ;;
-        ppp0)  metric=30 ;;
-    esac
-因为 meta-myir-bsp 的 FILESEXTRAPATHS 指向该目录且 layer priority 高于
-poky，file://simple.script 解析到 MYIR 文件（同名覆盖机制）。
+    eth*   -> metric=10
+    wlan0  -> metric=20
+    ppp0   -> metric=30
 
-#### 4.7.3 meta-learn 怎么做
+#### 4.7.3 meta-learn 怎么做（不采用）
 
+本项目的网络路由优先级统一由 systemd-networkd 管理，不再复制 MYIR 的
+busybox udhcpc metric 改动：
 
-新增：
-    meta-learn/recipes-core/busybox/busybox_%.bbappend
-    meta-learn/recipes-core/busybox/files/simple-learn.script
+    /etc/systemd/network/80-wired.network 中 RouteMetric=10（以太网）
+    /etc/systemd/network/25-wlan0.network 中 RouteMetric=20（WiFi）
 
-bbappend 创建命令（复制执行）：
+因此 meta-learn 不创建 busybox_%.bbappend，也不复制
+simple-learn.script，rootfs 保持官方 busybox 的默认
+/etc/udhcpc.d/50default。历史版本中的
+meta-learn/recipes-core/busybox/busybox_%.bbappend 与
+files/simple-learn.script 已删除。
 
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/busybox
-    cat > sources/meta-imx/meta-learn/recipes-core/busybox/busybox_%.bbappend <<'LEARN_EOF'
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+删除记录：
 
-    SRC_URI += "file://simple-learn.script"
-
-    do_install:append() {
-        install -d ${D}${sysconfdir}/udhcpc.d
-        install -m 0755 ${UNPACKDIR}/simple-learn.script \
-            ${D}${sysconfdir}/udhcpc.d/50default
-        sed -i "s:/SBIN_DIR/:${base_sbindir}/:" \
-            ${D}${sysconfdir}/udhcpc.d/50default
-    }
-    LEARN_EOF
-
-simple-learn.script 做法（以 poky 官方模板为基准，复制后只增加 metric
-分支；不要整文件直接复制 MYIR）：
-
-目标路径：
-    ~/project/learn/sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
-
-模板来源（只读，不修改）：
-    ~/project/learn/sources/poky/meta/recipes-core/busybox/files/simple.script
-
-目录不存在时先创建，然后复制模板并保留可执行权限：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/busybox/files
-    cp -p sources/poky/meta/recipes-core/busybox/files/simple.script \
-       sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
-    chmod 0755 sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
-
-相对 poky 模板的改动表（行号按当前 99 行模板）：
-
-    位置            操作        内容
-    --------------- ----------- ------------------------------------------------
-    第 59 行之后    添加 12 行  在 metric=10 之后先加注释，再增加按接口设置 metric 的 case：
-                                    # 按接口配置默认优先级
-                                    case "$interface" in
-                                        eth*)  metric=10 ;;
-                                        wlan0) metric=20 ;;
-                                        ppp0)  metric=30 ;;
-                                    esac
-                                （具体缩进见下方 diff，沿用脚本 TAB 风格）
-
-最小 unified diff（TAB 缩进在文档中用空格展示）：
-
-    --- sources/poky/meta/recipes-core/busybox/files/simple.script
-    +++ sources/meta-imx/meta-learn/recipes-core/busybox/files/simple-learn.script
-    @@ -57,6 +57,18 @@
-                        fi
-
-                        metric=10
-    +                   # 按接口配置默认优先级
-    +                   case "$interface" in
-    +                       eth*)
-    +                           metric=10
-    +                           ;;
-    +                       wlan0)
-    +                           metric=20
-    +                           ;;
-    +                       ppp0)
-    +                           metric=30
-    +                           ;;
-    +                   esac
-                        for i in $router ; do
-                                     if [ $have_bin_ip -eq 1 ]; then
-                                             /SBIN_DIR/ip route add default via $i metric $metric dev $interface
-
-说明：
-    1) 为什么用新文件名 simple-learn.script 而不是同名覆盖：
-       避免依赖“同名文件谁优先”的隐式行为；我们的 append 显式把新文件
-       安装到固定契约路径 /etc/udhcpc.d/50default，便于理解和验证。
-    2) 为什么 do_install:append 里要再 sed 一次 /SBIN_DIR：
-       poky 的 do_install 只对它自己安装的 ${UNPACKDIR}/simple.script 做
-       sed；我们的 do_install:append 在它之后，重新覆盖了 50default，所以
-       必须对 simple-learn.script 再做同样的占位符替换。
-    3) 脚本中所有 /SBIN_DIR/ 引用仍保留在源文件里，安装后的
-       /etc/udhcpc.d/50default 不应残留 /SBIN_DIR 字面量（应变成 /sbin/）。
-    4) 官方 meta-imx-bsp 的 busybox append 仍生效，ftpget.cfg 不变。
+    cd ~/project/learn/sources/meta-imx
+    git rm -r meta-learn/recipes-core/busybox
 
 #### 4.7.4 怎么验证
 
-
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e busybox | grep -E '^SRC_URI=|^FILESEXTRAPATHS='
-    bitbake busybox
-    grep -n 'metric=\$metric\|SBIN_DIR' \
-        tmp/work/*/busybox/*/image/etc/udhcpc.d/50default
+    bitbake -e busybox | grep -E '^PN=|^SRC_URI='
+    bitbake core-image-terminal-learn
 
-期望：image 中的 50default 含 eth/wlan0/ppp0 的 metric case；
-不含字面量 /SBIN_DIR/；应显示 /sbin/；包含 metric=$metric 路由命令。
+期望：
 
-    本节流程：复制 poky simple.script → 只改 case 块加入 metric → 通过 busybox append 的 do_install:append 覆盖 50default → 验证脚本内容。
+    rootfs 中存在官方 /etc/udhcpc.d/50default；
+    rootfs 中没有 simple-learn.script 或自定义 metric case；
+    镜像中的 /etc/systemd/network/80-wired.network 为 RouteMetric=10，
+    /etc/systemd/network/25-wlan0.network 为 RouteMetric=20；
+    不再依赖 udhcpc 脚本调整 eth0/wlan0/ppp0 的默认路由优先级。
+
+    本节流程：不采用 MYIR busybox metric 改动 → 删除历史 append/files → 由 systemd-networkd 的 RouteMetric 管理路由优先级 → 验证 rootfs 保持官方 50default。
 
 
 ### 4.8 systemd-config.bb（独立配方，不改 systemd_%.bbappend）
@@ -7708,7 +7620,7 @@ bbappend 创建命令（复制执行）：
         → 4.2 U-Boot 源码 + u-boot-imx/u-boot-imx-tools bbappend + ahab.cfg
         → 4.3 libubootenv → 4.4 packagegroup
         → 4.5 udev-extraconf/mount.sh → 4.6 psplash 自定义 logo（可选）
-        → 4.7 busybox → 4.8 systemd-config
+        → 4.7 busybox（不采用，已删除）→ 4.8 systemd-config
         → 4.9 swupdate 配置
         → 4.10 patch 约定。
         对应原阶段 2/3、阶段 6 的配置部分；镜像完整构建放到第 6 章。
@@ -9238,7 +9150,8 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        - u-boot-imx-tools：新增 append 与 u-boot-imx 同源；
        - swupdate：用 learn-swupdate.cfg/learn-swu_public.pem 新文件名 +
          do_install:append 覆盖固定路径；
-       - busybox：用 simple-learn.script + do_install:append 覆盖 50default；
+       - busybox：删除 MYIR udhcpc metric 改动，保留官方 50default；
+         路由优先级由 systemd-networkd 的 RouteMetric 管理；
        - imx-boot（仅未跳过 6.6 时）：do_compile:append 后置签名，用
          KERNEL_DEVICETREE_BASENAME 推 suffix，cst 缺失 bbfatal。
     5) 留作后续单独提交的问题（不影响首次同步构建）：
@@ -11261,7 +11174,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
         "$ROOTFS/usr/lib/systemd/system/learn-swupdate.service" 2>/dev/null
     cat "$ROOTFS/lib/systemd/system/fac-burn-learn.service" \
         "$ROOTFS/usr/lib/systemd/system/fac-burn-learn.service" 2>/dev/null
-    cat "$ROOTFS/etc/udhcpc.d/50default" | grep -n 'metric\|SBIN_DIR\|sbin'
+    grep -n 'metric\|SBIN_DIR\|sbin' "$ROOTFS/etc/udhcpc.d/50default" || true
     cat "$ROOTFS/etc/learn-swupdate.sh" | grep -n 'board_part_info\|99-learn'
     ls "$ROOTFS/root/fac-burn-learn.sh" "$ROOTFS/root/mfgimage" 2>/dev/null
     ls "$ROOTFS/usr/bin/autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
@@ -11291,7 +11204,9 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     no-reinstalling="1.0"）；
     /etc/board_part_info.conf 四行 EMMC_DEV=2/SD_DEV=1/ROOTFS_A_PART=2/
     ROOTFS_B_PART=4；
-    50default 中 metric 逻辑存在且无字面量 /SBIN_DIR/；
+    50default 为官方默认脚本，不含自定义 eth/wlan0/ppp0 metric case，
+    且无字面量 /SBIN_DIR/；路由优先级由 systemd-networkd 的
+    80-wired.network（10）和 25-wlan0.network（20）管理；
     learn-swupdate.sh 引用 /etc/board_part_info.conf 和
     99-learn-swupdate.conf；
     /etc/udev/rules.d/00-systemd-conf-imx.rules 存在并包含 /dev/input/touchscreen0
@@ -11491,8 +11406,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
       CSF 模板里的文件名/偏移是否与当前 imx-mkimage 一致。
     - udev-extraconf：poky 的 recipe 路径/SRC_URI/mount.sh 安装路径、
       UNPACKDIR 用法是否变化；我们的 mount.sh 是否需要同步上游改动。
-    - busybox：do_install 安装 simple.script 的方式是否仍为
-      ${UNPACKDIR}/simple.script -> /etc/udhcpc.d/50default 并 sed /SBIN_DIR/。
+    - busybox：本项目不创建 busybox append；如升级后检查官方 recipe
+      仍安装 /etc/udhcpc.d/50default 即可，不再需要维护自定义 metric 脚本。
     - psplash：SPLASH_IMAGES 机制是否变化；如启用 4.6 的可选背景色 patch，
       检查 psplash-colors.h 中的 PSPLASH_BACKGROUND_COLOR 是否变化，并按
       4.6.3 重新生成 patch。
@@ -11709,10 +11624,11 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
           0xec,0xec,0xe1，这是预期行为；
         - 文件名与 bbappend 中一致（learn_logo.png）。
 
-17) busybox 的 /SBIN_DIR 没被替换
-    原因：官方 do_install 的 sed 只处理 poky simple.script；我们的
-          do_install:append 重新安装了 simple-learn.script，必须再做一次 sed。
-    处理：按 4.7 的 append 保留第二次 sed；rootfs 中 grep 不应看到 /SBIN_DIR/。
+17) busybox 中出现自定义 metric 或 /SBIN_DIR 残留
+    原因：历史版本曾通过 busybox_%.bbappend 覆盖 simple-learn.script。
+    处理：该 append/files 已按 4.7 删除；rootfs 应保持官方 busybox 的
+          /etc/udhcpc.d/50default，不含自定义 metric case 和字面量
+          /SBIN_DIR/；路由优先级由 systemd-networkd 的 RouteMetric 管理。
 
 18) SWUpdate 最终配置仍是 NXP/MYIR 版本
     症状：/etc/swupdate.cfg 只有两行 NXP 内容；公钥不对；defconfig 不对。
