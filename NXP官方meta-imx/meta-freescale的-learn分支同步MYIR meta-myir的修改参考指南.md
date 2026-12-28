@@ -490,7 +490,7 @@ recipe/bbappend/layer 会看不懂。
         auto-wifi                       不采用（由 wifi-config-learn 替代，见 5.2.1）
         wifi-config-learn               新增：默认 WiFi 模板配置
         autorun-script                  autorun-script
-        ppp-quectel                     ppp-quectel
+        ppp-quectel                     不采用（无硬件验证，已删除，见 5.2.2）
         myir-test-function              test-function-learn
         myir-tools                      tools-learn
         myir-lvgl                       lvgl-learn
@@ -520,9 +520,7 @@ recipe/bbappend/layer 会看不懂。
     运行时自定义文件名（MYIR 自己起名的文件/命令）一律按以下规则改名，
     不使用“也可以保留原名”的写法；注意 MYIR auto-wifi 方案不采用，
     不再复制或安装 ifup_wifi_ap / ifup_wifi_sta、hostapd/udhcpd 配置
-    （见 5.2.1），其余运行时文件名规则如下：
-        quectel-dial / quectel-chat-connect / quectel-chat-disconnect
-                               -> 保持原名（无 myir 前缀，运行时也用原名）
+    （见 5.2.1）；ppp-quectel 因无硬件验证不采用（见 5.2.2），其余规则如下：
         myir_audio_play        -> learn_audio_play
         myir_camera_capture    -> learn_camera_capture
         myir_camera_preview    -> learn_camera_preview
@@ -659,13 +657,7 @@ recipe/bbappend/layer 会看不懂。
                     25-wlan0.network
                     wpa_supplicant-wlan0.conf
                     learn-wifi-regdom.service
-            ppp-quectel/
-                ppp-quectel.bb
-                files/
-                    quectel-dial
-                    quectel-chat-connect
-                    quectel-chat-disconnect
-                    LICENSE
+            # ppp-quectel 不采用（无硬件验证，已删除，见 5.2.2）
 
         recipes-devtools/
             test-function/
@@ -7741,7 +7733,8 @@ auto-wifi           MYIR Wi-Fi AP/STA 脚本和配置     不采用（跳过） 
 wifi-config-learn   默认 WiFi STA 模板和           WiFi 默认保留     删时清理 /etc/wpa_supplicant/
                     systemd-networkd 单元           替代 MYIR auto-wifi wpa_supplicant-wlan0.conf、
                     （SSID=name / password=password）                 25-wlan0.network 和 regdom 服务
-ppp-quectel         Quectel 4G PPP 拨号               用 4G 模块才保留  删时同时清理 ppp 依赖和镜像包
+ppp-quectel         Quectel 4G PPP 拨号               不采用（跳过）    无硬件模组无法验证；已删除
+                                                                             recipe，清理 ppp/镜像包引用
 lvgl-learn           LVGL 示例程序                     可选              可从主镜像去掉，不影响启动
 test-function-learn  uart_test/watchdog_test 测试工具   可选/调试用       量产最小镜像可删
 tools-learn          MYIR 测试脚本、音视频示例          可选              含大音频文件，可按文件裁剪；
@@ -7766,7 +7759,7 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
         uboot-env、board-info、systemd-config
         （只安装 watchdog/NTP；触摸屏规则由官方 systemd-conf 提供）
     功能启用：
-        wifi-config-learn、ppp-quectel、optee-examples-learn、swupdate 配置
+        wifi-config-learn、optee-examples-learn、swupdate 配置
         （WiFi 驱动按 4.1.5.3 移植内核 rtl8733bu，用户态使用
         wifi-config-learn 默认模板，不使用 MYIR auto-wifi recipe）
     默认跳过（后续安全启动再补）：
@@ -7779,11 +7772,11 @@ fac-burn-learn            factory eMMC 烧录脚本/服务        仅烧录镜�
 
     第五章当前完成情况（2026-12）：
         已完成并提交：
-            wifi-config-learn、ppp-quectel、autorun-script、board-info、
-            uboot-env、systemd-config、optee-examples-learn、
-            lvgl-learn、test-function-learn；
+            wifi-config-learn、autorun-script、board-info、uboot-env、
+            systemd-config、optee-examples-learn、lvgl-learn、test-function-learn；
         不再采用（已删除）：
             auto-wifi（由 5.2.1 的 wifi-config-learn 替代）；
+            ppp-quectel（无 Quectel 4G 硬件验证，见 5.2.2）；
         暂不创建（仅保留文档教程）：
             tools-learn（5.2.7）；
             cst-signing-tools（5.2.9 / 6.5，安全启动可选）。
@@ -7796,7 +7789,7 @@ meta-myir-bsp/recipes-bsp/）
 ---------------------------------------------  --------------------------  ---------------------------------------------
 auto-wifi                                      不采用（跳过）               （不创建；历史残留按 5.3 删除）
 （新增，替代 MYIR auto-wifi）                  wifi-config-learn            recipes-connectivity/wifi-config/
-ppp-quectel                                    ppp-quectel                  recipes-connectivity/ppp-quectel/
+ppp-quectel                                    不采用（跳过）               （不创建；历史残留按 5.3 删除）
 autorun-script                                 autorun-script               recipes-core/autorun-script/
 board-info                                     board-info                   recipes-core/board-info/
 myir-fac-burn                                  fac-burn-learn               recipes-bsp/fac-burn/
@@ -7812,8 +7805,8 @@ swupdate 配置（官方 recipe 扩展）               swupdate（保持官方 
 其中 fac-burn-learn 在第六章 6.4 已给完整内容，cst-signing-tools 在
 6.5，optee-examples-learn 在本章 5.2.10，systemd-config 在 4.8，
 swupdate 在 4.9；本章 5.2.1 给出替代 auto-wifi 的 wifi-config-learn，
-5.2.2~5.2.8 给出其余 7 个私有 recipe 的完整内容，5.2.10 给出
-optee-examples-learn_4.4.0 的说明和交叉编译流程。
+5.2.2 说明不采用 ppp-quectel，5.2.3~5.2.8 给出其余 6 个私有 recipe
+的完整内容，5.2.10 给出 optee-examples-learn_4.4.0 的说明和交叉编译流程。
 
     本节流程：先用作用/必要性总表决定保留哪些私有 recipe，再查路径映射；不要求全部盲目加入。
 
@@ -8048,141 +8041,41 @@ scan_ssid=1、key_mgmt=SAE、ieee80211w=2。
     本节流程：新建 wifi-config-learn → 安装默认模板和 networkd 单元 → 启用 wpa_supplicant@wlan0 与 regdom 服务 → 构建镜像验证。
 
 
-#### 5.2.2 ppp-quectel
+#### 5.2.2 ppp-quectel（不采用，已删除）
 
 
 作用/应用场景：
-    提供 Quectel 模块的 PPP 拨号配置和 chat 脚本；用于 4G 模块联网。
-依赖：
-    ppp；硬件需要 Quectel 4G 模块并确认串口/设备节点。
-是否必需：
-    可选，仅使用 Quectel 4G 模块时需要。
-删减影响：
-    删除后没有 quectel-dial/chat 脚本；需从 core-image-learn 去掉
-    ppp-quectel，并视需要去掉 ppp 包；避免保留无用的 ppp 配置。
+    MYIR 的 Quectel 4G PPP 拨号配置、quectel-dial 和 chat 脚本。
+不采用原因：
+    MYIR 未提供 Quectel 4G 硬件模组，无法在板上验证串口/设备节点、
+    SIM/拨号流程和 ppp 网络连接；因此不复制、不安装 ppp-quectel，
+    避免把未经验证的 ppp 脚本和依赖带入镜像。
+处理：
+    - 已从 meta-learn 删除：
+          meta-learn/recipes-connectivity/ppp-quectel/
+    - core-image-learn 批次 4 不再启用 ppp/ppp-quectel；
+    - 不在 core-image-learn / core-image-terminal-learn 的 IMAGE_INSTALL
+      中出现 ppp-quectel；
+    - MYIR 源文件仅作只读参考保留：
+          ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/
+    - 如后续提供并验证 Quectel 模组，再重新评估是否新增 recipe。
 
-来源（只读）：
-    ~/project/imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/
-        ppp-quectel.bb
-        files/{quectel-dial,quectel-chat-connect,quectel-chat-disconnect,LICENSE}
-官方对应：无（MYIR 私有 Quectel PPP 拨号脚本/配置，没有官方 recipe）。
+删除命令：
 
-新文件：
-    meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel.bb
-    meta-learn/recipes-connectivity/ppp-quectel/files/quectel-dial
-    meta-learn/recipes-connectivity/ppp-quectel/files/quectel-chat-connect
-    meta-learn/recipes-connectivity/ppp-quectel/files/quectel-chat-disconnect
-    meta-learn/recipes-connectivity/ppp-quectel/files/LICENSE
+    cd ~/project/learn/sources/meta-imx
+    git rm -r meta-learn/recipes-connectivity/ppp-quectel
 
-操作步骤 1：复制 MYIR 文件（files/ 内保持原文件名；在 ~/project/learn 执行）：
+验证：
 
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/files
-    src=../imx/sources/meta-myir/meta-myir-bsp/recipes-myir/ppp-quectel/files
-    dst=sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/files
-    cp "$src/quectel-dial" "$dst/quectel-dial"
-    cp "$src/quectel-chat-connect" "$dst/quectel-chat-connect"
-    cp "$src/quectel-chat-disconnect" "$dst/quectel-chat-disconnect"
-    cp "$src/LICENSE" "$dst/LICENSE"
-    chmod 0755 "$dst/quectel-dial" "$dst/quectel-chat-connect" "$dst/quectel-chat-disconnect"
-    chmod 0644 "$dst/LICENSE"
-
-操作步骤 2：修改复制后的文件内容（仅修正注释中的路径/用法，不加 learn）：
-
-    文件                  行号  操作   原文 -> 修改后
-    --------------------- ----- ------ ---------------------------------------------
-    quectel-dial          2     修改   # Usage:root>pppd call quectel-pppd
-                                      -> # Usage:root>pppd call quectel-dial
-    quectel-chat-connect  1     修改   # /etc/ppp/peers/quectel-chat-connect
-                                      -> # /etc/ppp/chatscripts/quectel-chat-connect
-    quectel-chat-disconnect 1   修改   # /etc/ppp/peers/quectel-chat-disconnect
-                                      -> # /etc/ppp/chatscripts/quectel-chat-disconnect
-    LICENSE               -     不变   内容不变
-
-三个脚本的最小 unified diff：
-
-    --- quectel-dial
-    +++ quectel-dial
-    @@ -1,5 +1,5 @@
-     # /etc/ppp/peers/quectel-dial
-    -# Usage:root>pppd call quectel-pppd
-    +# Usage:root>pppd call quectel-dial
-     #Modem path, like /dev/ttyUSB3,/dev/ttyACM0, depend on your module, default path is /dev/ttyUSB3
-     /dev/ttyUSB3 115200
-
-    --- quectel-chat-connect
-    +++ quectel-chat-connect
-    @@ -1,4 +1,4 @@
-    -# /etc/ppp/peers/quectel-chat-connect
-    +# /etc/ppp/chatscripts/quectel-chat-connect
-     ABORT "BUSY"
-     ABORT "NO CARRIER"
-     ABORT "NO DIALTONE"
-
-    --- quectel-chat-disconnect
-    +++ quectel-chat-disconnect
-    @@ -1,4 +1,4 @@
-    -# /etc/ppp/peers/quectel-chat-disconnect
-    +# /etc/ppp/chatscripts/quectel-chat-disconnect
-     ABORT "ERROR"
-     ABORT "NO DIALTONE"
-     SAY "\nSending break to the modem\n"
-
-操作步骤 3：创建 recipe（复制执行）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel
-    cat > sources/meta-imx/meta-learn/recipes-connectivity/ppp-quectel/ppp-quectel.bb <<'LEARN_EOF'
-    SUMMARY = "PPP config file for Quectel EC20"
-    LICENSE = "MIT"
-    LIC_FILES_CHKSUM = "file://LICENSE;md5=012014e923710289dc42fed1dfa3a267"
-
-    FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-
-    RDEPENDS:${PN} = "ppp"
-
-    SRC_URI = " \
-        file://LICENSE;subdir=${BP} \
-        file://quectel-dial;subdir=${BP} \
-        file://quectel-chat-connect;subdir=${BP} \
-        file://quectel-chat-disconnect;subdir=${BP} \
-    "
-
-    S = "${UNPACKDIR}/${BP}"
-
-    do_install() {
-        install -d ${D}${sysconfdir}/ppp/chatscripts
-        install -d ${D}${sysconfdir}/ppp/peers
-
-        install -m 0755 ${S}/quectel-dial \
-            ${D}${sysconfdir}/ppp/peers/
-        install -m 0755 ${S}/quectel-chat-connect \
-            ${D}${sysconfdir}/ppp/chatscripts/
-        install -m 0755 ${S}/quectel-chat-disconnect \
-            ${D}${sysconfdir}/ppp/chatscripts/
-    }
-
-    FILES:${PN} += "${sysconfdir}/ppp"
-    LEARN_EOF
-
-注意：
-    - MYIR 的 LICENSE 文本写的是 “This package is provided under the LGPLv2
-      license.”，但 recipe 声明 LICENSE = "MIT"；首次同步保持原样，
-      合规修正（LICENSE 与文本统一）作为后续单独提交；
-    - 使用方式：pppd call quectel-dial（保持 MYIR 原名）。
-
-操作步骤 4：验证：
     cd ~/project/learn
     . setup-environment build-learn
-    bitbake -e ppp-quectel | grep -E '^PN=|^SRC_URI=|^RDEPENDS'
-    bitbake ppp-quectel
-    find tmp/work/*/ppp-quectel/*/image/etc/ppp -type f
+    bitbake -e core-image-learn | grep '^IMAGE_INSTALL='
+    find tmp/work/*/core-image-learn/*/rootfs \( -path '*ppp*' -o -iname '*quectel*' \) 2>/dev/null
 
-期望：/etc/ppp/peers/quectel-dial、/etc/ppp/chatscripts/quectel-chat-connect、
-/etc/ppp/chatscripts/quectel-chat-disconnect；dial 文件里的 connect/disconnect
-指向原名。
+期望：IMAGE_INSTALL 不含 ppp-quectel；rootfs 中不存在
+/etc/ppp/peers/quectel-dial 和 /etc/ppp/chatscripts/quectel-chat-*。
 
-    本节流程：复制 MYIR ppp-quectel → 修正 chat 脚本注释路径 → 写 recipe（RDEPENDS ppp）→ 构建验证。
+    本节流程：无硬件模组不采用 ppp-quectel → 删除 recipe → 验证镜像无 ppp-quectel 文件。
 
 
 #### 5.2.3 autorun-script
@@ -9162,11 +9055,10 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        /etc/sw-versions、/etc/fw_env.config 都是固定契约路径。
 
     3) 运行时自定义文件名（MYIR -> learn）统一如下，改动 recipe 时必须
-       同时改安装路径和脚本内部引用（auto-wifi 不采用，不再安装
-       /usr/bin/ifup_wifi_ap、/usr/bin/ifup_wifi_sta、
-       /etc/learn_hostapd.conf、/etc/learn_udhcpd.conf）：
-           /etc/ppp/peers/quectel-dial 保持原名
-           /etc/ppp/chatscripts/quectel-chat-* 保持原名
+       同时改安装路径和脚本内部引用（auto-wifi、ppp-quectel 均不采用，
+       不再安装 /usr/bin/ifup_wifi_ap、/usr/bin/ifup_wifi_sta、
+       /etc/learn_hostapd.conf、/etc/learn_udhcpd.conf、
+       /etc/ppp/peers/quectel-dial、/etc/ppp/chatscripts/quectel-chat-*）：
            /usr/bin/autorun.sh          保持原名
            autorun.service              保持原名
            /etc/myir-swupdate.sh        -> /etc/learn-swupdate.sh
@@ -9203,7 +9095,6 @@ COMPATIBLE_MACHINE=(mx93-nxp-bsp)；构建成功。
        - imx-boot（仅未跳过 6.6 时）：do_compile:append 后置签名，用
          KERNEL_DEVICETREE_BASENAME 推 suffix，cst 缺失 bbfatal。
     5) 留作后续单独提交的问题（不影响首次同步构建）：
-       - ppp-quectel LICENSE 声明与 LICENSE 文本统一；
        - autorun-script LICENSE 声明与许可文件统一；
        - board-info/tools-learn 以及（未跳过 6.5 时）
          cst-signing-tools 的 licenses/GPL-2 文本内容合规整理；
@@ -9242,7 +9133,7 @@ auto-wifi 已不采用，以下以删除历史残留的 auto-wifi 为例
 
 ##### 5.3.3 清理配套变量/依赖
 
-        - 删 ppp-quectel 时同时去掉 ppp；
+        - ppp-quectel 已删除；如后续重新增加，删时同时去掉 ppp；
         - 删 optee-examples-learn 时清空或调整 core-image-learn 的 OPTEE_TEST；
         - 删 swupdate 配置/board-info 时同时清空 SWUPDATE 变量、
           删除 swupdate append，并确认不再需要 /etc/hwrevision、
@@ -9440,8 +9331,8 @@ MYIR 的 myir-image-emmc.bb 在：
     # 只有明确需要 AP 模式时才额外安装 hostapd：
     # IMAGE_INSTALL += "hostapd"
 
-    # ===== 批次 4：Quectel 4G PPP（有模块时启用；ppp-quectel 已创建） =====
-    # IMAGE_INSTALL += "ppp ppp-quectel"
+    # ===== 批次 4：Quectel 4G PPP（不采用；无硬件模组，ppp-quectel 已删除） =====
+    # 如后续提供并验证 Quectel 模组，再按需重新启用 ppp/ppp-quectel。
 
     # ===== 批次 5：音视频/显示/触摸/串口测试（有对应硬件时启用） =====
     # IMAGE_INSTALL += "v4l-utils alsa-utils serialcheck libdrm-tests sqlite3"
@@ -9531,8 +9422,8 @@ MYIR 的 myir-image-emmc.bb 在：
          SWUpdate、OP-TEE、autorun 示例，按硬件/功能需求取消注释；
        - 批次 10 的 lvgl-learn、test-function-learn 已创建，tools-learn 暂不创建；
          三个包默认都保持注释，需要时再取消对应行（tools-learn 需先按 5.2.7 创建）；
-       - wifi-config-learn、ppp-quectel、autorun-script、board-info、
-         uboot-env、systemd-config、optee-examples-learn 已创建；
+       - wifi-config-learn、autorun-script、board-info、uboot-env、
+         systemd-config、optee-examples-learn 已创建；
          auto-wifi 不再采用（5.2.1），WiFi 驱动按 4.1.5.3 处理，用户态用
          wifi-config-learn 默认模板（systemd-networkd + wpa_supplicant）；
          optee-examples-learn 见 5.2.10（4.4.0）。
@@ -11139,7 +11030,7 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     # 期望：每个目标都能看到实现中列出的官方 append 以及 meta-learn 的 append。
 
     # 3) 新 recipe 是否存在
-    bitbake-layers show-recipes | grep -E 'core-image-(learn|terminal-learn|burn-learn)|systemd-config|board-info|fac-burn-learn|ppp-quectel|autorun-script|tools-learn|lvgl-learn|test-function-learn|uboot-env|cst-signing-tools|optee-examples-learn'
+    bitbake-layers show-recipes | grep -E 'core-image-(learn|terminal-learn|burn-learn)|systemd-config|board-info|fac-burn-learn|autorun-script|tools-learn|lvgl-learn|test-function-learn|uboot-env|cst-signing-tools|optee-examples-learn'
     # 期望：全部列出，且核心/镜像 recipe 来源为 meta-learn。
 
     # 4) 关键变量最终值
@@ -11227,7 +11118,6 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     ls "$ROOTFS/root/fac-burn-learn.sh" "$ROOTFS/root/mfgimage" 2>/dev/null
     ls "$ROOTFS/usr/bin/autorun.sh" "$ROOTFS/usr/bin/learn_lvgl" \
        "$ROOTFS/usr/bin/uart_test" "$ROOTFS/usr/bin/watchdog_test" \
-       "$ROOTFS/etc/ppp/peers/quectel-dial" \
        "$ROOTFS/etc/learn_test/learn_audio_play" \
        "$ROOTFS/usr/share/learn/Music/song.mp3"
 
@@ -11260,7 +11150,8 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
     /etc/udev/rules.d/00-systemd-conf-imx.rules 存在并包含 /dev/input/touchscreen0
     对应的 SYMLINK 规则（由 systemd-conf 提供）；
     legacy myir 名称的运行时文件不存在（myir-swupdate.sh、
-    myir_lvgl 等）；
+    myir_lvgl 等）；ppp-quectel 未采用，不存在
+    /etc/ppp/peers/quectel-dial 和 /etc/ppp/chatscripts/quectel-chat-*；
     auto-wifi 相关文件 ifup_wifi_ap/ifup_wifi_sta、learn_hostapd.conf、
     learn_udhcpd.conf 不存在；wpa_supplicant、iw、regulatory.db 存在；
     wifi-config-learn 的文件存在，其中 25-wlan0.network 权限 0644，
@@ -11490,7 +11381,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
        rootfs/上板检查）。
     2) 首次同步验收通过后，再对 5.2.11 第 5) 条的已知遗留问题分别做独立
        提交（每个问题一个提交，不要混入首次同步）：
-           - ppp-quectel / autorun-script
+           - autorun-script
              LICENSE 声明与文本统一；
            - board-info / cst-signing-tools / tools-learn 的
              license 文本整理；
@@ -11630,9 +11521,10 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
 13) package 名没同步 -learn 导致 Nothing PROVIDES
     典型：
         optee-examples-learn 误写成 optee-examples（会覆盖 meta-arm 官方 recipe）；
-        uboot-env / board-info / ppp-quectel / autorun-script /
-        systemd-config 误写成带 -learn 的旧名；
-        auto-wifi 已不采用，不应作为包名出现在 IMAGE_INSTALL/rootfs；
+        uboot-env / board-info / autorun-script / systemd-config
+        误写成带 -learn 的旧名；
+        auto-wifi、ppp-quectel 已不采用，不应作为包名出现在
+        IMAGE_INSTALL/rootfs；
         lvgl-learn 误写成 lvgl-demo-learn；cst-signing-tools 误写成
         cst-signing-tools-learn；test-function-learn / tools-learn 误写成
         test-function / tools。
@@ -11750,7 +11642,7 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
       量产换自己的 NXP CST PKI（量产另章说明，学习流程不涉及 fuse/OTP
       烧写）。
     - tools-learn 含约 17MB 音频文件；生产裁剪作为后续提交。
-    - ppp/autorun/board-info/cst/tools-learn 的 LICENSE 声明与文本
+    - autorun/board-info/cst/tools-learn 的 LICENSE 声明与文本
       不一致，按 5.2.11 作为单独修正提交。
 
 25) 官方升级后 append/recipe 失效
@@ -11855,8 +11747,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] （可选，仅安全启动；跳过 6.5 时不检查）cst-signing-tools 部署到
         cst-signing-learn，S=UNPACKDIR/crts-key；启用时 learn-crts-key.tar.gz
         已用 .git/info/exclude 忽略，未进入 git 提交
-    [ ] 私有 recipe 按 1.2 新命名规则（ppp-quectel、autorun-script、
-        board-info、uboot-env、systemd-config、lvgl-learn、cst-signing-tools；
+    [ ] 私有 recipe 按 1.2 新命名规则（autorun-script、board-info、
+        uboot-env、systemd-config、lvgl-learn、cst-signing-tools；
         optee-examples-learn、fac-burn-learn、test-function-learn、tools-learn
         保留 -learn），files/ 布局和安装路径一致
     [ ] WiFi：实际枚举 0bda:b733（RTL8733BU），未误认为主线支持；已按
@@ -11866,6 +11758,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         sae_pwe=2、scan_ssid=1、key_mgmt=SAE、ieee80211w=2）、25-wlan0.network、
         regdom 服务并启用 wpa_supplicant@wlan0；未复制/安装 MYIR auto-wifi
         （ifup_wifi_*、learn_hostapd.conf、learn_udhcpd.conf）
+    [ ] ppp-quectel 因无硬件模组未采用，recipe 已删除；rootfs 无
+        /etc/ppp/peers/quectel-dial、/etc/ppp/chatscripts/quectel-chat-*
     [ ] core-image-learn / core-image-terminal-learn / core-image-burn-learn 成功构建
     [ ] IMAGE_BASENAME 与部署产物为 core-image-learn / core-image-burn-learn
     [ ] rootfs 固定契约文件存在且内容正确；旧 myir 运行时文件名不存在
