@@ -7862,9 +7862,10 @@ files/ 内的源文件名规则：从 MYIR 复制到 files/ 时不需要额外�
 作用/应用场景：
     替代 MYIR auto-wifi，为板载 RTL8733BU 提供默认 WiFi STA 模板：
     wpa_supplicant 配置、systemd-networkd 的 wlan0 单元和 regulatory
-    开机服务；配方默认值为 SSID="name"、PSK="password"、国家码="CN"，
-    可在 local.conf 中用 LEARN_WIFI_SSID / LEARN_WIFI_PSK /
-    LEARN_WIFI_COUNTRY 覆盖。
+    开机服务；配方默认值为 SSID="name"、PSK="password"、国家码="CN"、
+    非隐藏网络，可在 local.conf 中用 LEARN_WIFI_SSID / LEARN_WIFI_PSK /
+    LEARN_WIFI_COUNTRY / LEARN_WIFI_HIDDEN / LEARN_WIFI_KEY_MGMT /
+    LEARN_WIFI_IEEE80211W / LEARN_WIFI_SAE_PWE 覆盖。
 来源：
     不复制 MYIR auto-wifi；按本板实际方案新建纯配置 recipe，内核驱动
     见 4.1.5.3。
@@ -7930,6 +7931,10 @@ recipe（复制执行）：
     LEARN_WIFI_SSID ?= "name"
     LEARN_WIFI_PSK ?= "password"
     LEARN_WIFI_COUNTRY ?= "CN"
+    LEARN_WIFI_HIDDEN ?= "0"
+    LEARN_WIFI_KEY_MGMT ?= ""
+    LEARN_WIFI_IEEE80211W ?= "0"
+    LEARN_WIFI_SAE_PWE ?= ""
 
     inherit systemd
 
@@ -7949,11 +7954,25 @@ recipe（复制执行）：
             ${D}${sysconfdir}/systemd/network/
 
         install -d ${D}${sysconfdir}/wpa_supplicant
+        WPA_CONF=${D}${sysconfdir}/wpa_supplicant/wpa_supplicant-wlan0.conf
         sed -e 's|@LEARN_WIFI_SSID@|${LEARN_WIFI_SSID}|g' \
             -e 's|@LEARN_WIFI_PSK@|${LEARN_WIFI_PSK}|g' \
-            ${S}/wpa_supplicant-wlan0.conf \
-            > ${D}${sysconfdir}/wpa_supplicant/wpa_supplicant-wlan0.conf
-        chmod 0600 ${D}${sysconfdir}/wpa_supplicant/wpa_supplicant-wlan0.conf
+            ${S}/wpa_supplicant-wlan0.conf > ${WPA_CONF}
+        case "${LEARN_WIFI_HIDDEN}" in
+            1|yes|true|on|YES|TRUE|ON)
+                sed -i '/^}/i\    scan_ssid=1' ${WPA_CONF}
+                ;;
+        esac
+        if [ -n "${LEARN_WIFI_KEY_MGMT}" ]; then
+            sed -i "/^}/i\\    key_mgmt=${LEARN_WIFI_KEY_MGMT}" ${WPA_CONF}
+        fi
+        if [ -n "${LEARN_WIFI_IEEE80211W}" ] && [ "${LEARN_WIFI_IEEE80211W}" != "0" ]; then
+            sed -i "/^}/i\\    ieee80211w=${LEARN_WIFI_IEEE80211W}" ${WPA_CONF}
+        fi
+        if [ -n "${LEARN_WIFI_SAE_PWE}" ]; then
+            sed -i "/^}/i\\    sae_pwe=${LEARN_WIFI_SAE_PWE}" ${WPA_CONF}
+        fi
+        chmod 0600 ${WPA_CONF}
 
         install -d ${D}${systemd_system_unitdir}
         sed -e 's|@LEARN_WIFI_COUNTRY@|${LEARN_WIFI_COUNTRY}|g' \
@@ -7993,13 +8012,28 @@ recipe（复制执行）：
       默认加入 wifi-config-learn；
     - RDEPENDS 拉入 wpa-supplicant、iw、wireless-regdb-static；
     - 配方默认值：LEARN_WIFI_SSID="name"、LEARN_WIFI_PSK="password"、
-      LEARN_WIFI_COUNTRY="CN"；使用前可在 build-learn/conf/local.conf 中覆盖，
-      例如：
+      LEARN_WIFI_COUNTRY="CN"、LEARN_WIFI_HIDDEN="0"；使用前可在
+      build-learn/conf/local.conf 中覆盖，例如可见 WPA2 热点：
           LEARN_WIFI_SSID = "12"
           LEARN_WIFI_PSK = "12345678"
           LEARN_WIFI_COUNTRY = "CN"
+      隐藏 WPA3-SAE + H2E 热点（例如 603）：
+          LEARN_WIFI_SSID = "603"
+          LEARN_WIFI_PSK = "abcd0603"
+          LEARN_WIFI_COUNTRY = "CN"
+          LEARN_WIFI_HIDDEN = "1"
+          LEARN_WIFI_KEY_MGMT = "SAE"
+          LEARN_WIFI_IEEE80211W = "2"
+          LEARN_WIFI_SAE_PWE = "2"
       注意：包含真实密码的 local.conf 不要提交到公开仓库；
-    - local.conf 中的变量在 do_install 时替换模板占位符，生成
+    - 配方自动处理 local.conf 变量：
+          LEARN_WIFI_HIDDEN=1/yes/true/on 时自动插入 scan_ssid=1；
+          LEARN_WIFI_KEY_MGMT 非空时插入 key_mgmt=...；
+          LEARN_WIFI_IEEE80211W 非空且非 0 时插入 ieee80211w=...；
+          LEARN_WIFI_SAE_PWE 非空时插入 sae_pwe=...；
+          默认（全部不覆盖）只生成基本 ssid/psk，不插入 scan_ssid
+          或 WPA3 参数；
+    - local.conf 中的变量在 do_install 时替换模板占位符和可选字段，生成
       /etc/wpa_supplicant/wpa_supplicant-wlan0.conf（0600）和
       /usr/lib/systemd/system/learn-wifi-regdom.service（国家码已展开）；
     - 也可以在板端直接修改 /etc/wpa_supplicant/wpa_supplicant-wlan0.conf
@@ -8018,8 +8052,9 @@ recipe（复制执行）：
 期望：rootfs 中存在 25-wlan0.network、wpa_supplicant-wlan0.conf、
 learn-wifi-regdom.service 及两个 multi-user.target.wants 链接；
 未在 local.conf 覆盖时，wpa_supplicant-wlan0.conf 中为 ssid="name"、
-psk="password"，regdom 服务为 iw reg set CN；若 local.conf 覆盖了变量，
-则对应位置为覆盖后的值。
+psk="password"，且不包含 scan_ssid/key_mgmt/ieee80211w/sae_pwe 行；
+regdom 服务为 iw reg set CN。若 local.conf 覆盖了变量，则对应位置为
+覆盖后的值；LEARN_WIFI_HIDDEN=1 时配置中应出现 scan_ssid=1。
 
     本节流程：新建 wifi-config-learn → 安装默认模板和 networkd 单元 → 启用 wpa_supplicant@wlan0 与 regdom 服务 → 构建镜像验证。
 
@@ -11838,7 +11873,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
     [ ] WiFi：实际枚举 0bda:b733（RTL8733BU），未误认为主线支持；已按
         4.1.5.3 移植 rtl8733bu 并确认 8733bu.ko 加载；
         wifi-config-learn 安装默认模板（name/password/CN，支持 local.conf
-        的 LEARN_WIFI_SSID/PSK/COUNTRY 覆盖）、25-wlan0.network、
+        的 LEARN_WIFI_SSID/PSK/COUNTRY/HIDDEN/KEY_MGMT/IEEE80211W/SAE_PWE
+        覆盖，隐藏网络自动加 scan_ssid=1）、25-wlan0.network、
         regdom 服务并启用 wpa_supplicant@wlan0；未复制/安装 MYIR auto-wifi
         （ifup_wifi_*、learn_hostapd.conf、learn_udhcpd.conf）
     [ ] core-image-learn / core-image-terminal-learn / core-image-burn-learn 成功构建
