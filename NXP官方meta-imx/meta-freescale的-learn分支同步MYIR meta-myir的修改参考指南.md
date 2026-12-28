@@ -3612,9 +3612,9 @@ lf-6.12.y 中已经有对应的 NXP 模板；先把模板复制到 learn 目标�
             ------------  --------  -----------------------------------------------------
             第 1073 行    修改      CONFIG_TRUSTED_KEYS=m -> =y；
             第 1075 行    修改      # CONFIG_TRUSTED_KEYS_TEE is not set -> =y
-            文件末尾      添加 16 行 CONFIG_USB_NET_QMI_WWAN=y、
-            (第 1155 行后)          GPIO_SYSFS/EXPERT/PPP*/PPPOE*/SLHC/
-                                    TEE_CRYPTO
+            文件末尾      添加 1 行 CONFIG_TEE_CRYPTO=y
+            (第 1155 行后)  （MYIR 的 QMI_WWAN/GPIO_SYSFS/EXPERT/PPP*/
+                            PPPOE*/SLHC 随 ppp-quectel 清理已删除）
 
         说明：CONFIG_BLK_DEV_DM=m 已在 imx_v8_defconfig 第 269 行存在，
         不再在文件末尾重复追加。
@@ -3649,26 +3649,15 @@ lf-6.12.y 中已经有对应的 NXP 模板；先把模板复制到 learn 目标�
              CONFIG_SECURITY=y
              CONFIG_CRYPTO_USER=y
              CONFIG_CRYPTO_TEST=m
-            @@ -1153,3 +1153,19 @@
+            @@ -1153,3 +1153,4 @@
              CONFIG_CORESIGHT_CPU_DEBUG=m
              CONFIG_CORESIGHT_CTI=m
              CONFIG_MEMTEST=y
-            +CONFIG_USB_NET_QMI_WWAN=y
-            +CONFIG_GPIO_SYSFS=y
-            +CONFIG_EXPERT=y
-            +CONFIG_PPP=m
-            +CONFIG_PPP_BSDCOMP=m
-            +CONFIG_PPP_DEFLATE=m
-            +CONFIG_PPP_FILTER=y
-            +CONFIG_PPP_MPPE=m
-            +CONFIG_PPP_MULTILINK=y
-            +CONFIG_PPPOE=m
-            +CONFIG_PPPOE_HASH_BITS_4=y
-            +CONFIG_PPPOE_HASH_BITS=4
-            +CONFIG_PPP_ASYNC=m
-            +CONFIG_PPP_SYNC_TTY=m
-            +CONFIG_SLHC=m
             +CONFIG_TEE_CRYPTO=y
+
+        说明：MYIR 原追加的 PPP/QMI/QMI_WWAN、GPIO_SYSFS、EXPERT、
+        PPPOE/SLHC 等配置已随 ppp-quectel recipe 清理删除；仅保留
+        CONFIG_TEE_CRYPTO=y（OP-TEE 加密卸载，按需保留，当前不动）。
 
 ###### 4.1.3.3.14 CPU 热保护温度阈值（在 board DTS 中覆盖）
 
