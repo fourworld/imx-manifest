@@ -4970,6 +4970,55 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
         阶段已在 4.2.3.5.3 中把 U-Boot 的显示节点关闭，不处理这三个
         U-Boot 显示设备树。
 
+        MYIR 对照与 U-Boot logo 结论：
+
+            - MYIR U-Boot 也使用基础控制 DTS：
+                  dts/upstream/src/arm64/myir/myd-lmx9x-11x11.dts
+                  arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi
+              其 defconfig 中：
+                  CONFIG_DEFAULT_DEVICE_TREE="myir/myd-lmx9x-11x11"
+                  CONFIG_DEFAULT_FDT_FILE="myd-lmx9x-11x11-hdmi.dtb"
+              即 U-Boot 自己运行用基础控制 DTB，启动 Linux 时通过
+              fdtfile/loadfdt 加载内核的 myd-lmx9x-11x11-hdmi.dtb，
+              不是 U-Boot 自己编译了一个 HDMI 变体的 U-Boot DTB。
+
+            - MYIR U-Boot defconfig 虽然打开了：
+                  CONFIG_VIDEO=y
+                  CONFIG_VIDEO_LOGO=y
+                  CONFIG_SPLASH_SCREEN=y
+                  CONFIG_SPLASH_SCREEN_ALIGN=y
+                  CONFIG_VIDEO_IMX_LCDIFV3=y
+                  CONFIG_VIDEO_IMX_DW_DSI=y
+                  CONFIG_VIDEO_ADV7535=y
+                  CONFIG_VIDEO_LCD_RAYDIUM_RM67191=y
+              环境里也有 splashimage=0x90000000，但其
+              arch/arm/dts/myd-lmx9x-11x11-u-boot.dtsi 只有
+              dsi_host/&lcdif/&dphy/&dsi 节点骨架，没有完整的
+              panel/bridge/ports/display timing；基础 DTS 中也没有对应的
+              panel 节点。仅凭这些配置不能保证 U-Boot logo 能显示。
+
+            - MYIR 内核 HDMI DTS 中使用：
+                  compatible = "myir,lt9611";
+              但当前 U-Boot 源码只有：
+                  drivers/video/lontium-lt8912b.c
+                  drivers/video/adv7535.c
+              没有 LT9611 驱动，因此 HDMI 方案还要先评估/移植 U-Boot
+              下的 LT9611 驱动；LVDS/RGB 也需要补对应 panel timing 及
+              确认 lcdif/ldb 路径支持。
+
+            - 本项目当前无屏控制台阶段已在 4.2.3.5.3 关闭
+              dsi_host、&lcdif、&dphy、&dsi，所以：
+                  U-Boot 不初始化显示链路，不显示 U-Boot logo；
+                  Linux 内核仍可通过 fdtfile 切换到 -hdmi/-lvds/-rgb
+                  内核 DTB 启动，内核启动后的 fbcon/logo 与 U-Boot logo
+                  是两套独立阶段，不能混为一谈。
+
+            - 结论：MYIR 与本项目一样，内核显示 DTB 由 U-Boot 加载给
+              Linux；按当前源码，MYIR 也不能直接认为 U-Boot 能正常显示
+              RGB/LVDS/HDMI logo。若后续确实需要 U-Boot logo，必须先为
+              选定的显示方案补齐 U-Boot 控制 DTB 中的 panel/bridge 节点、
+              时序/驱动，并验证 U-Boot 显示输出。
+
 ###### 4.2.3.5.3 合入 U-Boot u-boot.dtsi（模板：arch/arm/dts/imx93-11x11-evk-u-boot.dtsi）
 
         目标文件：
