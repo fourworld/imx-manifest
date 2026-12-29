@@ -4912,14 +4912,22 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
             -------------------------------  -----  ------------------------------------------------
             aliases/rtc0（第 19 行）         删除   rtc0 = &pcf2131; 基础 DTS 已删除 pcf2131
             rm67199_panel（52~69）           删除   NXP EVK MIPI 面板节点；MYIR 不用
+            dsi_host（47）、&lcdif（414）、    修改   无屏阶段 status 改为 "disabled"，
+            &dphy（422）、&dsi（427）              避免 U-Boot video_link 探测无
+                                                   panel/bridge 的显示链路并打印
+                                                   fail to get display timings
             &lpi2c1 adv7535（201~213）       删除   NXP EVK HDMI 桥；MYIR 不用
             &usbotg1 extcon（355）           删除   extcon = <&ptn5110>; 基础 DTS 已删除
             &usbotg2 extcon（360）           删除   extcon = <&ptn5110_2>; 基础 DTS 已删除
             &dsi 的 ports（427~439）         删除   port@1/port@2 引用的 adv7535/panel 已删除
 
         说明：
-            - dsi_host、&dsi { status = "okay"; } 等骨架保留，只删除 NXP EVK
-              面板/桥接/extcon 依赖；
+            - dsi_host、&lcdif、&dphy、&dsi 保留节点骨架但 status 改为
+              "disabled"；无屏最小系统不启用 U-Boot 显示，避免无 panel/bridge
+              时序时 video_link 探测失败并打印 fail to get display timings /
+              probe video device failed, ret -22；只影响 U-Boot 使用的
+              u-boot.dtsi，不影响 Linux 内核 DTS；
+            - 只删除 NXP EVK 面板/桥接/extcon 依赖；
             - 本轮实际提交采用逐个 `//` 注释掉这些节点/属性的写法，dtc 会
               忽略注释，最终 DTB 与删除等价；下面的最小 unified diff 按删除
               写法给出，便于看清有效改动。若保留注释，diff -u 文本会多出
@@ -5024,6 +5032,11 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
             -		};
             -	};
              };
+
+        补充：实际提交还把 dsi_host、&lcdif、&dphy、&dsi 的 status 从
+        "okay" 改为 "disabled"（并保留 // status = "okay"; 注释），因此实际
+        diff 比上面的删除型最小 diff 多出这些 status 行变化；后续如启用
+        U-Boot 启动 logo/显示，再按实际 panel/bridge 恢复节点、ports 和时序。
 
         修改后核对（按本文最小 diff 删除节点时，输出应与上面的 diff 一致；
         若使用 `//` 注释保留 NXP 原节点，diff 会多出注释行，这是预期）：
