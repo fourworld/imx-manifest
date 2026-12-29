@@ -4284,6 +4284,18 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
                                     CONFIG_PHY_ANEG_TIMEOUT=20000
                                     CONFIG_PHY_REALTEK=y
                                     CONFIG_PHY_GIGE=y
+            VIDEO/显示段   删除     无屏控制台阶段关闭 U-Boot video 栈：
+                                    CONFIG_CMD_BMP=y、CONFIG_VIDEO=y、
+                                    CONFIG_VIDEO_LOGO=y、
+                                    CONFIG_SYS_WHITE_ON_BLACK=y、
+                                    CONFIG_VIDEO_LCD_RAYDIUM_RM67191=y、
+                                    CONFIG_VIDEO_IMX_DW_DSI=y、
+                                    CONFIG_VIDEO_IMX_LCDIFV3=y、
+                                    CONFIG_SPLASH_SCREEN=y、
+                                    CONFIG_SPLASH_SCREEN_ALIGN=y、
+                                    CONFIG_BMP_16BPP/24BPP/32BPP=y、
+                                    CONFIG_VIDEO_ADV7535=y
+                                    （1g/2g defconfig 同步删除）
             文件末尾       添加     CONFIG_BOOTCOUNT_LIMIT=y
                                     CONFIG_BOOTCOUNT_BOOTLIMIT=3
                                     CONFIG_BOOTCOUNT_ENV=y
@@ -4296,7 +4308,55 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
               CONFIG_EFI_CAPSULE_CRT_FILE="CRT.crt" 保持 NXP 原样，
               不添加任何 "#CONFIG_EFI_CAPSULE_AUTHENTICATE=n" 注释行；
             - CONFIG_BOOTDEV_ETH=n 是 NXP 原有行，保持不动；
-            - 最小系统默认 FDT 用基础 imx93-11x11-evk-learn.dtb。
+            - 最小系统默认 FDT 用基础 imx93-11x11-evk-learn.dtb；
+            - 无屏控制台阶段同时删除 U-Boot video/splash 配置，使 .config
+              最终包含：
+                  # CONFIG_VIDEO is not set
+                  # CONFIG_VIDEO_LINK is not set
+                  # CONFIG_SPLASH_SCREEN is not set
+              这样 U-Boot 不再编译/初始化 video_link 显示框架，也不会在启动
+              日志中打印 Fail to setup video link；u-boot.dtsi 中显示节点
+              仍保留 status = "disabled" 作为无屏设计标记。
+
+        无屏 U-Boot 显示配置变更记录（便于对照还原）：
+
+            1g/2g defconfig 删除的原始行（两文件相同，共 13 行）：
+
+                CONFIG_CMD_BMP=y
+                CONFIG_VIDEO=y
+                CONFIG_VIDEO_LOGO=y
+                CONFIG_SYS_WHITE_ON_BLACK=y
+                CONFIG_VIDEO_LCD_RAYDIUM_RM67191=y
+                CONFIG_VIDEO_IMX_DW_DSI=y
+                CONFIG_VIDEO_IMX_LCDIFV3=y
+                CONFIG_SPLASH_SCREEN=y
+                CONFIG_SPLASH_SCREEN_ALIGN=y
+                CONFIG_BMP_16BPP=y
+                CONFIG_BMP_24BPP=y
+                CONFIG_BMP_32BPP=y
+                CONFIG_VIDEO_ADV7535=y
+
+            验证（构建 U-Boot 后）：
+
+                cd ~/project/learn
+                . setup-environment build-learn
+                bitbake -c configure u-boot-imx
+                grep -E 'CONFIG_VIDEO=|CONFIG_VIDEO_LINK|CONFIG_SPLASH_SCREEN'                     tmp/work/*/u-boot-imx/*/build/imx93_11x11_evk_learn_2g_defconfig/.config
+
+            期望看不到 CONFIG_VIDEO=y / CONFIG_VIDEO_LINK=y /
+            CONFIG_SPLASH_SCREEN=y，而是：
+                # CONFIG_VIDEO is not set
+                # CONFIG_VIDEO_LINK is not set
+                # CONFIG_SPLASH_SCREEN is not set
+
+            还原方法（后续需要 U-Boot logo 时）：
+                - 把上面 13 行按原位置加回两个 learn defconfig；
+                - 在 u-boot.dtsi 中恢复对应显示节点 status = "okay"，并按
+                  实际 RGB/LVDS/HDMI 硬件补全 panel/bridge/ports/display
+                  timing（HDMI 还需处理 LT9611 驱动或改用受支持 bridge）；
+                - 不要把 status = "okay" 与缺失 panel 时序的 DTS 直接组合，
+                  否则会重新出现 fail to get display timings / probe video
+                  device failed, ret -22 或 Fail to setup video link。
 
         最小 unified diff（NXP imx93_11x11_evk_defconfig -> learn 2g）：
 
