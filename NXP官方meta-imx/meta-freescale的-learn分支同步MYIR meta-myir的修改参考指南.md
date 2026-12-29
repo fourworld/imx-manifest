@@ -3619,6 +3619,18 @@ lf-6.12.y 中已经有对应的 NXP 模板；先把模板复制到 learn 目标�
         说明：CONFIG_BLK_DEV_DM=m 已在 imx_v8_defconfig 第 269 行存在，
         不再在文件末尾重复追加。
 
+        另：关闭固件用户态 fallback（解决启动时 regulatory.db 阻塞）：
+            CONFIG_FW_LOADER_USER_HELPER=y
+            -CONFIG_FW_LOADER_USER_HELPER_FALLBACK=y
+            +# CONFIG_FW_LOADER_USER_HELPER_FALLBACK is not set
+        原因：cfg80211 在 late_initcall 请求 regulatory.db 时根文件系统尚未
+        挂载，fallback=y 会等待 sysfs fallback 约 60 秒；wifi-config-learn 的
+        learn-wifi-regdom.service 在启动早期执行 iw reg reload，若此时请求
+        未结束会阻塞 wpa_supplicant/network.target/systemd-user-sessions，
+        最终让串口登录延迟到 60 秒以后。关闭 fallback 后早期请求立即失败，
+        开机后 learn-wifi-regdom.service 再从 /lib/firmware/regulatory.db
+        同步加载并设置 CN 国家码。
+
         已移出 4.1.3.3.13、在 4.1.5 对应章节追加的配置：
             - CONFIG_DRM_LT9611=y                     -> 4.1.5.1 显示驱动
             - CONFIG_TOUCHSCREEN_EDT_FT5X06=m -> =y   -> 4.1.5.1 显示/触摸
