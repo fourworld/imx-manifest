@@ -9985,19 +9985,21 @@ root 提示符，但提示符前出现大量异常缩进/光标错位，随后�
 控制台上这还会影响终端状态/输入，表现为登录后 shell 看似出现提示符但
 无法输入命令。此问题与 U-Boot 关闭 video 栈、WiFi 服务无关。
 
-修复方式：在 meta-learn 中新增 base-files bbappend，只 patch `/etc/profile`
-的自动 resize 调用，不改 poky 官方源文件。保留 `/usr/bin/resize` 和
-profile 中的 `resize` shell 函数，后续需要时可在串口手动执行 `resize`。
+修复方式：在 meta-learn 中新增 base-files bbappend，只通过
+`do_install:append` 修改安装到 rootfs 的 `/etc/profile`，不改 poky 官方
+源文件，也不需要改源码 patch。保留 `/usr/bin/resize` 和 profile 中的
+`resize` shell 函数，后续需要时可在串口手动执行 `resize`。
 
 新增文件：
 
     meta-learn/recipes-core/base-files/base-files_%.bbappend
-        FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-        SRC_URI += "file://0001-profile-skip-automatic-serial-resize.patch"
 
-    meta-learn/recipes-core/base-files/files/0001-profile-skip-automatic-serial-resize.patch
+    do_install:append() {
+        sed -i 's|^\([[:space:]]*\)if \[ \$FIRSTTIMESETUP -eq 1 .*$|\1if false ; then # learn: disable serial auto resize|' \
+            ${D}${sysconfdir}/profile
+    }
 
-patch 内容：删除 /etc/profile 中：
+即把 /etc/profile 中的自动 resize 条件：
 
     if [ $FIRSTTIMESETUP -eq 1 -a ${SHLVL:-1} -eq 1 ] ; then
         case $(tty 2>/dev/null) in
@@ -10005,7 +10007,15 @@ patch 内容：删除 /etc/profile 中：
         esac
     fi
 
-改为注释说明，不再自动探测串口终端尺寸。
+替换为：
+
+    if false ; then # learn: disable serial auto resize
+        case $(tty 2>/dev/null) in
+            /dev/tty[A-z]*) resize >/dev/null;;
+        esac
+    fi
+
+保留原 case 结构避免语法错误，同时彻底跳过串口自动探测。
 
 构建与检查：
 
@@ -10013,13 +10023,14 @@ patch 内容：删除 /etc/profile 中：
     . setup-environment build-learn
     bitbake base-files core-image-terminal-learn
     ROOTFS=$(find tmp/work -type d -path '*/core-image-terminal-learn/*/rootfs' | head -1)
-    grep -n 'Do not probe terminal geometry' "$ROOTFS/etc/profile"
-    grep -n '/dev/tty\[A-z\]\*) resize' "$ROOTFS/etc/profile" || echo 'OK: auto resize disabled'
+    grep -n 'learn: disable serial auto resize' "$ROOTFS/etc/profile"
+    grep -n 'if false ; then # learn: disable serial auto resize' "$ROOTFS/etc/profile"
+    bash -n "$ROOTFS/etc/profile" && echo 'OK: profile syntax valid'
 
 上板预期：串口自动登录后提示符位于正常行首，输入命令有回显并可正常执行。
-如果后续必须恢复串口自动 resize，删除上述 bbappend 和 patch 文件即可；
-或在 /etc/profile 中手动恢复被删掉的 case 调用（仅建议在终端明确支持
-ESC[6n 光标位置报告时启用）。
+如果后续必须恢复串口自动 resize，删除上述 base-files bbappend 后重新
+构建 base-files 和镜像即可；仅建议在终端明确支持 ESC[6n 光标位置报告时
+恢复。
 
 ### 6.3 core-image-burn-learn.bb（烧录镜像）
 
