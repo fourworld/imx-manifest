@@ -9965,6 +9965,62 @@ MYIR 的 myir-image-emmc.bb 在：
     本节流程：基于 core-image class 新建纯控制台镜像 → 按需选择 package-management/ssh/serial-autologin-root → bitbake -e 验证无 weston/xterm → 构建并上板验证串口终端。
 
 
+
+#### 6.2.4 串口登录后终端无响应的修复（关闭 /etc/profile 自动 resize）
+
+现象：关闭内核固件 fallback 后启动明显变快，串口中能看到自动登录和
+root 提示符，但提示符前出现大量异常缩进/光标错位，随后串口输入无响应，
+无法执行命令。
+
+原因：Poky 的 `base-files` 自带 `/etc/profile` 会在交互式登录时自动执行
+`resize >/dev/null`，判断条件是 tty 名匹配 `/dev/tty[A-z]*`，因此
+`/dev/ttyLP0` 会上电触发。Busybox 的 `resize`（1.37.0）为了探测终端尺寸会：
+
+    1) tcsetattr() 临时修改当前 tty 的 termios（关闭 ICANON/ECHO/ISIG）；
+    2) 发送 VT100 查询序列 ESC[6n 并等待终端回复光标位置；
+    3) 3 秒超时后由 SIGALRM 退出。
+
+部分串口终端/串口工具不会回复 ESC[6n，导致查询超时；提示符前的异常
+缩进正对应 ESC[999;999H 已发出但 ESC[8 未发送（超时退出）。在串口
+控制台上这还会影响终端状态/输入，表现为登录后 shell 看似出现提示符但
+无法输入命令。此问题与 U-Boot 关闭 video 栈、WiFi 服务无关。
+
+修复方式：在 meta-learn 中新增 base-files bbappend，只 patch `/etc/profile`
+的自动 resize 调用，不改 poky 官方源文件。保留 `/usr/bin/resize` 和
+profile 中的 `resize` shell 函数，后续需要时可在串口手动执行 `resize`。
+
+新增文件：
+
+    meta-learn/recipes-core/base-files/base-files_%.bbappend
+        FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+        SRC_URI += "file://0001-profile-skip-automatic-serial-resize.patch"
+
+    meta-learn/recipes-core/base-files/files/0001-profile-skip-automatic-serial-resize.patch
+
+patch 内容：删除 /etc/profile 中：
+
+    if [ $FIRSTTIMESETUP -eq 1 -a ${SHLVL:-1} -eq 1 ] ; then
+        case $(tty 2>/dev/null) in
+            /dev/tty[A-z]*) resize >/dev/null;;
+        esac
+    fi
+
+改为注释说明，不再自动探测串口终端尺寸。
+
+构建与检查：
+
+    cd ~/project/learn
+    . setup-environment build-learn
+    bitbake base-files core-image-terminal-learn
+    ROOTFS=$(find tmp/work -type d -path '*/core-image-terminal-learn/*/rootfs' | head -1)
+    grep -n 'Do not probe terminal geometry' "$ROOTFS/etc/profile"
+    grep -n '/dev/tty\[A-z\]\*) resize' "$ROOTFS/etc/profile" || echo 'OK: auto resize disabled'
+
+上板预期：串口自动登录后提示符位于正常行首，输入命令有回显并可正常执行。
+如果后续必须恢复串口自动 resize，删除上述 bbappend 和 patch 文件即可；
+或在 /etc/profile 中手动恢复被删掉的 case 调用（仅建议在终端明确支持
+ESC[6n 光标位置报告时启用）。
+
 ### 6.3 core-image-burn-learn.bb（烧录镜像）
 
 
