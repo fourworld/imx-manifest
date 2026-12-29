@@ -4424,7 +4424,9 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
               unified diff 按删除写法给出，便于看清改了哪些有效内容；若保留
               注释，diff -u 的文本会多出注释行，应核对最终生效节点/属性一致；
             - 最小系统阶段 U-Boot 只启动基础 DTB；显示相关节点在
-              4.1.5 私有显示驱动章节再处理。
+              4.1.5 私有显示驱动章节再处理；RGB/LVDS/HDMI 三个显示变体
+              只是 Linux Kernel DTB，U-Boot 侧没有对应的 U-Boot DTS，
+              详见 4.2.3.5.2.1。
 
         最小 unified diff（NXP 模板 -> learn DTS；按删除 NXP 节点并加入
         CPU 热保护覆盖后的结果）：
@@ -4898,6 +4900,75 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
                 --label dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts \
                 dts/upstream/src/arm64/freescale/imx93-11x11-evk.dts \
                 dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
+
+###### 4.2.3.5.2.1 U-Boot 中 RGB/LVDS/HDMI 三个显示设备树说明
+
+        U-Boot fork 当前只有基础板级 DTS 和 u-boot.dtsi：
+
+            dts/upstream/src/arm64/freescale/imx93-11x11-evk-learn.dts
+            arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi
+
+        没有单独的 U-Boot RGB/LVDS/HDMI DTS：
+
+            imx93-11x11-evk-learn-rgb.dts     （U-Boot 不存在）
+            imx93-11x11-evk-learn-lvds.dts    （U-Boot 不存在）
+            imx93-11x11-evk-learn-hdmi.dts    （U-Boot 不存在）
+
+        这三个显示设备树只存在于 Linux 内核 fork：
+            ~/project/hub/linux-imx/arch/arm64/boot/dts/freescale/
+                imx93-11x11-evk-learn-rgb.dts
+                imx93-11x11-evk-learn-lvds.dts
+                imx93-11x11-evk-learn-hdmi.dts
+        对应的编译产物是 Linux Kernel DTB，由 machine conf 的
+        KERNEL_DEVICETREE 一并构建：
+
+            freescale/imx93-11x11-evk-learn.dtb
+            freescale/imx93-11x11-evk-learn-hdmi.dtb
+            freescale/imx93-11x11-evk-learn-lvds.dtb
+            freescale/imx93-11x11-evk-learn-rgb.dtb
+
+        U-Boot 自己的配置仍固定为基础 DTB：
+            defconfig：
+                CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
+                CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn.dtb"
+            machine conf：
+                UBOOT_DTB_NAME = "${KERNEL_DEVICETREE_BASENAME}.dtb"
+                = imx93-11x11-evk-learn.dtb
+            U-Boot env：
+                fdtfile=CONFIG_DEFAULT_FDT_FILE
+                loadfdt=fatload mmc ${mmcdev}:${mmcpart} ${fdt_addr_r} ${fdtfile}
+                boot_os=booti ${loadaddr} - ${fdt_addr_r}
+
+        因此三个显示变体的使用方式：
+
+            显示方案    内核 DTB 文件名                              启动时的 fdtfile
+            ----------  ----------------------------------------------  ----------------------------------------------
+            RGB         imx93-11x11-evk-learn-rgb.dtb                  fdtfile=imx93-11x11-evk-learn-rgb.dtb
+            LVDS        imx93-11x11-evk-learn-lvds.dtb                 fdtfile=imx93-11x11-evk-learn-lvds.dtb
+            HDMI        imx93-11x11-evk-learn-hdmi.dtb                 fdtfile=imx93-11x11-evk-learn-hdmi.dtb
+
+        U-Boot 不需要重新编译三个 U-Boot 变体 DTB，只需在 U-Boot 或环境
+        中把传给内核的 fdtfile 切换到对应内核 DTB。临时切换：
+
+            setenv fdtfile imx93-11x11-evk-learn-hdmi.dtb
+            boot
+
+        或写入环境后重启：
+
+            setenv fdtfile imx93-11x11-evk-learn-hdmi.dtb
+            saveenv
+            reset
+
+        LVDS/RGB 同理，把文件名换成 -lvds.dtb / -rgb.dtb。前提是对应
+        内核 DTB 已放在启动分区，且板端实际显示硬件与 4.1.5.1 的配置匹配。
+
+        如果后续需要 U-Boot 阶段本身显示（logo/启动画面），不能只切换
+        Linux 内核 DTB，还需要在 U-Boot 侧增加对应 panel/bridge 节点、
+        ports/endpoint、display timings 和 pinctrl/时钟配置（通常写入
+        arch/arm/dts/imx93-11x11-evk-learn-u-boot.dtsi，或另建 U-Boot
+        显示变体 DTS/defconfig 并调整 UBOOT_DTB_NAME）；当前无屏控制台
+        阶段已在 4.2.3.5.3 中把 U-Boot 的显示节点关闭，不处理这三个
+        U-Boot 显示设备树。
 
 ###### 4.2.3.5.3 合入 U-Boot u-boot.dtsi（模板：arch/arm/dts/imx93-11x11-evk-u-boot.dtsi）
 
@@ -6289,7 +6360,9 @@ hub/uboot-imx 的 lf_v2025.04 已有对应 NXP 模板：
             CONFIG_DEFAULT_DEVICE_TREE="freescale/imx93-11x11-evk-learn"
             CONFIG_DEFAULT_FDT_FILE="imx93-11x11-evk-learn.dtb"
             （最小系统阶段先用基础 DTB；显示驱动 4.1.5 完成后再切到
-             imx93-11x11-evk-learn-hdmi.dtb / -lvds.dtb / -rgb.dtb）
+             imx93-11x11-evk-learn-hdmi.dtb / -lvds.dtb / -rgb.dtb；
+             这三个是 Linux Kernel DTB，不是 U-Boot 自身 DTS，U-Boot 侧
+             通过 fdtfile 加载，详见 4.2.3.5.2.1）
 
         DTS 中 #include "imx93.dtsi" 保持不变，公共 freescale/imx93.dtsi
         不修改；CPU 热保护阈值通过 board DTS 的 &cpu_alert（90000）/
