@@ -584,8 +584,8 @@ recipe/bbappend/layer 会看不懂。
                     learn_logo.png
                     # 可选：自定义背景色时新增
                     # 0001-learn-set-psplash-background-black.patch
-            packagegroups/
-                packagegroup-core-tools-testapps.bbappend
+            # packagegroups/packagegroup-core-tools-testapps.bbappend
+            # 不采用，已删除，恢复 NXP 官方
             board-info/
                 board-info.bb
                 files/
@@ -2332,8 +2332,8 @@ meta-imx-bsp/recipes-bsp/u-boot/             改 u-boot-imx-common_2025.04.inc  
   u-boot-imx-common_2025.04.inc              secure-boot 条件 ahab.cfg         files/ahab.cfg
 meta-freescale/recipes-bsp/u-boot/            新增同名 append + 改默认 env      recipes-bsp/libubootenv/
   libubootenv_%.bbappend                      路径的 patch（meta-myir-bsp）     libubootenv_%.bbappend（EXTRA_OECMAKE）
-meta-imx-sdk/recipes-fsl/packagegroup/        meta-myir-bsp 新增 append 移除    recipes-core/packagegroups/
-  packagegroup-core-tools-testapps.bbappend   connman                           packagegroup-core-tools-testapps.bbappend
+meta-imx-sdk/recipes-fsl/packagegroup/        meta-myir-bsp 新增 append 移除    不创建（恢复 NXP 官方；当前
+  packagegroup-core-tools-testapps.bbappend   connman                           tools-testapps 未启用）
 meta-imx-bsp/recipes-core/udev/               新增 append + 同名 mount.sh        recipes-core/udev/
   udev-extraconf_%.bbappend                   （优先级覆盖 poky）               udev-extraconf_%.bbappend
                                                                                  udev-extraconf/mount.sh
@@ -2365,8 +2365,8 @@ meta-arm/.../optee-examples_4.4.0.bb          MYIR 新增 4.8.0 包装 recipe   
         做法：在 meta-learn 放和官方 recipe 同名的 .bbappend，写变量赋值或
               `SRC_URI +=` / `:append`。
         例子：linux-imx、u-boot-imx、u-boot-imx-tools、libubootenv、
-              packagegroup-core-tools-testapps、swupdate、psplash、
-              imx-boot。
+              swupdate、psplash、imx-boot。
+        （packagegroup-core-tools-testapps 的 connman 移除不采用，已删除。）
         注意：
             - bbappend 文件名必须匹配官方 recipe 的 PN/版本规则，
               例如 linux-imx_6.12.bbappend、u-boot-imx_%.bbappend；
@@ -6834,7 +6834,7 @@ patch 只改一行：
     本节流程：用上游 CMake 变量 DEFAULT_ENV_FILE 覆盖默认 env 路径，只写 bbappend，不新增 patch；构建后用 strings 验证。
 
 
-### 4.4 packagegroup-core-tools-testapps.bbappend
+### 4.4 packagegroup-core-tools-testapps.bbappend（不采用，已删除）
 
 
 #### 4.4.1 官方怎么做
@@ -6844,7 +6844,8 @@ patch 只改一行：
     learn/sources/meta-imx/meta-imx-sdk/recipes-fsl/packagegroup/
         packagegroup-core-tools-testapps.bbappend
 官方 append 往 RDEPENDS 里增加 tslib/libgpiod/pipewire 等工具。
-实际展示的 packagegroup recipe 由 oe-core/poky 提供。
+实际展示的 packagegroup recipe 由 oe-core/poky 提供，其中 RDEPENDS 包含
+connman-tools、connman-tests、connman-client。
 
 #### 4.4.2 MYIR 怎么做
 
@@ -6855,35 +6856,38 @@ MYIR 在 meta-myir-bsp 新增一个同名 append：
     RDEPENDS:${PN}:remove = "connman connman-tools connman-tests connman-client"
 作用：把测试工具包里的 connman 系列移除，避免把 connman 拉进镜像。
 
-#### 4.4.3 meta-learn 怎么做
+#### 4.4.3 meta-learn 怎么做（不采用）
 
 
-新增文件：
+不创建：
     meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
 
-创建命令（复制执行）：
-
-    cd ~/project/learn
-    mkdir -p sources/meta-imx/meta-learn/recipes-core/packagegroups
-    cat > sources/meta-imx/meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend <<'LEARN_EOF'
-    RDEPENDS:${PN}:remove = "connman connman-tools connman-tests connman-client"
-    LEARN_EOF
-
-说明：官方 meta-imx-sdk 的 append 仍然生效，我们的 append 在更高优先级
-层继续追加 :remove，最终合并结果移除 connman 相关依赖。
+之前按 MYIR 方式创建的该文件已删除，恢复 NXP 官方 packagegroup 行为。
+原因：
+    1) 当前 core-image-learn 和 core-image-terminal-learn 都没有启用
+       tools-testapps，因此当前镜像本来就不会安装 connman*；
+    2) 当前 WiFi 使用 wpa_supplicant + systemd-networkd，删除该 append
+       不会影响当前镜像和 WiFi；
+    3) 如果以后启用 tools-testapps，NXP 官方 packagegroup 会拉入
+       connman-tools/connman-tests/connman-client，需要届时再单独处理
+       connman 服务和 systemd-networkd 的冲突，而不是默认移除整个包组。
 
 #### 4.4.4 怎么验证
 
 
     cd ~/project/learn
     . setup-environment build-learn
+    test ! -e sources/meta-imx/meta-learn/recipes-core/packagegroups/packagegroup-core-tools-testapps.bbappend
     bitbake-layers show-appends | grep packagegroup-core-tools-testapps
     bitbake -e packagegroup-core-tools-testapps | grep '^RDEPENDS'
+    ROOTFS=$(find tmp/work -type d -path '*/core-image-terminal-learn/*/rootfs' | head -1)
+    find "$ROOTFS" -iname '*connman*' 2>/dev/null | head
 
-期望：show-appends 同时列出 meta-imx-sdk 和 meta-learn 两个 append；
-RDEPENDS 中不出现 connman、connman-tools、connman-tests、connman-client。
+期望：meta-learn 中不存在该 bbappend；show-appends 只列出 meta-imx-sdk
+官方 append；packagegroup 的 RDEPENDS 保持 NXP 官方值（可包含 connman*）；
+当前未启用 tools-testapps 的终端镜像 rootfs 中没有 connman* 文件。
 
-    本节流程：在 meta-learn 写同名 bbappend，用 :remove 移除 connman 相关包；用 bitbake -e 查 RDEPENDS。
+    本节流程：不覆盖 NXP 官方 packagegroup，删除 meta-learn 的 connman 移除 append；当前镜像本就不安装 connman。
 
 
 ### 4.5 udev-extraconf_%.bbappend 与 mount.sh
@@ -7830,7 +7834,8 @@ bbappend 创建命令（复制执行）：
         期望：kernel/U-Boot 指向你的 fork + -learn 分支且 SRCREV=HEAD；
         IMX_KERNEL_CONFIG_AARCH64/KBUILD_DEFCONFIG 为
         imx93-11x11-evk-learn_defconfig；libubootenv 含
-        -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env；packagegroup 不含 connman*。
+        -DDEFAULT_ENV_FILE=/etc/u-boot-imx-initial-env；packagegroup 保持
+        NXP 官方 RDEPENDS（meta-learn 不再移除 connman*）。
 
         2) 系统集成（4.5~4.8）：
         bitbake-layers show-appends | grep -E 'udev-extraconf|psplash|busybox'
@@ -11282,7 +11287,8 @@ keys/ crts/ linux64/ csf_*.txt）；两种情况下 os_cntr_signed*.bin 都不�
 
     # 2) append 是否来自 meta-learn
     bitbake-layers show-appends | grep -E 'udev-extraconf|psplash|busybox|swupdate|imx-boot|linux-imx|u-boot-imx|libubootenv|packagegroup-core-tools-testapps'
-    # 期望：每个目标都能看到实现中列出的官方 append 以及 meta-learn 的 append。
+    # 期望：每个目标都能看到实现中列出的官方 append 以及 meta-learn 的 append；
+    #       packagegroup-core-tools-testapps 不应出现 meta-learn append（已恢复 NXP 官方）。
 
     # 3) 新 recipe 是否存在
     bitbake-layers show-recipes | grep -E 'core-image-(learn|terminal-learn|burn-learn)|systemd-config|board-info|fac-burn-learn|autorun-script|tools-learn|lvgl-learn|test-function-learn|uboot-env|cst-signing-tools|optee-examples-learn'
@@ -11993,7 +11999,8 @@ rebase 完成并验证后，把重写后的分支推到你的 fork：
         secure-boot 条件加入 ahab.cfg
     [ ] libubootenv append 的 EXTRA_OECMAKE 生效，默认 env 路径为
         /etc/u-boot-imx-initial-env（不再使用 patch 文件）
-    [ ] packagegroup append 移除 connman*
+    [ ] meta-learn 不再包含 packagegroup-core-tools-testapps.bbappend，
+        恢复 NXP 官方 packagegroup 行为；当前镜像不安装 connman*
     [ ] systemd-config、udev mount.sh、busybox 配置已验证；
         psplash 自定义 logo（启用 4.6 时）已验证，未使用 MYIR 品牌素材
     [ ] swupdate defconfig 覆盖和 /etc/swupdate.cfg、/etc/swu_public.pem 已核对
