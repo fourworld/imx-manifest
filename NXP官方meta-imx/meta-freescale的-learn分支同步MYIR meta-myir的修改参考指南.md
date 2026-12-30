@@ -9689,7 +9689,7 @@ MYIR 的 myir-image-emmc.bb 在：
       也不启用 tools-profile/tools-sdk/tools-debug/nfs-client；
     - 当前默认启用 package-management、ssh-server-openssh、hwcodecs、
       allow-empty-password/allow-root-login/empty-root-password、
-      post-install-logging、serial-autologin-root；
+      post-install-logging；不启用 serial-autologin-root；
     - 保持 DISTRO=fsl-imx-xwayland 不变：distro 的 x11/wayland 只是
       可用特性，不会自动把 weston/xterm 加入本镜像；
     - 与 6.1 的 core-image-learn 并存，本镜像使用独立 IMAGE_BASENAME；
@@ -9808,13 +9808,13 @@ MYIR 的 myir-image-emmc.bb 在：
     #     ${@bb.utils.contains('DISTRO_FEATURES', 'wayland', 'weston','', d)} \
     # "
 
-    # ===== 串口控制台自动登录 root（当前启用） =====
-    # serial-autologin-root：配合 empty-root-password，在串口控制台自动登录 root，
-    # 上电后无需输入用户名/密码直接进入 shell。
-    # 生产镜像有空口令和免登录安全风险，按需保留或注释掉。
-    IMAGE_FEATURES += " \
-        serial-autologin-root \
-    "
+    # ===== 串口控制台自动登录 root（不启用） =====
+    # serial-autologin-root：当前 agetty --autologin root 与 -o '-- \u' 组合会在
+    # 自动登录后的 shell 出现无法接收串口输入的问题；因此保留普通 login 提示符，
+    # 配合 empty-root-password 输入 root 即可登录。
+    # IMAGE_FEATURES += " \
+    #     serial-autologin-root \
+    # "
 
     # ===== 可选：SDK 静态库开发包（当前注释，不启用） =====
     # SDKIMAGE_FEATURES 仅影响 bitbake -c populate_sdk 生成的 SDK，
@@ -9917,9 +9917,10 @@ MYIR 的 myir-image-emmc.bb 在：
        systemd 的串口 getty 在板子调试串口上提供终端登录；
     2) 当前默认启用 package-management、ssh-server-openssh、hwcodecs、
        allow-empty-password/allow-root-login/empty-root-password、
-       post-install-logging、serial-autologin-root；
-       serial-autologin-root 配合 local.conf 的 empty-root-password 在串口
-       自动登录 root，生产环境有安全风险，可注释掉恢复登录提示符；
+       post-install-logging；不启用 serial-autologin-root；
+       串口使用普通 login 提示符，配合 empty-root-password 输入 root 登录；
+       serial-autologin-root 的 agetty 自动登录路径会导致登录后的 shell
+       无法接收输入，因此保持注释；
     3) weston、weston-xwayland、xterm、splash、tools-profile、tools-sdk、
        tools-debug、nfs-client、SDKIMAGE_FEATURES 均保持注释；
        特别地，weston 条件表达式已注释，避免重新引入 Weston；
@@ -9952,43 +9953,91 @@ MYIR 的 myir-image-emmc.bb 在：
     IMAGE_BASENAME="core-image-terminal-learn"；
     IMAGE_FEATURES 包含 package-management、ssh-server-openssh、hwcodecs、
     allow-empty-password、allow-root-login、empty-root-password、
-    post-install-logging、serial-autologin-root；
-    IMAGE_FEATURES 不含 weston、x11、x11-base、x11-sato、splash；
+    post-install-logging；
+    IMAGE_FEATURES 不含 serial-autologin-root、weston、x11、x11-base、
+    x11-sato、splash；
     IMAGE_INSTALL 不含 weston、weston-init、weston-xwayland、xterm、imx-test、
     firmwared、packagegroup-imx-core-tools、packagegroup-imx-security、curl；
     IMAGE_INSTALL 包含 u-boot-imx-env、libubootenv、libubootenv-bin、
     uboot-env、systemd-config、${CLINFO} 及 packagegroup-core-boot；
     构建成功后部署目录出现 core-image-terminal-learn-${MACHINE}.rootfs.ext4；
-    上板启动后串口自动登录 root（如注释 serial-autologin-root 则为登录提示符），
+    上板启动后串口显示普通 login 提示符，输入 root 后进入 shell；
     不会启动 weston。
 
-    本节流程：基于 core-image class 新建纯控制台镜像 → 按需选择 package-management/ssh/serial-autologin-root → bitbake -e 验证无 weston/xterm → 构建并上板验证串口终端。
+    本节流程：基于 core-image class 新建纯控制台镜像 → 按需选择 package-management/ssh → bitbake -e 验证无 weston/xterm/serial-autologin-root → 构建并上板验证普通串口登录。
 
 
 
-#### 6.2.4 串口登录后终端无响应的修复（关闭 /etc/profile 自动 resize）
+#### 6.2.4 串口自动登录后终端无响应的修复（移除 serial-autologin-root）
 
-现象：关闭内核固件 fallback 后启动明显变快，串口中能看到自动登录和
-root 提示符，但提示符前出现大量异常缩进/光标错位，随后串口输入无响应，
-无法执行命令。
+现象：启用 `serial-autologin-root` 后，串口能看到：
 
-原因：Poky 的 `base-files` 自带 `/etc/profile` 会在交互式登录时自动执行
-`resize >/dev/null`，判断条件是 tty 名匹配 `/dev/tty[A-z]*`，因此
-`/dev/ttyLP0` 会上电触发。Busybox 的 `resize`（1.37.0）为了探测终端尺寸会：
+    imx93-11x11-lpddr4x-evk-learn login: root (automatic login)
+    root@imx93-11x11-lpddr4x-evk-learn:~#
 
-    1) tcsetattr() 临时修改当前 tty 的 termios（关闭 ICANON/ECHO/ISIG）；
-    2) 发送 VT100 查询序列 ESC[6n 并等待终端回复光标位置；
-    3) 3 秒超时后由 SIGALRM 退出。
+但随后串口输入无响应，无法执行命令；即使等待到系统完全启动后仍然如此。
+去掉自动登录后，普通 `login:` 提示符输入 root 即可正常进入 shell 并执行命令。
 
-部分串口终端/串口工具不会回复 ESC[6n，导致查询超时；提示符前的异常
-缩进正对应 ESC[999;999H 已发出但 ESC[8 未发送（超时退出）。在串口
-控制台上这还会影响终端状态/输入，表现为登录后 shell 看似出现提示符但
-无法输入命令。此问题与 U-Boot 关闭 video 栈、WiFi 服务无关。
+定位过程（已在板上验证）：
 
-修复方式：在 meta-learn 中新增 base-files bbappend，只通过
-`do_install:append` 修改安装到 rootfs 的 `/etc/profile`，不改 poky 官方
-源文件，也不需要改源码 patch。保留 `/usr/bin/resize` 和 profile 中的
-`resize` shell 函数，后续需要时可在串口手动执行 `resize`。
+    1) 在 U-Boot 按任意键可进入 u-boot=>，能执行 ls 等命令：
+       证明 USB-UART、板子 UART RX/TX 和串口线正常；
+    2) 在 U-Boot 临时使用 init=/bin/sh 启动，进入 sh-5.2# 后执行
+       echo hello 正常：
+       证明 Linux 内核串口驱动、ttyLP0、RX/TX 正常；
+    3) 临时去掉 serial-autologin-root 后，普通 login 提示符输入 root
+       进入 shell，echo hello / id 均正常：
+       证明 systemd、agetty、login/PAM、bash 本身均正常；
+    4) 因此问题集中在 serial-autologin-root 生成的自动登录命令：
+       agetty --autologin root -o '-- \u' ...
+       其中 -o '-- \u' 会覆盖 agetty 为 --autologin 默认生成的 -f root 参数，
+       导致该自动登录路径不可靠，登录后的 shell 无法正常接收串口输入。
+
+修复方式：在 core-image-terminal-learn.bb 中不再启用
+serial-autologin-root，保留普通 login 提示符；继续保留
+allow-empty-password / allow-root-login / empty-root-password，
+上电后在 login 提示符输入 root 即可登录（root 为空口令）。
+
+修改内容：
+
+    IMAGE_FEATURES 中删除/注释：
+        # IMAGE_FEATURES += " \
+        #     serial-autologin-root \
+        # "
+
+    对应 rootfs 中 /usr/lib/systemd/system/serial-getty@.service 的
+    ExecStart 不会再出现 --autologin root，而是恢复为：
+        ExecStart=-/sbin/agetty -o '-- \\u' --noreset --noclear --keep-baud 115200,57600,38400,9600 - ${TERM}
+
+验证命令：
+
+    cd ~/project/learn
+    . setup-environment build-learn
+    bitbake -e core-image-terminal-learn | grep '^IMAGE_FEATURES='
+    bitbake core-image-terminal-learn
+    ROOTFS=$(find tmp/work -type d -path '*/core-image-terminal-learn/*/rootfs' | head -1)
+    grep '^ExecStart=' "$ROOTFS/usr/lib/systemd/system/serial-getty@.service"
+
+期望：
+
+    IMAGE_FEATURES 不含 serial-autologin-root；
+    serial-getty@.service 的 ExecStart 不含 --autologin root；
+    上板启动后出现普通 login 提示符，输入 root 后可正常输入命令。
+
+#### 6.2.5 串口终端自动 resize 修复（保留，独立问题）
+
+现象：串口终端在提示符前出现大量异常缩进/光标错位；这是 Poky 的
+base-files 自带 `/etc/profile` 在串口 tty 上自动执行 `resize >/dev/null`
+导致的独立兼容性问题，与 6.2.4 的自动登录问题不同。
+
+原因：`/etc/profile` 判断 tty 匹配 `/dev/tty[A-z]*`，因此 `/dev/ttyLP0`
+会触发 busybox resize。Busybox resize 会临时修改 tty termios、发送
+VT100 `ESC[6n` 查询并等待回复，3 秒超时后由 SIGALRM 退出；不回复
+`ESC[6n` 的串口终端会留下异常光标位置/缩进。
+
+修复方式：在 meta-learn 中新增 base-files bbappend，通过
+`do_install:append` 把安装到 rootfs 的 `/etc/profile` 中自动 resize 条件
+改为 `if false ; then`，不改 poky 官方源文件，也保留手动执行 resize 的能力。
 
 新增文件：
 
@@ -9999,35 +10048,15 @@ root 提示符，但提示符前出现大量异常缩进/光标错位，随后�
             ${D}${sysconfdir}/profile
     }
 
-即把 /etc/profile 中的自动 resize 条件：
-
-    if [ $FIRSTTIMESETUP -eq 1 -a ${SHLVL:-1} -eq 1 ] ; then
-        case $(tty 2>/dev/null) in
-            /dev/tty[A-z]*) resize >/dev/null;;
-        esac
-    fi
-
-替换为：
-
-    if false ; then # learn: disable serial auto resize
-        case $(tty 2>/dev/null) in
-            /dev/tty[A-z]*) resize >/dev/null;;
-        esac
-    fi
-
-保留原 case 结构避免语法错误，同时彻底跳过串口自动探测。
-
-构建与检查：
+验证命令：
 
     cd ~/project/learn
     . setup-environment build-learn
     bitbake base-files core-image-terminal-learn
     ROOTFS=$(find tmp/work -type d -path '*/core-image-terminal-learn/*/rootfs' | head -1)
     grep -n 'learn: disable serial auto resize' "$ROOTFS/etc/profile"
-    grep -n 'if false ; then # learn: disable serial auto resize' "$ROOTFS/etc/profile"
     bash -n "$ROOTFS/etc/profile" && echo 'OK: profile syntax valid'
 
-上板预期：串口自动登录后提示符位于正常行首，输入命令有回显并可正常执行。
 如果后续必须恢复串口自动 resize，删除上述 base-files bbappend 后重新
 构建 base-files 和镜像即可；仅建议在终端明确支持 ESC[6n 光标位置报告时
 恢复。
