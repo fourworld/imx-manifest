@@ -10024,43 +10024,6 @@ allow-empty-password / allow-root-login / empty-root-password，
     serial-getty@.service 的 ExecStart 不含 --autologin root；
     上板启动后出现普通 login 提示符，输入 root 后可正常输入命令。
 
-#### 6.2.5 串口终端自动 resize 修复（保留，独立问题）
-
-现象：串口终端在提示符前出现大量异常缩进/光标错位；这是 Poky 的
-base-files 自带 `/etc/profile` 在串口 tty 上自动执行 `resize >/dev/null`
-导致的独立兼容性问题，与 6.2.4 的自动登录问题不同。
-
-原因：`/etc/profile` 判断 tty 匹配 `/dev/tty[A-z]*`，因此 `/dev/ttyLP0`
-会触发 busybox resize。Busybox resize 会临时修改 tty termios、发送
-VT100 `ESC[6n` 查询并等待回复，3 秒超时后由 SIGALRM 退出；不回复
-`ESC[6n` 的串口终端会留下异常光标位置/缩进。
-
-修复方式：在 meta-learn 中新增 base-files bbappend，通过
-`do_install:append` 把安装到 rootfs 的 `/etc/profile` 中自动 resize 条件
-改为 `if false ; then`，不改 poky 官方源文件，也保留手动执行 resize 的能力。
-
-新增文件：
-
-    meta-learn/recipes-core/base-files/base-files_%.bbappend
-
-    do_install:append() {
-        sed -i 's|^\([[:space:]]*\)if \[ \$FIRSTTIMESETUP -eq 1 .*$|\1if false ; then # learn: disable serial auto resize|' \
-            ${D}${sysconfdir}/profile
-    }
-
-验证命令：
-
-    cd ~/project/learn
-    . setup-environment build-learn
-    bitbake base-files core-image-terminal-learn
-    ROOTFS=$(find tmp/work -type d -path '*/core-image-terminal-learn/*/rootfs' | head -1)
-    grep -n 'learn: disable serial auto resize' "$ROOTFS/etc/profile"
-    bash -n "$ROOTFS/etc/profile" && echo 'OK: profile syntax valid'
-
-如果后续必须恢复串口自动 resize，删除上述 base-files bbappend 后重新
-构建 base-files 和镜像即可；仅建议在终端明确支持 ESC[6n 光标位置报告时
-恢复。
-
 ### 6.3 core-image-burn-learn.bb（烧录镜像）
 
 
