@@ -9512,12 +9512,15 @@ MYIR 的 myir-image-emmc.bb 在：
     IMAGE_INSTALL:remove = "imx-test"
 
     # ===== 批次 1：基础环境 / U-Boot env（当前最小系统启用） =====
+    # auditd：接收内核 audit 记录，避免 kauditd_printk_skb 回退到控制台；
+    # auditd.conf 的日志上限由 meta-learn 的 audit_%.bbappend 限制。
     IMAGE_INSTALL += " \
         u-boot-imx-env \
         libubootenv \
         libubootenv-bin \
         uboot-env \
         systemd-config \
+        auditd \
     "
 
     # ===== 批次 2：网络调试（按需启用） =====
@@ -9618,7 +9621,9 @@ MYIR 的 myir-image-emmc.bb 在：
        :remove 去掉。
     5) IMAGE_INSTALL 按功能分批，默认只启用批次 1：
        - 批次 1 基础环境/U-Boot env：u-boot-imx-env、libubootenv、
-         libubootenv-bin、uboot-env、systemd-config；
+         libubootenv-bin、uboot-env、systemd-config、auditd；
+         auditd 用于接收内核 audit 记录，避免 kauditd_printk_skb 回退到
+         控制台；auditd.conf 日志上限由 audit_%.bbappend 限制；
        - 批次 2~9 涉及网络调试、Wi-Fi、4G、音视频/显示/触摸、时区、
          SWUpdate、OP-TEE、autorun 示例，按硬件/功能需求取消注释；
        - 批次 10 的 lvgl-learn、test-function-learn 已创建，tools-learn 暂不创建；
@@ -9837,7 +9842,9 @@ MYIR 的 myir-image-emmc.bb 在：
     # systemd-config：本项目 recipe，安装看门狗和 NTP 的 systemd drop-in 配置；
     # wifi-config-learn：本项目 WiFi 模板，安装默认 wpa_supplicant 配置
     #   （SSID=name / password=password）、systemd-networkd wlan0 单元，
-    #   并启用 wpa_supplicant@wlan0 与 regulatory 服务。
+    #   并启用 wpa_supplicant@wlan0 与 regulatory 服务；
+    # auditd：接收内核 audit 记录，避免 kauditd_printk_skb 回退到控制台；
+    #   auditd.conf 的日志上限由 meta-learn 的 audit_%.bbappend 限制。
     IMAGE_INSTALL += " \
         u-boot-imx-env \
         libubootenv \
@@ -9845,6 +9852,7 @@ MYIR 的 myir-image-emmc.bb 在：
         uboot-env \
         systemd-config \
         wifi-config-learn \
+        auditd \
     "
 
     # ===== 可选：X11/Wayland 图形和 CRRM 条件包（当前注释，不启用） =====
@@ -9964,7 +9972,8 @@ MYIR 的 myir-image-emmc.bb 在：
     IMAGE_INSTALL 不含 weston、weston-init、weston-xwayland、xterm、imx-test、
     firmwared、packagegroup-imx-core-tools、packagegroup-imx-security、curl；
     IMAGE_INSTALL 包含 u-boot-imx-env、libubootenv、libubootenv-bin、
-    uboot-env、systemd-config、${CLINFO} 及 packagegroup-core-boot；
+    uboot-env、systemd-config、wifi-config-learn、auditd、${CLINFO}
+    及 packagegroup-core-boot；
     构建成功后部署目录出现 core-image-terminal-learn-${MACHINE}.rootfs.ext4；
     上板启动后串口显示普通 login 提示符，输入 root 后进入 shell；
     不会启动 weston。
@@ -10028,6 +10037,60 @@ allow-empty-password / allow-root-login / empty-root-password，
     IMAGE_FEATURES 不含 serial-autologin-root；
     serial-getty@.service 的 ExecStart 不含 --autologin root；
     上板启动后出现普通 login 提示符，输入 root 后可正常输入命令。
+
+#### 6.2.5 内核 audit 日志回退到串口的处理（启用 auditd）
+
+现象：串口日志中周期性出现：
+
+    kauditd_printk_skb: 5 callbacks suppressed
+
+说明：内核启用了 CONFIG_AUDIT=y，但用户态没有运行 auditd，部分 audit
+记录由 kauditd_printk_skb() 回退到 printk；默认 printk_ratelimit 为
+5 秒最多 10 条，超过后在下个周期打印被抑制数量。该提示不是错误。
+loglevel=5 只隐藏了级别为 notice(5) 的具体 audit 内容，级别为
+warning(4) 的 callbacks suppressed 限流提示仍会显示，不是 loglevel
+造成的。
+
+处理方式：在 core-image-learn 和 core-image-terminal-learn 的
+IMAGE_INSTALL 中加入 auditd 包，让内核 audit 记录通过 netlink 交给
+用户态 auditd，不再回退到控制台；不安装 audit-python 和
+audispd-plugins，避免不必要体积。新增 audit_%.bbappend 限制日志上限，
+避免 auditd 日志在 tmpfs /var/log 中占用过多内存：
+
+    meta-learn/recipes-security/audit/audit_%.bbappend
+
+    do_install:append() {
+        sed -i -e 's/^max_log_file[[:space:]]*=.*/max_log_file = 4/' \
+               -e 's/^num_logs[[:space:]]*=.*/num_logs = 3/' \
+               ${D}${sysconfdir}/audit/auditd.conf
+    }
+
+镜像增加体积估算（按 audit_4.0.3 配方和同版本 auditd 包体估算，实际需
+编译确认）：
+
+    rootfs 未压缩增加：约 1～2 MiB
+    wic.zst / rootfs.tar.zst 增加：约 0.5～1 MiB
+
+验证命令：
+
+    cd ~/project/learn
+    . setup-environment build-learn
+    bitbake -e core-image-terminal-learn | grep '^IMAGE_INSTALL='
+    bitbake auditd core-image-terminal-learn
+    ROOTFS=$(find tmp/work -type d -path '*/core-image-terminal-learn/*/rootfs' | head -1)
+    ls -l "$ROOTFS/usr/sbin/auditd" "$ROOTFS/etc/audit/auditd.conf"
+    grep -E '^(max_log_file|num_logs)' "$ROOTFS/etc/audit/auditd.conf"
+    ls -l "$ROOTFS/etc/systemd/system/multi-user.target.wants/auditd.service" 2>/dev/null || true
+
+上板检查：
+
+    systemctl status auditd audit-rules
+    cat /etc/audit/auditd.conf | grep -E 'max_log_file|num_logs'
+    ls -l /var/log/audit/audit.log
+
+预期：auditd 正常运行，max_log_file=4、num_logs=3；运行期 audit 记录由
+auditd 接收，串口不再持续出现 kauditd_printk_skb 限流提示。启动极早期
+auditd 尚未连接 netlink 前可能残留少量早期记录，需上板实测。
 
 ### 6.3 core-image-burn-learn.bb（烧录镜像）
 
