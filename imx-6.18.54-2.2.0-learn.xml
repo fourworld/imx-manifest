@@ -29,7 +29,7 @@
   <project name="fsl-community-bsp-base"  remote="community" path="sources/base"                    revision="1d8c41be87979d063b34a98044cc5f8e1279eb2c" upstream="wrynose" >
     <linkfile dest="setup-environment" src="setup-environment"/>
   </project>
-  <project name="meta-freescale"          remote="fourworld_dev" path="sources/meta-freescale"          revision="0d494991c90f33a16b9a39cd11bc817518aada03" upstream="wrynose"/>
+  <project name="meta-freescale"          remote="fourworld_dev" path="sources/meta-freescale"          revision="wrynose-learn" upstream="wrynose-learn"/>
   <project name="meta-freescale-3rdparty" remote="community" path="sources/meta-freescale-3rdparty" revision="7e3ed43df05bb1218d4768f5396a9d9af66b3ec4" upstream="wrynose"/>
   <project name="meta-freescale-distro"   remote="community" path="sources/meta-freescale-distro"   revision="9289f671dffc0311a5bb87f9175b94fcd5003788" upstream="wrynose"/>
   <project name="meta-freescale-ml"       remote="community" path="sources/meta-freescale-ml"       revision="1330790bc6cdd3808260a16383d928e05a0e0eeb" upstream="wrynose"/>
@@ -40,7 +40,7 @@
   <project name="meta-timesys" remote="timesys"   path="sources/meta-timesys" revision="f35d14b3d5b9fae60be4c9aeed93a64810421c64" upstream="wrynose"/>
 
 
-  <project name="meta-imx" remote="fourworld_dev" path="sources/meta-imx" revision="refs/tags/rel_imx_6.18.54_2.2.0" upstream="wrynose-6.18.54_2.2.0">
+  <project name="meta-imx" remote="fourworld_dev" path="sources/meta-imx" revision="wrynose-6.18.54-2.2.0-learn" upstream="wrynose-6.18.54-2.2.0-learn">
      <!-- <linkfile src="tools/imx-setup-release.sh" dest="imx-setup-release.sh"/>
      <linkfile src="README.md" dest="README.md"/> -->
   </project>
